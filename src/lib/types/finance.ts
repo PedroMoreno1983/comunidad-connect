@@ -1010,6 +1010,13 @@ export interface PersonalBillExtract {
     customerNumber: string | null;
     dueDate: string | null;
     amount: number | null;
+    /** Id del catálogo, si el nombre de la empresa coincide con una sola. */
+    provider: string | null;
+    /** Nombre de la empresa, tal como se leyó o como figura en el catálogo. */
+    company: string | null;
+    /** Mes consumido o facturado, AAAA-MM. */
+    servicePeriod: string | null;
+    source: 'text' | 'vision';
 }
 
 export interface ResidentUtilityAccount {
@@ -1023,6 +1030,8 @@ export interface ResidentUtilityAccount {
     lastPaidPeriod: string | null;
     billDueDate?: string | null;
     billAmount?: number | null;
+    /** Mes de la boleta confirmada, AAAA-MM. */
+    billPeriod?: string | null;
     lastPaidBillDueDate?: string | null;
 }
 
@@ -1035,6 +1044,41 @@ export interface ResidentUtilityAccountInput {
     remindersEnabled?: boolean;
     billDueDate?: string | null;
     billAmount?: number | null;
+    billPeriod?: string | null;
+}
+
+/** Boleta que llegó al correo personal y espera que el titular la confirme. */
+export interface ResidentBillProposal {
+    id: string;
+    accountId: string | null;
+    from: string;
+    subject: string;
+    fileName: string;
+    customerNumber: string | null;
+    company: string | null;
+    provider: string | null;
+    service: PersonalBillService | null;
+    amount: number | null;
+    dueDate: string | null;
+    servicePeriod: string | null;
+    note: string;
+    receivedAt: string;
+    ambiguousAccount: boolean;
+}
+
+export interface ResidentBillInbox {
+    address: string | null;
+    proposals: ResidentBillProposal[];
+}
+
+/** Lo que el titular corrige al confirmar una propuesta. */
+export interface ResidentBillProposalConfirm {
+    provider: string;
+    customerNumber: string;
+    amount?: number | null;
+    dueDate?: string | null;
+    servicePeriod?: string | null;
+    alias?: string;
 }
 
 // ─── Boletas que llegan por correo ──────────────────────────────────────────

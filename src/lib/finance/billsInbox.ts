@@ -84,14 +84,17 @@ export function tokensFromRecipients(recipients: unknown[]): string[] {
         .filter(token => /^[a-z0-9]{8,24}$/.test(token));
 }
 
-type ReceivedEvent = {
+export type InboundEmailEvent = {
     type?: string;
     data?: { email_id?: string; from?: string; subject?: string; to?: unknown[]; cc?: unknown[]; received_for?: unknown[] };
 };
 
-type ResendAttachment = { id: string; filename?: string; content_type?: string; size?: number; download_url?: string };
+export type ResendAttachment = {
+    id: string; filename?: string; content_type?: string; size?: number; download_url?: string;
+    content_disposition?: string;
+};
 
-async function resendListAttachments(emailId: string): Promise<ResendAttachment[]> {
+export async function listResendAttachments(emailId: string): Promise<ResendAttachment[]> {
     const apiKey = process.env.RESEND_API_KEY;
     if (!apiKey) throw new Error('RESEND_API_KEY no configurada');
     const response = await fetch(`https://api.resend.com/emails/receiving/${encodeURIComponent(emailId)}/attachments?limit=20`, {
@@ -103,9 +106,19 @@ async function resendListAttachments(emailId: string): Promise<ResendAttachment[
 }
 
 /**
- * Solo se baja desde el CDN de Resend (hoy cdn.resend.app; se acepta también
- * resend.com): una URL de otro sitio no se sigue.
+ * Baja un adjunto solo desde el CDN de Resend (hoy cdn.resend.app; también
+ * resend.com) y no sigue redirecciones: una URL de otro sitio no se acepta.
  */
+export async function downloadResendAttachment(url: string | undefined, maxBytes: number): Promise<Buffer> {
+    if (!url || !resendDownloadAllowed(url)) throw new Error('Adjunto sin enlace de descarga válido.');
+    const download = await fetch(url, { redirect: 'error' });
+    if (!download.ok) throw new Error(`No se pudo bajar el adjunto (${download.status}).`);
+    const bytes = Buffer.from(await download.arrayBuffer());
+    const mb = Math.round(maxBytes / (1024 * 1024));
+    if (bytes.length === 0 || bytes.length > maxBytes) throw new Error(`El adjunto está vacío o pesa más de ${mb} MB.`);
+    return bytes;
+}
+
 export function resendDownloadAllowed(url: string) {
     try {
         const parsed = new URL(url);
@@ -174,7 +187,7 @@ async function autoRegister(communityId: string, id: string, draft: FinanceDocum
 }
 
 /** Procesa un correo recibido. Idempotente por (email_id, adjunto). */
-export async function handleInboundEmail(event: ReceivedEvent) {
+export async function handleInboundEmail(event: InboundEmailEvent) {
     if (event.type !== 'email.received' || !event.data?.email_id) return { ignored: 'not_received_event' };
     const data = event.data;
     const emailId = String(data.email_id);
@@ -185,7 +198,7 @@ export async function handleInboundEmail(event: ReceivedEvent) {
     if (!community) return { ignored: 'unknown_recipient' };
     const communityId = String(community.id);
 
-    const attachments = (await resendListAttachments(emailId))
+    const attachments = (await listResendAttachments(emailId))
         .filter(item => ACCEPTED.has(String(item.content_type || '').toLowerCase()) && (item.size ?? 0) <= MAX_BYTES);
     let pending = 0;
     const registered: AutoRegistered[] = [];
@@ -199,17 +212,13 @@ export async function handleInboundEmail(event: ReceivedEvent) {
             file_name: String(attachment.filename || 'boleta').slice(0, 200),
         };
         try {
-            if (!attachment.download_url || !resendDownloadAllowed(attachment.download_url)) throw new Error('Adjunto sin enlace de descarga válido.');
-            const download = await fetch(attachment.download_url, { redirect: 'error' });
-            if (!download.ok) throw new Error(`No se pudo bajar el adjunto (${download.status}).`);
-            const bytes = Buffer.from(await download.arrayBuffer());
-            if (bytes.length === 0 || bytes.length > MAX_BYTES) throw new Error('El adjunto está vacío o pesa más de 10 MB.');
+            const bytes = await downloadResendAttachment(attachment.download_url, MAX_BYTES);
             const contentType = String(attachment.content_type).toLowerCase();
             const checksum = createHash('sha256').update(bytes).digest('hex');
             const path = `${communityId}/bandeja/${randomUUID()}.${ACCEPTED.get(contentType)}`;
             const { error: uploadError } = await admin.storage.from(BUCKET).upload(path, bytes, { contentType, upsert: false });
             if (uploadError) throw uploadError;
-            const file = new File([bytes], `boleta.${ACCEPTED.get(contentType)}`, { type: contentType });
+            const file = new File([Uint8Array.from(bytes)], `boleta.${ACCEPTED.get(contentType)}`, { type: contentType });
             let draft: FinanceDocumentDraft;
             try {
                 draft = await enrichUtilityDraft(communityId, await extractExpenseDocument(file, { userId: '', communityId }));

@@ -6,8 +6,11 @@ import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Eyebrow, DisplayHeading } from "@/components/cc/Eyebrow";
 import { useToast } from "@/components/ui/Toast";
+import { PersonalBillInbox } from "@/components/utilities/PersonalBillInbox";
 import { UtilityAccountsService } from "@/lib/api";
 import { todayInChile, formatFinanceDate } from "@/lib/finance/chileDates";
+import { formatBillPeriod } from "@/lib/utilities/personalBill";
+import { prepareBillUpload } from "@/lib/utilities/prepareBillPhoto";
 import {
     UTILITY_PROVIDERS, UTILITY_SERVICES, UTILITY_SERVICE_LABELS, daysBetween, findUtilityProvider, nextDueDate, normalizeCustomerNumber,
 } from "@/lib/utilities/providers";
@@ -49,6 +52,7 @@ export function PersonalBills({ canReceiveReminders }: { canReceiveReminders: bo
     const [editing, setEditing] = useState<ResidentUtilityAccount | null>(null);
     const [billDueDate, setBillDueDate] = useState("");
     const [billAmount, setBillAmount] = useState("");
+    const [billPeriod, setBillPeriod] = useState("");
     const [readingBill, setReadingBill] = useState(false);
     const [billMessage, setBillMessage] = useState("");
     const formRef = useRef<HTMLFormElement>(null);
@@ -85,6 +89,7 @@ export function PersonalBills({ canReceiveReminders }: { canReceiveReminders: bo
         setCustomerNumber("");
         setBillDueDate("");
         setBillAmount("");
+        setBillPeriod("");
         setBillMessage("");
     }
 
@@ -97,6 +102,7 @@ export function PersonalBills({ canReceiveReminders }: { canReceiveReminders: bo
         setAlias(account?.alias ?? "");
         setBillDueDate(account?.billDueDate ?? "");
         setBillAmount(account?.billAmount?.toString() ?? "");
+        setBillPeriod(account?.billPeriod ?? "");
         setBillMessage("");
         setShowForm(true);
     }
@@ -105,18 +111,34 @@ export function PersonalBills({ canReceiveReminders }: { canReceiveReminders: bo
         setReadingBill(true);
         setBillMessage("");
         try {
-            const bill = await UtilityAccountsService.readBill(file);
-            const usesCustomerNumber = /^(n°|código)/i.test(selectedProvider?.customerNumberLabel ?? "");
+            const prepared = await prepareBillUpload(file);
+            const bill = await UtilityAccountsService.readBill(prepared);
+            const detected = bill.provider ? findUtilityProvider(bill.provider) : undefined;
+            if (editing && detected && detected.id !== editing.provider) {
+                const current = findUtilityProvider(editing.provider);
+                setBillMessage(`Esta boleta parece de ${detected.name} y esta cuenta es de ${current?.name ?? "otra empresa"}. Verifica el archivo.`);
+                return;
+            }
+            const active = !editing && detected ? detected : selectedProvider;
+            const usesCustomerNumber = /^(n°|código)/i.test(active?.customerNumberLabel ?? "");
             const idOnBill = bill.customerNumber;
             if (usesCustomerNumber && idOnBill && customerNumber && normalizeCustomerNumber(customerNumber) !== idOnBill) {
                 setBillMessage("El número de esta boleta no coincide con la cuenta. Verifica que elegiste el archivo correcto.");
                 return;
             }
-            const acceptsCustomerNumber = usesCustomerNumber || selectedProvider?.customerNumberLabel.includes("código de cliente");
+            if (!editing && detected) {
+                setService(detected.service);
+                setProvider(detected.id);
+            }
+            const acceptsCustomerNumber = usesCustomerNumber || (active?.customerNumberLabel.includes("código de cliente") ?? false);
             if (acceptsCustomerNumber && idOnBill && !customerNumber) setCustomerNumber(idOnBill);
             setBillDueDate(bill.dueDate ?? "");
             setBillAmount(bill.amount?.toString() ?? "");
-            setBillMessage("Revisa los datos leídos y completa los campos que hayan quedado vacíos antes de guardar.");
+            setBillPeriod(bill.servicePeriod ?? "");
+            const period = formatBillPeriod(bill.servicePeriod);
+            const how = bill.source === "vision" ? "Leímos la foto o el escaneo." : "Leímos el PDF.";
+            const unknownCompany = !detected && bill.company ? ` La empresa leída («${bill.company}») no está en la lista: elígela a mano.` : "";
+            setBillMessage(`${how}${period ? ` Período ${period}.` : ""} Revisa los datos y completa lo que haya quedado vacío antes de guardar.${unknownCompany}`);
         } catch (error) {
             setBillMessage(error instanceof Error ? error.message : "No pudimos leer la boleta.");
         } finally {
@@ -128,7 +150,11 @@ export function PersonalBills({ canReceiveReminders }: { canReceiveReminders: bo
         event.preventDefault();
         setSaving(true);
         try {
-            const bill = { billDueDate: billDueDate || null, billAmount: billAmount === "" ? null : Number(billAmount) };
+            const bill = {
+                billDueDate: billDueDate || null,
+                billAmount: billAmount === "" ? null : Number(billAmount),
+                billPeriod: billPeriod || null,
+            };
             const account = editing
                 ? await UtilityAccountsService.update(editing.id, bill)
                 : await UtilityAccountsService.create({
@@ -182,17 +208,20 @@ export function PersonalBills({ canReceiveReminders }: { canReceiveReminders: bo
     }
 
     return (
-        <div className="mx-auto max-w-4xl space-y-8 px-4 py-6 sm:py-10 md:px-8">
+        <div className="w-full space-y-8">
             <div className="space-y-2">
                 <Eyebrow>Pagos personales</Eyebrow>
                 <DisplayHeading size={32}>Cuentas</DisplayHeading>
-                <p className="max-w-2xl text-sm font-medium cc-text-secondary">
+                <p className="w-full text-base font-medium leading-relaxed cc-text-secondary">
                     Organiza tus cuentas de agua, luz, gas, internet, autopistas y celular. Consulta el monto y paga en el portal de cada proveedor.
+                    Puedes subir el PDF, una foto de la boleta o reenviarla desde tu correo.
                 </p>
                 <p className="flex items-center gap-1.5 text-xs cc-text-tertiary">
                     <Lock className="h-3.5 w-3.5" /> Solo tú ves estas cuentas. La administración no tiene acceso.
                 </p>
             </div>
+
+            <PersonalBillInbox onAccountsChanged={() => void load()} />
 
             {loading ? (
                 <p className="text-sm cc-text-secondary"><Loader2 className="mr-1 inline h-4 w-4 animate-spin" /> Cargando…</p>
@@ -231,9 +260,10 @@ export function PersonalBills({ canReceiveReminders }: { canReceiveReminders: bo
                                                             ? `Venció el ${formatFinanceDate(status.dueDate)}` : `Vence ${formatFinanceDate(status.dueDate)} · en ${status.days} ${status.days === 1 ? "día" : "días"}`
                                                         : "Sin fecha de vencimiento"}
                                             </p>
-                                            {(account.billDueDate || account.billAmount != null) && (
+                                            {(account.billDueDate || account.billAmount != null || account.billPeriod) && (
                                                 <p className="mt-1 text-sm cc-text-secondary">
                                                     Datos de la boleta guardada
+                                                    {account.billPeriod && ` · ${formatBillPeriod(account.billPeriod)}`}
                                                     {account.billAmount != null && ` · $${account.billAmount.toLocaleString("es-CL")}`}
                                                 </p>
                                             )}
@@ -314,7 +344,7 @@ export function PersonalBills({ canReceiveReminders }: { canReceiveReminders: bo
                             );
                         })}
                     </div>
-                    <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="grid w-full gap-3 sm:grid-cols-2 xl:grid-cols-4">
                         <label className="space-y-1 text-xs cc-text-secondary">Empresa
                             <select value={provider} disabled={readingBill} onChange={event => chooseProvider(event.target.value)} className={field} style={fieldStyle}>
                                 {providersForService.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -338,7 +368,7 @@ export function PersonalBills({ canReceiveReminders }: { canReceiveReminders: bo
                             <summary className="cursor-pointer font-semibold">¿Dónde encuentro el dato para pagar?</summary>
                             <p className="mt-2">{selectedProvider.customerNumberLabel === "RUT del titular"
                                 ? "Usa el RUT de la persona titular del servicio."
-                                : "Busca el dato en una boleta anterior, en el correo de facturación o en la sucursal virtual de la empresa. También puedes leer el PDF más abajo."}</p>
+                                : "Busca el dato en una boleta anterior, en el correo de facturación o en la sucursal virtual de la empresa. También puedes leer el PDF o una foto más abajo."}</p>
                             <a href={selectedProvider.lookupUrl ?? selectedProvider.payUrl} target="_blank" rel="noopener noreferrer"
                                 className="mt-1 inline-block font-semibold underline">
                                 {selectedProvider.lookupUrl ? "Ver ayuda o buscar en" : "Abrir el portal de"} {selectedProvider.name}
@@ -351,19 +381,19 @@ export function PersonalBills({ canReceiveReminders }: { canReceiveReminders: bo
                         </a>
                     )}
                     </>}
-                    <label className="block space-y-1 text-sm" style={{ color: "var(--cc-ink)" }}>
-                        <span className="font-semibold">Leer boleta PDF</span>
-                        <input type="file" accept=".pdf,application/pdf" disabled={readingBill || saving}
+                    <label className="block w-full space-y-1 text-sm" style={{ color: "var(--cc-ink)" }}>
+                        <span className="font-semibold">Leer boleta (PDF, foto o escaneo)</span>
+                        <input type="file" accept=".pdf,.jpg,.jpeg,.png,.heic,.heif,application/pdf,image/jpeg,image/png,image/heic,image/heif" disabled={readingBill || saving}
                             onChange={event => {
                                 const file = event.currentTarget.files?.[0];
                                 event.currentTarget.value = "";
                                 if (file) void readBill(file);
-                            }} className={`block ${field}`} style={fieldStyle} />
-                        <span className="block text-xs cc-text-secondary">Usa el PDF original de la empresa (hasta 3 MB). Se guardan los datos que confirmes.</span>
+                            }} className={`block w-full ${field}`} style={fieldStyle} />
+                        <span className="block text-sm cc-text-secondary">PDF original de hasta 3 MB, o una foto JPG, PNG o HEIC de hasta 4 MB. Revisa los datos antes de guardar.</span>
                     </label>
                     {readingBill && <p role="status" className="text-sm">Leyendo boleta…</p>}
                     {billMessage && <p role="status" className="text-sm cc-text-secondary">{billMessage}</p>}
-                    <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="grid w-full gap-3 sm:grid-cols-2 xl:grid-cols-3">
                         <label className="space-y-1 text-xs cc-text-secondary">Vencimiento de esta boleta
                             <input type="date" value={billDueDate} disabled={readingBill} onChange={event => setBillDueDate(event.target.value)}
                                 className={field} style={fieldStyle} />
@@ -371,6 +401,10 @@ export function PersonalBills({ canReceiveReminders }: { canReceiveReminders: bo
                         <label className="space-y-1 text-xs cc-text-secondary">Total de esta boleta ($)
                             <input type="number" min={0} max={2147483647} step={1} value={billAmount} disabled={readingBill}
                                 onChange={event => setBillAmount(event.target.value)} className={field} style={fieldStyle} />
+                        </label>
+                        <label className="space-y-1 text-xs cc-text-secondary">Período de la boleta
+                            <input type="month" value={billPeriod} disabled={readingBill} onChange={event => setBillPeriod(event.target.value)}
+                                className={field} style={fieldStyle} />
                         </label>
                     </div>
                     <div className="flex gap-2">
