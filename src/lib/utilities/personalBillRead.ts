@@ -1,5 +1,6 @@
 import sharp from 'sharp';
 import { enforceAiBudget, estimateAiCostCents, estimateTokensFromText, isAiBudgetExceededError, recordAiUsage } from '@/lib/ai/budget';
+import { estimatePdfTokens } from '@/lib/coco/pdfTokens';
 import { extractPdfText } from '@/lib/coco/pdfText';
 import { hasBillData, parsePersonalBill, pdfUsesTextPath, visionToPersonalBill } from './personalBill';
 import type { PersonalBillExtract } from '@/lib/types';
@@ -123,7 +124,8 @@ async function readWithVision(bytes: Buffer, mime: string, fileName: string, con
         communityId: context.communityId, userId: context.userId, role: context.role,
         module: 'resident.personal_bill', provider: 'gemini' as const, model, actionType: 'extraction' as const,
     };
-    const estimatedPrompt = estimateTokensFromText(PROMPT) + (mime === 'application/pdf' ? 4000 : 2000);
+    // Una imagen ya achicada a 1600 px son ~1.600 tokens. Un PDF se cobra por página.
+    const estimatedPrompt = estimateTokensFromText(PROMPT) + (mime === 'application/pdf' ? estimatePdfTokens(bytes.toString('base64')) : 1_600);
     try {
         await enforceAiBudget({ ...usage, estimatedPromptTokens: estimatedPrompt, estimatedCompletionTokens: 400 });
     } catch (error) {

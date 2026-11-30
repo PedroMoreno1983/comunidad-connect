@@ -89,7 +89,10 @@ export type InboundEmailEvent = {
     data?: { email_id?: string; from?: string; subject?: string; to?: unknown[]; cc?: unknown[]; received_for?: unknown[] };
 };
 
-export type ResendAttachment = { id: string; filename?: string; content_type?: string; size?: number; download_url?: string };
+export type ResendAttachment = {
+    id: string; filename?: string; content_type?: string; size?: number; download_url?: string;
+    content_disposition?: string;
+};
 
 export async function listResendAttachments(emailId: string): Promise<ResendAttachment[]> {
     const apiKey = process.env.RESEND_API_KEY;

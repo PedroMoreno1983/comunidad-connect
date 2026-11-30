@@ -7571,6 +7571,18 @@ CREATE TABLE IF NOT EXISTS public.resident_bill_inboxes (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     rotated_at TIMESTAMPTZ
 );
+ALTER TABLE public.resident_bill_inboxes ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "resident_bill_inboxes_owner" ON public.resident_bill_inboxes;
+CREATE POLICY "resident_bill_inboxes_owner" ON public.resident_bill_inboxes
+    FOR SELECT TO authenticated
+    USING (user_id = auth.uid());
+DROP POLICY IF EXISTS "resident_bill_inboxes_service_role" ON public.resident_bill_inboxes;
+CREATE POLICY "resident_bill_inboxes_service_role" ON public.resident_bill_inboxes
+    TO service_role USING (true) WITH CHECK (true);
+REVOKE ALL ON public.resident_bill_inboxes FROM anon, authenticated;
+GRANT SELECT ON public.resident_bill_inboxes TO authenticated;
+GRANT ALL ON public.resident_bill_inboxes TO service_role;
+
 CREATE TABLE IF NOT EXISTS public.resident_bill_proposals (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
@@ -7581,18 +7593,35 @@ CREATE TABLE IF NOT EXISTS public.resident_bill_proposals (
     subject TEXT NOT NULL DEFAULT '',
     file_name TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'confirmed', 'discarded')),
-    customer_number TEXT,
-    company TEXT NOT NULL DEFAULT '',
-    provider TEXT,
-    service TEXT,
-    amount INTEGER,
+    customer_number TEXT CHECK (customer_number IS NULL OR length(customer_number) BETWEEN 1 AND 40),
+    company TEXT NOT NULL DEFAULT '' CHECK (length(company) <= 80),
+    provider TEXT CHECK (provider IS NULL OR length(provider) BETWEEN 1 AND 40),
+    service TEXT CHECK (service IS NULL OR service IN ('electricity', 'water', 'gas', 'internet', 'highway', 'mobile')),
+    amount INTEGER CHECK (amount IS NULL OR amount >= 0),
     due_date DATE,
-    service_period TEXT,
-    note TEXT NOT NULL DEFAULT '',
+    service_period TEXT CHECK (service_period IS NULL OR service_period ~ '^\d{4}-(0[1-9]|1[0-2])$'),
+    note TEXT NOT NULL DEFAULT '' CHECK (length(note) <= 300),
     received_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     decided_at TIMESTAMPTZ,
-    UNIQUE (email_id, attachment_id)
+    UNIQUE (user_id, email_id, attachment_id)
 );
+CREATE INDEX IF NOT EXISTS resident_bill_proposals_owner_idx
+    ON public.resident_bill_proposals (user_id, received_at DESC)
+    WHERE status = 'pending';
+CREATE INDEX IF NOT EXISTS resident_bill_proposals_account_idx
+    ON public.resident_bill_proposals (account_id)
+    WHERE account_id IS NOT NULL;
+ALTER TABLE public.resident_bill_proposals ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "resident_bill_proposals_owner" ON public.resident_bill_proposals;
+CREATE POLICY "resident_bill_proposals_owner" ON public.resident_bill_proposals
+    FOR SELECT TO authenticated
+    USING (user_id = auth.uid());
+DROP POLICY IF EXISTS "resident_bill_proposals_service_role" ON public.resident_bill_proposals;
+CREATE POLICY "resident_bill_proposals_service_role" ON public.resident_bill_proposals
+    TO service_role USING (true) WITH CHECK (true);
+REVOKE ALL ON public.resident_bill_proposals FROM anon, authenticated;
+GRANT SELECT ON public.resident_bill_proposals TO authenticated;
+GRANT ALL ON public.resident_bill_proposals TO service_role;
 
 -- Módulos por comunidad y embarcaciones (20261119000000_community_disabled_modules).
 ALTER TABLE public.communities ADD COLUMN IF NOT EXISTS disabled_modules TEXT[] NOT NULL DEFAULT '{}';

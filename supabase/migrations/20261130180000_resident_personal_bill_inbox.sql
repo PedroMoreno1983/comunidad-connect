@@ -60,7 +60,8 @@ CREATE TABLE IF NOT EXISTS public.resident_bill_proposals (
     note TEXT NOT NULL DEFAULT '' CHECK (length(note) <= 300),
     received_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     decided_at TIMESTAMPTZ,
-    UNIQUE (email_id, attachment_id)
+    -- El mismo correo puede ir a dos direcciones personales: cada dueño tiene su fila.
+    UNIQUE (user_id, email_id, attachment_id)
 );
 
 CREATE INDEX IF NOT EXISTS resident_bill_proposals_owner_idx

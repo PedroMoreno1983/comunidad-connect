@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
-import { htmlToText, personalAttachmentKind, pickMatchingAccount } from '@/lib/utilities/personalInboxRules';
+import { htmlToText, isInlineBillAsset, personalAttachmentKind, pickMatchingAccount } from '@/lib/utilities/personalInboxRules';
 import { matchPersonalProvider } from '@/lib/utilities/providers';
 
 vi.mock('@/lib/finance/billsInbox', () => ({
@@ -22,6 +22,10 @@ describe('reenvío personal de boletas', () => {
         expect(text).not.toContain('$1');
         expect(personalAttachmentKind({ content_type: 'application/octet-stream', filename: 'boleta.HEIC' })).toBe('image/heic');
         expect(personalAttachmentKind({ content_type: 'text/calendar', filename: 'cita.ics' })).toBeNull();
+        expect(isInlineBillAsset({ filename: 'logo.png', content_type: 'image/png', size: 4000 })).toBe(true);
+        expect(isInlineBillAsset({ filename: 'boleta.jpg', content_type: 'image/jpeg', content_disposition: 'inline', size: 800_000 })).toBe(true);
+        expect(isInlineBillAsset({ filename: 'boleta.pdf', content_type: 'application/pdf', content_disposition: 'inline', size: 80_000 })).toBe(false);
+        expect(isInlineBillAsset({ filename: 'boleta.jpg', content_type: 'image/jpeg', size: 400_000 })).toBe(false);
         const accounts = [
             { id: 'a', customerNumber: '12345-6' },
             { id: 'b', customerNumber: '999' },

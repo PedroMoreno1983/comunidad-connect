@@ -5,9 +5,9 @@ import {
 } from '@/lib/finance/billsInbox';
 import { getSupabaseAdmin } from '@/lib/supabase/supabaseAdmin';
 import type { ResidentBillInbox, ResidentBillProposal, ResidentBillProposalConfirm, ResidentUtilityAccount } from '@/lib/types';
-import { isBillPeriod, parsePersonalBill } from './personalBill';
+import { hasBillData, isBillPeriod, parsePersonalBill } from './personalBill';
 import { PersonalBillReadError, readPersonalBillFile } from './personalBillRead';
-import { htmlToText, INBOUND_BILL_LIMIT, MAX_INBOUND_ATTACHMENTS, MAX_PENDING_PROPOSALS, personalAttachmentKind, pickMatchingAccount } from './personalInboxRules';
+import { htmlToText, INBOUND_BILL_LIMIT, MAX_INBOUND_ATTACHMENTS, MAX_PENDING_PROPOSALS, isInlineBillAsset, personalAttachmentKind, pickMatchingAccount } from './personalInboxRules';
 import { findUtilityProvider, isPersonalBillService, normalizeCustomerNumber } from './providers';
 import { UtilityAccountError, createResidentAccount, listResidentAccounts, updateResidentAccount } from './residentAccounts';
 
@@ -115,31 +115,41 @@ export async function confirmResidentProposal(userId: string, id: string, input:
     const provider = findUtilityProvider(String(input.provider || ''));
     if (!provider) throw new UtilityAccountError('Elige la empresa de la lista.');
     const admin = getSupabaseAdmin();
-    const { data, error } = await admin.from('resident_bill_proposals')
-        .select('id, account_id, status').eq('id', id).eq('user_id', userId).eq('status', 'pending').maybeSingle();
+    // La primera petición se queda con la propuesta. La segunda, en otra pestaña, ya no la ve pendiente.
+    const { data: claimed, error } = await admin.from('resident_bill_proposals')
+        .update({ status: 'confirmed', decided_at: new Date().toISOString() })
+        .eq('id', id).eq('user_id', userId).eq('status', 'pending')
+        .select('id, account_id').maybeSingle();
     if (error) throw error;
-    if (!data) throw new UtilityAccountError('Esa boleta ya no está pendiente.', 404);
-    const accounts = await listResidentAccounts(userId);
-    const customerNumber = normalizeCustomerNumber(input.customerNumber);
-    const matched = accounts.find(account => account.provider === provider.id && account.customerNumber === customerNumber);
-    const linked = data.account_id ? accounts.find(account => account.id === data.account_id) : undefined;
-    const sameLinked = linked && linked.provider === provider.id && linked.customerNumber === customerNumber ? linked : undefined;
-    const bill = {
-        billDueDate: input.dueDate ?? null,
-        billAmount: input.amount ?? null,
-        billPeriod: input.servicePeriod && isBillPeriod(input.servicePeriod) ? input.servicePeriod : null,
-    };
-    const target = matched ?? sameLinked;
-    const account = target
-        ? await updateResidentAccount(userId, target.id, bill)
-        : await createResidentAccount(userId, {
-            service: provider.service, provider: provider.id, customerNumber, alias: input.alias, remindersEnabled: true, ...bill,
-        });
-    const { error: updateError } = await admin.from('resident_bill_proposals')
-        .update({ status: 'confirmed', account_id: account.id, decided_at: new Date().toISOString() })
-        .eq('id', id).eq('user_id', userId).eq('status', 'pending');
-    if (updateError) throw updateError;
-    return account;
+    if (!claimed) throw new UtilityAccountError('Esa boleta ya no está pendiente.', 404);
+    try {
+        const accounts = await listResidentAccounts(userId);
+        const customerNumber = normalizeCustomerNumber(input.customerNumber);
+        const matched = accounts.find(account => account.provider === provider.id && account.customerNumber === customerNumber);
+        const linked = claimed.account_id ? accounts.find(account => account.id === claimed.account_id) : undefined;
+        const sameLinked = linked && linked.provider === provider.id && linked.customerNumber === customerNumber ? linked : undefined;
+        const bill = {
+            billDueDate: input.dueDate ?? null,
+            billAmount: input.amount ?? null,
+            billPeriod: input.servicePeriod && isBillPeriod(input.servicePeriod) ? input.servicePeriod : null,
+        };
+        const target = matched ?? sameLinked;
+        const account = target
+            ? await updateResidentAccount(userId, target.id, bill)
+            : await createResidentAccount(userId, {
+                service: provider.service, provider: provider.id, customerNumber, alias: input.alias, remindersEnabled: true, ...bill,
+            });
+        const { error: linkError } = await admin.from('resident_bill_proposals')
+            .update({ account_id: account.id })
+            .eq('id', id).eq('user_id', userId).eq('status', 'confirmed');
+        if (linkError) throw linkError;
+        return account;
+    } catch (failure) {
+        await admin.from('resident_bill_proposals')
+            .update({ status: 'pending', decided_at: null })
+            .eq('id', id).eq('user_id', userId).eq('status', 'confirmed');
+        throw failure;
+    }
 }
 
 export async function discardResidentProposal(userId: string, id: string) {
@@ -180,86 +190,120 @@ async function insertProposal(row: InsertProposal) {
     return !error;
 }
 
-/** Correo que no era de una comunidad: puede ser la dirección personal de un residente. */
+type InboundFile = { id: string; fileName: string; mime: string; bytes: Buffer };
+
+/** Baja una sola vez los adjuntos que parecen boletas. Logos y firmas no entran. */
+async function loadBillFiles(emailId: string): Promise<InboundFile[]> {
+    const listed = await listResendAttachments(emailId);
+    const bills = listed
+        .filter(item => personalAttachmentKind(item) && !isInlineBillAsset(item) && (item.size == null || item.size <= INBOUND_BILL_LIMIT))
+        .slice(0, MAX_INBOUND_ATTACHMENTS);
+    const files: InboundFile[] = [];
+    for (const attachment of bills) {
+        const mime = personalAttachmentKind(attachment) || 'application/octet-stream';
+        files.push({
+            id: String(attachment.id),
+            fileName: String(attachment.filename || 'boleta').slice(0, 200),
+            mime,
+            bytes: await downloadResendAttachment(attachment.download_url, INBOUND_BILL_LIMIT),
+        });
+    }
+    return files;
+}
+
+async function storeProposalsForUser(input: { userId: string; emailId: string; from: string; subject: string; files: InboundFile[] }) {
+    const admin = getSupabaseAdmin();
+    const { count, error: countError } = await admin.from('resident_bill_proposals')
+        .select('id', { count: 'exact', head: true }).eq('user_id', input.userId).eq('status', 'pending');
+    if (countError) throw countError;
+    if ((count ?? 0) >= MAX_PENDING_PROPOSALS) return 0;
+
+    const { data: profile, error: profileError } = await admin.from('profiles').select('community_id, role').eq('id', input.userId).maybeSingle();
+    if (profileError) throw profileError;
+    const context = {
+        userId: input.userId,
+        communityId: typeof profile?.community_id === 'string' ? profile.community_id : null,
+        role: typeof profile?.role === 'string' ? profile.role : 'resident',
+    };
+    const accounts = await listResidentAccounts(input.userId);
+    const base = { userId: input.userId, emailId: input.emailId, from: input.from, subject: input.subject };
+    let stored = 0;
+    let company = '';
+    let produced = false;
+    for (const file of input.files) {
+        let note = '';
+        let bill = parsePersonalBill('');
+        try {
+            const upload = new File([Uint8Array.from(file.bytes)], file.fileName, { type: file.mime });
+            bill = await readPersonalBillFile(upload, context, { pdf: INBOUND_BILL_LIMIT, image: INBOUND_BILL_LIMIT });
+            if (hasBillData(bill)) produced = true;
+        } catch (error) {
+            if (error instanceof PersonalBillReadError && error.retry) throw error;
+            if (error instanceof Error && /No se pudo bajar el adjunto \((?:429|5\d\d)\)/.test(error.message)) throw error;
+            note = error instanceof Error ? error.message : 'No pude leer el archivo. Complétalo a mano.';
+        }
+        const match = pickMatchingAccount(accounts, bill.customerNumber);
+        const provider = bill.provider ? findUtilityProvider(bill.provider) : undefined;
+        const inserted = await insertProposal({
+            ...base, attachmentId: file.id, fileName: file.fileName, customerNumber: bill.customerNumber,
+            company: bill.company || '', provider: provider?.id ?? null, service: provider?.service ?? null,
+            amount: bill.amount, dueDate: bill.dueDate, servicePeriod: bill.servicePeriod, accountId: match.accountId,
+            note: note || (match.ambiguous ? 'El n° de cliente coincide con más de una cuenta. Elige cuál al confirmar.' : ''),
+        });
+        if (inserted) {
+            stored += 1;
+            if (!company && provider) company = provider.name;
+        }
+    }
+    // El logo no trae la boleta: los datos suelen estar en el cuerpo del correo.
+    if (!produced) {
+        const text = await resendEmailText(input.emailId);
+        const bill = parsePersonalBill(text);
+        if (hasBillData(bill) || input.files.length === 0) {
+            const match = pickMatchingAccount(accounts, bill.customerNumber);
+            const inserted = await insertProposal({
+                ...base, attachmentId: 'body', fileName: 'correo', customerNumber: bill.customerNumber,
+                company: bill.company || '', provider: bill.provider, service: bill.provider ? findUtilityProvider(bill.provider)?.service ?? null : null,
+                amount: bill.amount, dueDate: bill.dueDate, servicePeriod: bill.servicePeriod, accountId: match.accountId,
+                note: hasBillData(bill) ? '' : 'No encontré una boleta en el correo. Complétala a mano o reenvía el PDF.',
+            });
+            if (inserted) {
+                stored += 1;
+                if (!company) company = bill.company || '';
+            }
+        }
+    }
+    if (stored > 0 && context.communityId) {
+        await admin.from('notifications').upsert({
+            id: stableNotificationId('personal-bill', input.userId, input.emailId),
+            user_id: input.userId, community_id: context.communityId, type: 'info', category: 'personal_bill',
+            title: company ? `Llegó una boleta de ${company}` : 'Llegó una boleta a tu correo',
+            body: 'Revísala y confírmala en Cuentas. La administración no ve estos datos.',
+            link: '/resident/servicios',
+        }, { onConflict: 'id', ignoreDuplicates: true }).then(() => undefined, () => undefined);
+    }
+    return stored;
+}
+
+/** Correo que no era de una comunidad: puede ser la dirección personal de uno o más residentes. */
 export async function handlePersonalInbound(event: InboundEmailEvent) {
     if (event.type !== 'email.received' || !event.data?.email_id) return { ignored: 'not_received_event' };
     const data = event.data;
     const tokens = tokensFromRecipients([...(data.to ?? []), ...(data.cc ?? []), ...(data.received_for ?? [])]);
     if (!tokens.length) return { ignored: 'unknown_recipient' };
     const admin = getSupabaseAdmin();
-    const { data: inbox } = await admin.from('resident_bill_inboxes').select('user_id').in('token', tokens).limit(1).maybeSingle();
-    if (!inbox?.user_id) return { ignored: 'unknown_recipient' };
-    const userId = String(inbox.user_id);
-    const { count } = await admin.from('resident_bill_proposals').select('id', { count: 'exact', head: true })
-        .eq('user_id', userId).eq('status', 'pending');
-    if ((count ?? 0) >= MAX_PENDING_PROPOSALS) return { userId, stored: 0, skipped: 'full' };
+    const { data: inboxes, error: inboxError } = await admin.from('resident_bill_inboxes').select('user_id').in('token', tokens);
+    if (inboxError) throw inboxError;
+    const userIds = [...new Set((inboxes ?? []).map(row => String(row.user_id)).filter(Boolean))];
+    if (!userIds.length) return { ignored: 'unknown_recipient' };
 
-    const { data: profile } = await admin.from('profiles').select('community_id, role').eq('id', userId).maybeSingle();
-    const context = {
-        userId,
-        communityId: typeof profile?.community_id === 'string' ? profile.community_id : null,
-        role: typeof profile?.role === 'string' ? profile.role : 'resident',
-    };
     const emailId = String(data.email_id);
+    const files = await loadBillFiles(emailId);
     const from = String(data.from || '');
     const subject = String(data.subject || '');
-    const accounts = await listResidentAccounts(userId);
-    const attachments = (await listResendAttachments(emailId))
-        .filter(item => personalAttachmentKind(item) && (item.size == null || item.size <= INBOUND_BILL_LIMIT))
-        .slice(0, MAX_INBOUND_ATTACHMENTS);
-
     let stored = 0;
-    let company = '';
-    const base = { userId, emailId, from, subject };
-    if (attachments.length === 0) {
-        const text = await resendEmailText(emailId);
-        const bill = parsePersonalBill(text);
-        const match = pickMatchingAccount(accounts, bill.customerNumber);
-        const inserted = await insertProposal({
-            ...base, attachmentId: 'body', fileName: 'correo', customerNumber: bill.customerNumber,
-            company: bill.company || '', provider: bill.provider, service: bill.provider ? findUtilityProvider(bill.provider)?.service ?? null : null,
-            amount: bill.amount, dueDate: bill.dueDate, servicePeriod: bill.servicePeriod, accountId: match.accountId,
-            note: bill.customerNumber || bill.amount !== null || bill.dueDate ? '' : 'No encontré una boleta en el correo. Complétala a mano o reenvía el PDF.',
-        });
-        if (inserted) stored += 1;
-        company = bill.company || '';
-    } else {
-        for (const attachment of attachments) {
-            const kind = personalAttachmentKind(attachment);
-            const fileName = String(attachment.filename || 'boleta').slice(0, 200);
-            let note = '';
-            let bill = parsePersonalBill('');
-            try {
-                const bytes = await downloadResendAttachment(attachment.download_url, INBOUND_BILL_LIMIT);
-                const file = new File([Uint8Array.from(bytes)], fileName, { type: kind || 'application/octet-stream' });
-                bill = await readPersonalBillFile(file, context, { pdf: INBOUND_BILL_LIMIT, image: INBOUND_BILL_LIMIT });
-            } catch (error) {
-                if (error instanceof PersonalBillReadError && error.retry) throw error;
-                if (error instanceof Error && /No se pudo bajar el adjunto \((?:429|5\d\d)\)/.test(error.message)) throw error;
-                note = error instanceof Error ? error.message : 'No pude leer el archivo. Complétalo a mano.';
-            }
-            const match = pickMatchingAccount(accounts, bill.customerNumber);
-            const provider = bill.provider ? findUtilityProvider(bill.provider) : undefined;
-            const inserted = await insertProposal({
-                ...base, attachmentId: String(attachment.id), fileName, customerNumber: bill.customerNumber,
-                company: bill.company || '', provider: provider?.id ?? null, service: provider?.service ?? null,
-                amount: bill.amount, dueDate: bill.dueDate, servicePeriod: bill.servicePeriod, accountId: match.accountId,
-                note: note || (match.ambiguous ? 'El n° de cliente coincide con más de una cuenta. Elige cuál al confirmar.' : ''),
-            });
-            if (inserted) {
-                stored += 1;
-                if (!company && provider) company = provider.name;
-            }
-        }
+    for (const userId of userIds) {
+        stored += await storeProposalsForUser({ userId, emailId, from, subject, files });
     }
-    if (stored > 0 && context.communityId) {
-        await admin.from('notifications').upsert({
-            id: stableNotificationId('personal-bill', userId, emailId),
-            user_id: userId, community_id: context.communityId, type: 'info', category: 'personal_bill',
-            title: company ? `Llegó una boleta de ${company}` : 'Llegó una boleta a tu correo',
-            body: 'Revísala y confírmala en Cuentas. La administración no ve estos datos.',
-            link: '/resident/servicios',
-        }, { onConflict: 'id', ignoreDuplicates: true }).then(() => undefined, () => undefined);
-    }
-    return { userId, stored, attachments: attachments.length };
+    return { users: userIds.length, stored, attachments: files.length };
 }

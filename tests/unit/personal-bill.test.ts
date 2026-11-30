@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { NextRequest } from 'next/server';
+import { enforceAiBudget } from '@/lib/ai/budget';
 import { hasBillData, parsePersonalBill, pdfUsesTextPath, visionToPersonalBill } from '@/lib/utilities/personalBill';
 import { classifyBillFile, sniffBillBytes } from '@/lib/utilities/personalBillRead';
 
@@ -89,6 +90,8 @@ describe('boletas personales', () => {
         expect(result.status).toBe(200);
         expect(await result.json()).toMatchObject({ customerNumber: '555', provider: 'metrogas', source: 'vision' });
         expect(String(fetchSpy.mock.calls[0][1]?.body)).toContain('application/pdf');
+        const estimate = vi.mocked(enforceAiBudget).mock.calls.at(-1)?.[0]?.estimatedPromptTokens ?? 0;
+        expect(estimate).toBeGreaterThanOrEqual(2_300);
         fetchSpy.mockRestore();
         delete process.env.GEMINI_API_KEY;
     });
@@ -129,7 +132,14 @@ describe('boletas personales', () => {
         expect(sql).not.toMatch(/get_my_role/);
         expect(sql).toContain('REVOKE ALL ON public.resident_bill_proposals FROM anon, authenticated');
         expect(sql).toContain('REVOKE ALL ON public.resident_bill_inboxes FROM anon, authenticated');
-        expect(sql).toContain('UNIQUE (email_id, attachment_id)');
+        expect(sql).toContain('UNIQUE (user_id, email_id, attachment_id)');
         expect(sql).not.toContain('GRANT SELECT, INSERT');
+        const schema = readFileSync('schema.sql', 'utf8');
+        const section = schema.slice(schema.indexOf('resident_bill_inboxes'), schema.indexOf('community_boats'));
+        expect(section).toContain('ENABLE ROW LEVEL SECURITY');
+        expect(section).toContain('resident_bill_inboxes_owner');
+        expect(section).toContain('resident_bill_proposals_owner');
+        expect(section).toContain('REVOKE ALL ON public.resident_bill_inboxes FROM anon, authenticated');
+        expect(section).toContain('UNIQUE (user_id, email_id, attachment_id)');
     });
 });

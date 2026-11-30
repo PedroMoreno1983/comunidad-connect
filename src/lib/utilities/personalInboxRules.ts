@@ -14,6 +14,21 @@ const PERSONAL_TYPES = new Map([
     ['image/heif', 'heif'],
 ]);
 
+const INLINE_NAME = /^(image\d*|logo|logos|signature|firma|icon|spacer|pixel|banner|header|footer)(\.[a-z0-9]+)?$/i;
+
+/**
+ * Un logo o una firma incrustada no es la boleta. El PDF sí lo es, aunque
+ * el correo lo marque como inline.
+ */
+export function isInlineBillAsset(item: { filename?: string; content_type?: string; size?: number; content_disposition?: string }): boolean {
+    const kind = personalAttachmentKind(item);
+    if (!kind || kind === 'application/pdf') return false;
+    if (String(item.content_disposition || '').toLowerCase().includes('inline')) return true;
+    const base = (String(item.filename || '').split(/[/\\]/).pop() || '').toLowerCase();
+    if (INLINE_NAME.test(base)) return true;
+    return typeof item.size === 'number' && item.size > 0 && item.size < 20_000;
+}
+
 /** Tipo que sabemos leer, por el content-type o por la extensión si el correo no lo dice. */
 export function personalAttachmentKind(item: { content_type?: string; filename?: string }): string | null {
     const type = String(item.content_type || '').toLowerCase();
