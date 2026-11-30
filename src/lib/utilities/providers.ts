@@ -143,6 +143,10 @@ export function findUtilityProvider(id: string): UtilityProvider | undefined {
     return UTILITY_PROVIDERS.find(provider => provider.id === id);
 }
 
+function foldName(value: string) {
+    return value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+}
+
 /** Reconoce la empresa por el nombre que trae una boleta ("ENEL DISTRIBUCIÓN CHILE S.A." → enel). */
 export function matchUtilityProvider(name: string): UtilityProvider | undefined {
     const normalized = name.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -151,6 +155,29 @@ export function matchUtilityProvider(name: string): UtilityProvider | undefined 
         && normalized.includes(provider.name.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()))
         .reduce<UtilityProvider | undefined>((match, provider) =>
             !match || provider.name.length > match.name.length ? provider : match, undefined);
+}
+
+/**
+ * Igual que matchUtilityProvider, pero para todas las cuentas personales
+ * (también internet, celular y autopistas). Si dos empresas distintas calzan,
+ * no elige: el titular confirma. Un nombre corto exige borde de palabra
+ * ("enel" no sale de "penelope").
+ */
+export function matchPersonalProvider(text: string): UtilityProvider | undefined {
+    const normalized = foldName(text);
+    if (!normalized.trim()) return undefined;
+    const hits = UTILITY_PROVIDERS.filter(provider => mentioned(normalized, foldName(provider.name)));
+    const specific = hits.filter(provider => {
+        const name = foldName(provider.name);
+        return !hits.some(other => other.id !== provider.id && foldName(other.name).includes(name) && foldName(other.name).length > name.length);
+    });
+    return specific.length === 1 ? specific[0] : undefined;
+}
+
+function mentioned(haystack: string, needle: string) {
+    if (needle.length >= 8) return haystack.includes(needle);
+    const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:[^a-z0-9]|$)`).test(haystack);
 }
 
 /** Deja solo dígitos, letras y guion: "12.345.678-9" y "12345678-9" son la misma cuenta. */

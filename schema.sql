@@ -7539,6 +7539,7 @@ CREATE TABLE IF NOT EXISTS public.resident_utility_accounts (
     reminders_enabled BOOLEAN NOT NULL DEFAULT TRUE,
     bill_due_date DATE,
     bill_amount INTEGER CHECK (bill_amount >= 0),
+    bill_period TEXT CHECK (bill_period IS NULL OR bill_period ~ '^\d{4}-(0[1-9]|1[0-2])$'),
     last_paid_bill_due_date DATE,
     -- Último mes (AAAA-MM) que el residente marcó como pagado: apaga el aviso de ese mes.
     last_paid_period TEXT CHECK (last_paid_period IS NULL OR last_paid_period ~ '^\d{4}-(0[1-9]|1[0-2])$'),
@@ -7560,6 +7561,38 @@ CREATE POLICY "resident_utility_accounts_service_role" ON public.resident_utilit
     TO service_role USING (true) WITH CHECK (true);
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.resident_utility_accounts TO authenticated;
 GRANT ALL ON public.resident_utility_accounts TO service_role;
+
+-- Reenvío personal de boletas (20261130180000_resident_personal_bill_inbox).
+-- El token no está en profiles. Ni la administración ni el resto de la
+-- comunidad tienen política de lectura.
+CREATE TABLE IF NOT EXISTS public.resident_bill_inboxes (
+    user_id UUID PRIMARY KEY REFERENCES public.profiles(id) ON DELETE CASCADE,
+    token TEXT NOT NULL UNIQUE CHECK (token ~ '^[a-z0-9]{8,24}$'),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    rotated_at TIMESTAMPTZ
+);
+CREATE TABLE IF NOT EXISTS public.resident_bill_proposals (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    account_id UUID REFERENCES public.resident_utility_accounts(id) ON DELETE SET NULL,
+    email_id TEXT NOT NULL,
+    attachment_id TEXT NOT NULL,
+    from_address TEXT NOT NULL DEFAULT '',
+    subject TEXT NOT NULL DEFAULT '',
+    file_name TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'confirmed', 'discarded')),
+    customer_number TEXT,
+    company TEXT NOT NULL DEFAULT '',
+    provider TEXT,
+    service TEXT,
+    amount INTEGER,
+    due_date DATE,
+    service_period TEXT,
+    note TEXT NOT NULL DEFAULT '',
+    received_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    decided_at TIMESTAMPTZ,
+    UNIQUE (email_id, attachment_id)
+);
 
 -- Módulos por comunidad y embarcaciones (20261119000000_community_disabled_modules).
 ALTER TABLE public.communities ADD COLUMN IF NOT EXISTS disabled_modules TEXT[] NOT NULL DEFAULT '{}';

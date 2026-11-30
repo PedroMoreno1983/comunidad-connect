@@ -1,33 +1,38 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { extractPdfText } from '@/lib/coco/pdfText';
 import { enforceDistributedRateLimit } from '@/lib/security/rateLimit';
 import { getAuthenticatedAgentProfile } from '@/lib/server/agentIdentity';
-import { parsePersonalBill } from '@/lib/utilities/personalBill';
+import { IMAGE_LIMIT, PersonalBillReadError, readPersonalBillFile } from '@/lib/utilities/personalBillRead';
 
 export const runtime = 'nodejs';
+export const maxDuration = 60;
 
-const FILE_LIMIT = 3 * 1024 * 1024;
-
+/**
+ * Lee una boleta personal (PDF con texto, PDF escaneado o foto) y devuelve
+ * los datos para que el titular los confirme. No guarda nada.
+ */
 export async function POST(request: NextRequest) {
     const limited = await enforceDistributedRateLimit(request, 'resident.utility_bill_read', { limit: 10, windowMs: 60_000 });
     if (limited) return limited;
-    if (!await getAuthenticatedAgentProfile()) return NextResponse.json({ error: 'Inicia sesión para leer tu boleta.' }, { status: 401 });
-    if (Number(request.headers.get('content-length')) > FILE_LIMIT + 65_536) {
-        return NextResponse.json({ error: 'El PDF debe pesar hasta 3 MB.' }, { status: 413 });
+    const profile = await getAuthenticatedAgentProfile();
+    if (!profile) return NextResponse.json({ error: 'Inicia sesión para leer tu boleta.' }, { status: 401 });
+    if (Number(request.headers.get('content-length')) > IMAGE_LIMIT + 65_536) {
+        return NextResponse.json({ error: 'El archivo debe pesar hasta 4 MB (un PDF, hasta 3 MB).' }, { status: 413 });
     }
     const form = await request.formData().catch(() => null);
-    const pdf = form?.get('file');
-    if (!(pdf instanceof File) || pdf.size === 0 || pdf.size > FILE_LIMIT) {
-        return NextResponse.json({ error: 'Selecciona una boleta PDF de hasta 3 MB.' }, { status: 400 });
+    const file = form?.get('file');
+    if (!(file instanceof File) || file.size === 0) {
+        return NextResponse.json({ error: 'Selecciona un PDF o una foto de la boleta.' }, { status: 400 });
     }
     try {
-        const { text } = await extractPdfText(new Uint8Array(await pdf.arrayBuffer()));
-        const bill = parsePersonalBill(text.slice(0, 120_000));
-        if (!bill.dueDate && bill.amount === null && !bill.customerNumber) {
-            return NextResponse.json({ error: 'No encontré datos legibles. Descarga el PDF original de la empresa o completa los campos a mano.' }, { status: 422 });
-        }
+        const bill = await readPersonalBillFile(file, {
+            userId: profile.id, communityId: profile.community_id ?? null, role: profile.role,
+        });
         return NextResponse.json(bill, { headers: { 'Cache-Control': 'private, no-store' } });
-    } catch {
-        return NextResponse.json({ error: 'No pude abrir el PDF. Revisa que sea una boleta PDF sin contraseña.' }, { status: 422 });
+    } catch (error) {
+        if (error instanceof PersonalBillReadError) {
+            return NextResponse.json({ error: error.message }, { status: error.status });
+        }
+        console.error('[utility-bill]', error);
+        return NextResponse.json({ error: 'No pude leer la boleta. Intenta de nuevo.' }, { status: 500 });
     }
 }

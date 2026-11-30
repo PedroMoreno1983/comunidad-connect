@@ -1,4 +1,4 @@
-import { isBillDate } from './personalBill';
+import { isBillDate, isBillPeriod } from './personalBill';
 import { getSupabaseAdmin } from '@/lib/supabase/supabaseAdmin';
 import type { ResidentUtilityAccount, ResidentUtilityAccountInput } from '@/lib/types';
 import { findUtilityProvider, isPersonalBillService, normalizeCustomerNumber } from './providers';
@@ -14,12 +14,12 @@ export class UtilityAccountError extends Error {
 }
 
 const MAX_ACCOUNTS = 12;
-const COLUMNS = 'id, service, provider, customer_number, alias, due_day, reminders_enabled, last_paid_period, bill_due_date, bill_amount, last_paid_bill_due_date';
+const COLUMNS = 'id, service, provider, customer_number, alias, due_day, reminders_enabled, last_paid_period, bill_due_date, bill_amount, bill_period, last_paid_bill_due_date';
 
 type Row = {
     id: string; service: string; provider: string; customer_number: string; alias: string | null;
     due_day: number | null; reminders_enabled: boolean; last_paid_period: string | null;
-    bill_due_date: string | null; bill_amount: number | null; last_paid_bill_due_date: string | null;
+    bill_due_date: string | null; bill_amount: number | null; bill_period: string | null; last_paid_bill_due_date: string | null;
 };
 
 function mapRow(row: Row): ResidentUtilityAccount {
@@ -34,6 +34,7 @@ function mapRow(row: Row): ResidentUtilityAccount {
         lastPaidPeriod: row.last_paid_period,
         billDueDate: row.bill_due_date,
         billAmount: row.bill_amount,
+        billPeriod: row.bill_period,
         lastPaidBillDueDate: row.last_paid_bill_due_date,
     };
 }
@@ -48,6 +49,12 @@ function parseDueDay(value: unknown): number | null {
 function parseBillDate(value: unknown): string | null {
     if (value === null || value === undefined || value === '') return null;
     if (!isBillDate(value)) throw new UtilityAccountError('La fecha de vencimiento no es válida.');
+    return value;
+}
+
+function parseBillPeriod(value: unknown): string | null {
+    if (value === null || value === undefined || value === '') return null;
+    if (!isBillPeriod(value)) throw new UtilityAccountError('El período de la boleta no es válido.');
     return value;
 }
 
@@ -94,6 +101,7 @@ export async function createResidentAccount(userId: string, input: Partial<Resid
     const { data, error } = await admin.from('resident_utility_accounts')
         .insert({ ...values, user_id: userId,
             bill_due_date: parseBillDate(input.billDueDate), bill_amount: parseBillAmount(input.billAmount),
+            bill_period: parseBillPeriod(input.billPeriod),
         }).select(COLUMNS).single();
     if (error) {
         if (error.code === '23505') throw new UtilityAccountError('Esa cuenta ya está registrada.', 409);
@@ -112,6 +120,7 @@ export async function updateResidentAccount(userId: string, id: string, input: P
     }
     if (input.billDueDate !== undefined) changes.bill_due_date = parseBillDate(input.billDueDate);
     if (input.billAmount !== undefined) changes.bill_amount = parseBillAmount(input.billAmount);
+    if (input.billPeriod !== undefined) changes.bill_period = parseBillPeriod(input.billPeriod);
     if (input.paidBillDueDate !== undefined) changes.last_paid_bill_due_date = parseBillDate(input.paidBillDueDate);
     if (input.paidPeriod !== undefined) {
         if (input.paidPeriod !== null && !/^\d{4}-(0[1-9]|1[0-2])$/.test(input.paidPeriod)) throw new UtilityAccountError('Mes no válido.');

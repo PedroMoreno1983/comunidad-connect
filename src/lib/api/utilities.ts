@@ -1,4 +1,6 @@
-import type { PersonalBillExtract, ResidentUtilityAccount, ResidentUtilityAccountInput } from '../types';
+import type {
+    PersonalBillExtract, ResidentBillInbox, ResidentBillProposalConfirm, ResidentUtilityAccount, ResidentUtilityAccountInput,
+} from '../types';
 
 /**
  * Mis servicios: cuentas personales de luz, agua y gas del residente.
@@ -40,5 +42,24 @@ export const UtilityAccountsService = {
 
     async remove(id: string): Promise<void> {
         await readJson<{ ok: true }>(await fetch(`${BASE}?id=${encodeURIComponent(id)}`, { method: 'DELETE' }));
+    },
+
+    async getInbox(): Promise<ResidentBillInbox> {
+        return readJson<ResidentBillInbox>(await fetch(`${BASE}/inbox`, { cache: 'no-store' }));
+    },
+
+    async rotateInbox(): Promise<{ address: string | null }> {
+        return readJson<{ address: string | null }>(await fetch(`${BASE}/inbox`, { method: 'POST' }));
+    },
+
+    async confirmProposal(id: string, input: ResidentBillProposalConfirm): Promise<ResidentUtilityAccount> {
+        const data = await readJson<{ account: ResidentUtilityAccount }>(await fetch(`${BASE}/proposals`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...input, id }),
+        }));
+        return data.account;
+    },
+
+    async discardProposal(id: string): Promise<void> {
+        await readJson<{ ok: true }>(await fetch(`${BASE}/proposals?id=${encodeURIComponent(id)}`, { method: 'DELETE' }));
     },
 };

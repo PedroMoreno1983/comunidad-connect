@@ -1,14 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { handleInboundEmail, verifySvixSignature } from '@/lib/finance/billsInbox';
+import { handlePersonalInbound } from '@/lib/utilities/personalInbox';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 
 /**
- * Webhook de Resend (email.received): una boleta llegó a la dirección de una
- * comunidad. Se verifica la firma con RESEND_INBOUND_WEBHOOK_SECRET; sin
- * firma válida no se procesa nada.
+ * Webhook de Resend (email.received). Si la dirección es de una comunidad,
+ * la boleta entra a su bandeja. Si es la dirección personal de un residente,
+ * queda como propuesta en sus cuentas. Se verifica la firma con
+ * RESEND_INBOUND_WEBHOOK_SECRET; sin firma válida no se procesa nada.
  */
 export async function POST(req: NextRequest) {
     const secret = process.env.RESEND_INBOUND_WEBHOOK_SECRET || '';
@@ -21,7 +23,11 @@ export async function POST(req: NextRequest) {
     if (!valid) return NextResponse.json({ error: 'Firma inválida.' }, { status: 401 });
     try {
         const event = JSON.parse(body) as Parameters<typeof handleInboundEmail>[0];
-        return NextResponse.json(await handleInboundEmail(event));
+        const community = await handleInboundEmail(event);
+        if (community && typeof community === 'object' && 'ignored' in community && community.ignored === 'unknown_recipient') {
+            return NextResponse.json(await handlePersonalInbound(event));
+        }
+        return NextResponse.json(community);
     } catch (error) {
         console.error('[inbound bills]', error);
         // 500: Resend reintenta; cada adjunto se procesa una sola vez.
