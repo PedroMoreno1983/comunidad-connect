@@ -1,0 +1,66 @@
+# Asesor de salud: isapre, Fonasa y seguros
+
+Pantalla `/resident/salud` («Mi plan de salud») y herramientas de CoCo (`health_compare_plans`, `health_find_plan`, `health_explain`). Responde cuánto cuesta realmente el plan de una familia, si hay uno mejor, y si le conviene más Fonasa, o Fonasa con un seguro complementario o catastrófico. Usa datos oficiales, muestra el método y no cobra comisión.
+
+## Qué responde
+
+1. **¿Estoy pagando de más?** Muestra el precio de su plan (de la cartola o calculado) contra su 7% legal y contra todos los planes en venta en su región.
+2. **¿Qué alternativa conviene?** Hasta tres, cada una con su razón:
+   - ahorro: la más barata con cobertura parecida o mejor;
+   - equilibrio: la que más cubre por peso pagado;
+   - más cobertura: la que más cubre sin subir más de un 30%.
+3. **¿Fonasa o isapre?** Muestra el tramo de Fonasa y su costo (siempre el 7%, sin importar las cargas).
+4. **¿Fonasa con un seguro?** Calcula el 7% más la prima de un seguro complementario o catastrófico. Usa la prima que cotizó la persona o, si no tiene, un rango de mercado.
+5. **Reglas.** Explica GES, CAEC, preexistencias, cargas (incluidas personas sin parentesco), cómo cambiarse, el alza anual, la Ley Corta, los tramos de Fonasa y los seguros. CoCo complementa con `research_chilean_law` (Norma) en casos concretos.
+
+## Datos y fuentes
+
+| Dato | Fuente | Dónde vive |
+|---|---|---|
+| Planes individuales en venta o con afiliados (unos 46 mil) | Datos abiertos de la Superintendencia de Salud, «Planes de Salud» | `health_plans`, carga mensual |
+| Cobertura de cada plan en venta por tipo de prestación (mediana) | «Cobertura Planes» (564 MB por mes, se lee en streaming) | `health_plans.coverage` |
+| Tabla de Factores Única | Circular IF/N° 343 (revisada en el documento escaneado) | `src/lib/health/rules.ts` |
+| Prima GES 2026 por isapre | Resolución Exenta 1.541, Diario Oficial del 29-12-2025 | `rules.ts` |
+| Tope imponible: 90 UF | Superintendencia de Salud, desde febrero de 2026 | `rules.ts` |
+| Ingreso mínimo: $553.553 | Ley 21.830, desde el 01-05-2026 | `rules.ts` |
+| UF del día | mindicador.cl (Banco Central), caché de 6 horas, con respaldo | `advisor.ts` |
+| Primas de seguros complementarios | No hay datos abiertos: rango de mercado 2026, o la prima que cotice la persona | `rules.ts` |
+
+**Valores que cambian cada año y hay que actualizar en `rules.ts` y en su prueba:** prima GES (cada decreto GES), tope imponible (febrero), ingreso mínimo (mayo y enero) y el rango de seguros.
+
+El cron `/api/health/plans/cron` corre el día 12 de cada mes. Busca el último período publicado (la Superintendencia publica con unos dos meses de atraso), carga los planes y borra los que ya no aparecen.
+
+## Cálculo
+
+Precio mensual = precio base × suma de factores (Tabla de Factores Única) + prima GES × beneficiarios. Un plan en pesos se pasa a UF; uno «al 7%» cuesta el 7%. La CAEC no se suma porque depende del contrato, y así se advierte.
+
+El 7% legal se calcula como 7% × mín(renta imponible, 90 UF).
+
+Tramo de Fonasa:
+- A: sin ingresos.
+- B: hasta el ingreso mínimo.
+- C: hasta 1,46 ingresos mínimos.
+- D: sobre eso.
+
+Con 3 o más cargas, C pasa a B y D pasa a C.
+
+Cobertura en lo que la persona usa: mediana de bonificación por capítulo del arancel (consultas, laboratorio, imágenes, día cama, cirugía), ponderada por cuánto se atiende (poco, normal o harto). No se piden diagnósticos.
+
+## Personas sin parentesco
+
+Dos adultos sin matrimonio ni Acuerdo de Unión Civil no pueden juntar sus 7% en un contrato. Cada uno cotiza en el suyo, con sus hijos como cargas legales. Uno puede pedir incluir al otro como carga médica, pero la isapre puede rechazarlo. Los planes grupales los negocia un empleador o una entidad, no un grupo de personas.
+
+La pantalla lo explica y CoCo lo responde. **Pendiente:** confirmar con la Superintendencia o con jurisprudencia (Norma) si existe alguna vía para sumar cotizaciones entre personas sin vínculo legal.
+
+## Límites legales
+
+- Convive compara y explica. No negocia ni suscribe contratos de isapre: eso lo hace un agente de ventas inscrito en la Superintendencia. Tampoco intermedia seguros: eso lo hace un corredor inscrito en la CMF.
+- No se guardan los datos que la persona ingresa ni se piden diagnósticos (la salud es un dato sensible).
+- El orden de las alternativas es por ahorro y cobertura, nunca por un convenio comercial.
+
+## Pendiente
+
+- Leer la cartola o el FUN (PDF o foto) con el mismo lector de boletas de Cuentas, para llenar el plan y el precio pactado sin escribir.
+- Alertas: carta de adecuación anual, cambio de tramo de edad, plan claramente mejor disponible.
+- Precios reales de seguros complementarios por edad: convenio con aseguradoras o un corredor.
+- Red de prestadores por plan: los datos abiertos no la traen. Hoy se filtra por el nombre del plan.

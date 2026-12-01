@@ -50,6 +50,10 @@
     {
       "path": "/api/platform/activity-report/cron",
       "schedule": "0 21 * * *"
+    },
+    {
+      "path": "/api/health/plans/cron",
+      "schedule": "0 10 12 * *"
     }
   ]
 }

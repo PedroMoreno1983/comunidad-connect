@@ -56,6 +56,10 @@ export const COCO_TOOL_RISK: Record<string, ToolRiskLevel> = {
     get_platform_guide: 'read',
     consult_official_legal_source: 'read',
     research_chilean_law: 'read',
+    // Asesor de salud: compara con datos públicos de la Superintendencia; no contrata nada.
+    health_compare_plans: 'read',
+    health_find_plan: 'read',
+    health_explain: 'read',
     search_public_web: 'read',
     read_official_page: 'read',
     list_community_agenda: 'read',

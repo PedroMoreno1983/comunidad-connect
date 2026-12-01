@@ -12,7 +12,7 @@ export function normalizeAppRole(role: string | null | undefined): AppRole {
 
 export function isPersonalDashboardPath(pathname: string): boolean {
     return [
-        "/home", "/resident/servicios", "/resident/supermercado",
+        "/home", "/resident/servicios", "/resident/salud", "/resident/supermercado",
         "/resident/supermercado/comparador", "/profile", "/privacy-center",
     ].includes(pathname);
 }

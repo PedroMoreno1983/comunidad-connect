@@ -44,6 +44,7 @@ import {
   Sparkles,
   Bell,
   HeartHandshake,
+  HeartPulse,
   Landmark
 } from "lucide-react";
 import { Brand } from "./Brand";
@@ -187,6 +188,7 @@ export function Sidebar({ role: propRole, activeHref: propActiveHref, user: prop
       links: [
         { href: "/home", label: "Inicio", icon: Home, roles: ["resident"] },
         { href: "/resident/servicios", label: "Cuentas", icon: Zap, roles: ["resident"] },
+        { href: "/resident/salud", label: "Mi plan de salud", icon: HeartPulse, roles: ["resident"] },
         { href: "/resident/supermercado", label: "Supermercado", icon: Store, roles: ["resident"] },
       ],
     },
@@ -238,6 +240,7 @@ export function Sidebar({ role: propRole, activeHref: propActiveHref, user: prop
         { href: "/expenses", label: "Mis Gastos", icon: DollarSign, roles: ["resident"] },
         { href: "/resident/consumo", label: "Mi Consumo de Agua", icon: Waves, roles: ["resident"], feature: "water" },
         { href: "/resident/servicios", label: "Cuentas", icon: Zap, roles: ["resident", "admin"] },
+        { href: "/resident/salud", label: "Mi plan de salud", icon: HeartPulse, roles: ["resident"] },
         { href: "/embarcaciones", label: "Embarcaciones", icon: Sailboat, roles: ["resident", "admin"], feature: "lake", optIn: true },
         { href: "/resident/packages", label: "Mis Encomiendas", icon: Package, roles: ["resident"] },
         { href: "/resident/invitations", label: "Mis Invitaciones", icon: QrCode, roles: ["resident"] },
