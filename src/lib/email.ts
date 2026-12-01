@@ -1,5 +1,6 @@
 import { Resend } from 'resend';
 import { PUBLIC_SITE_URL, SUPPORT_EMAIL, getPublicUrl } from '@/lib/config';
+import type { ComebackEmailPlan } from '@/lib/types';
 
 let resendClient: Resend | null = null;
 
@@ -446,7 +447,7 @@ export async function sendWelcomeEmail({
 
 /**
  * Aviso de vencimiento de una cuenta personal (luz, agua, gas…) para quien no
- * tiene comunidad: sin comunidad no hay aviso en la app. No incluye el número
+ * ve el aviso en la app: sin comunidad o sin push. No incluye el número
  * de cliente: el correo no debe llevar datos de la cuenta.
  */
 export async function sendUtilityDueEmail({ to, name, title, providerName, dueDate, amount }: {
@@ -489,5 +490,69 @@ export async function sendUtilityDueEmail({ to, name, title, providerName, dueDa
         to,
         subject: cleanEmailSubject(`${title} — ${providerName}`),
         html: emailWrapper(content, 'Vencimiento de cuenta'),
+    });
+}
+
+const COMEBACK_COPY: Record<ComebackEmailPlan['variant'], { subject: string; lead: string; detail: string; cta: string; path: string }> = {
+    accounts: {
+        subject: 'Que no se te pase la cuenta de la luz',
+        lead: 'Te avisamos antes de que venzan tus cuentas.',
+        detail: 'Sube la última boleta de luz, agua o gas (sirve una foto o el PDF). Tres días antes de cada vencimiento te llega un correo con el monto y el link para pagar.',
+        cta: 'Subir una boleta',
+        path: '/resident/servicios',
+    },
+    supermarket: {
+        subject: '¿Dónde te sale más barato el súper?',
+        lead: 'Tus cuentas ya están cargadas: te avisaremos antes de cada vencimiento.',
+        detail: 'Otra cosa que ahorra plata: arma tu lista del supermercado y te mostramos dónde sale más barata entre Jumbo, Lider, Santa Isabel y Unimarc.',
+        cta: 'Armar mi lista',
+        path: '/resident/supermercado',
+    },
+    invite: {
+        subject: 'Tu código para sumar a los vecinos',
+        lead: 'Tu edificio está listo para recibir a los residentes.',
+        detail: 'Comparte este código con tus vecinos. Al registrarse con él quedan en tu comunidad y desde ahí ven sus gastos comunes, reservan espacios y reciben los avisos.',
+        cta: 'Ver residentes e invitaciones',
+        path: '/admin/users',
+    },
+};
+
+/**
+ * Correo de regreso: sale una sola vez, 2 o 3 días después del registro, a quien
+ * no volvió a entrar. Trae una sola cosa útil según lo que la persona ya hizo.
+ */
+export async function sendComebackEmail(plan: ComebackEmailPlan) {
+    const copy = COMEBACK_COPY[plan.variant];
+    const safeName = escapeEmailHtml((plan.name ?? '').trim().split(/\s+/)[0] || '');
+    const communityName = plan.communityName ? escapeEmailHtml(plan.communityName) : '';
+    const content = `
+    <h1 style="margin:0 0 10px;font-family:${BRAND.serif};font-size:28px;font-weight:400;line-height:1.2;color:${BRAND.ink};">
+      ${safeName ? `Hola, <em style="font-style:italic;color:${BRAND.copper};">${safeName}</em>` : 'Hola'}
+    </h1>
+    <p style="margin:0 0 12px;color:${BRAND.ink};font-size:16px;line-height:1.6;font-weight:600;">${copy.lead}</p>
+    <p style="margin:0 0 24px;color:${BRAND.inkMuted};font-size:15px;line-height:1.65;">${copy.detail}</p>
+    ${plan.variant === 'invite' && plan.residentCode ? `
+    <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="background:${BRAND.copperBg};border:1px solid ${BRAND.copper};border-radius:14px;margin-bottom:28px;">
+      <tr><td style="padding:20px 24px;">
+        <div style="font-size:11px;font-weight:600;letter-spacing:1.2px;text-transform:uppercase;color:${BRAND.copperDeep};margin-bottom:8px;">Código de residentes${communityName ? ` · ${communityName}` : ''}</div>
+        <div style="font-size:26px;font-weight:600;color:${BRAND.ink};font-family:'IBM Plex Mono',ui-monospace,Menlo,monospace;letter-spacing:1px;">${escapeEmailHtml(plan.residentCode)}</div>
+        <div style="margin-top:8px;font-size:13px;color:${BRAND.inkMuted};">Se registran en ${escapeEmailHtml(PUBLIC_SITE_URL.replace(/^https?:\/\//, ''))} y lo escriben al crear su cuenta.</div>
+      </td></tr>
+    </table>` : ''}
+    <table cellpadding="0" cellspacing="0" role="presentation">
+      <tr><td style="background:${BRAND.ink};border-radius:10px;">
+        <a href="${getPublicUrl(copy.path)}" style="display:inline-block;padding:14px 28px;color:${BRAND.paper};font-size:15px;font-weight:600;text-decoration:none;">
+          ${copy.cta}
+        </a>
+      </td></tr>
+    </table>
+    <p style="margin:20px 0 0;color:${BRAND.inkTertiary};font-size:13px;line-height:1.6;">
+      Es el único correo de este tipo que te mandamos.
+    </p>`;
+    return resend.emails.send({
+        from: FROM_EMAIL,
+        to: plan.email,
+        subject: cleanEmailSubject(copy.subject),
+        html: emailWrapper(content, copy.subject),
     });
 }

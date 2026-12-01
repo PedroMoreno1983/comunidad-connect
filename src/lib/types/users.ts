@@ -448,3 +448,29 @@ export interface CommunityApiKey {
     lastUsedAt: string | null;
     revokedAt: string | null;
 }
+
+/** Persona recién registrada que podría recibir el correo de regreso (src/lib/engagement/comeback.ts). */
+export interface ComebackCandidate {
+    userId: string;
+    email: string | null;
+    name: string | null;
+    role: string;
+    createdAt: string;
+    lastSignInAt: string | null;
+    emailConfirmed: boolean;
+    alreadySent: boolean;
+    utilityAccounts: number;
+    /** Código para invitar residentes; solo si es la administración de un edificio administrado. */
+    residentCode: string | null;
+    communityName: string | null;
+}
+
+/** Correo de regreso: una sola cosa útil según lo que la persona ya hizo. */
+export interface ComebackEmailPlan {
+    userId: string;
+    email: string;
+    name: string | null;
+    variant: 'invite' | 'accounts' | 'supermarket';
+    residentCode: string | null;
+    communityName: string | null;
+}
