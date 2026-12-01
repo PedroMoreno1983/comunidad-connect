@@ -3,7 +3,7 @@ import type {
 } from '../types';
 
 /**
- * Mis servicios: cuentas personales de luz, agua y gas del residente.
+ * Cuentas: cuentas personales (luz, agua, gas, internet, autopistas, celular) del residente.
  * Privadas: el servidor solo devuelve las de quien consulta.
  */
 

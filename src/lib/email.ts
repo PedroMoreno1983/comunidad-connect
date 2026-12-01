@@ -443,3 +443,51 @@ export async function sendWelcomeEmail({
         html: emailWrapper(content, `Bienvenido a ${condoName}`),
     });
 }
+
+/**
+ * Aviso de vencimiento de una cuenta personal (luz, agua, gas…) para quien no
+ * tiene comunidad: sin comunidad no hay aviso en la app. No incluye el número
+ * de cliente: el correo no debe llevar datos de la cuenta.
+ */
+export async function sendUtilityDueEmail({ to, name, title, providerName, dueDate, amount }: {
+    to: string;
+    name: string;
+    title: string;
+    providerName: string;
+    dueDate: string;
+    amount: number | null;
+}) {
+    const safeName = escapeEmailHtml(name.trim().split(/\s+/)[0] || '');
+    const safeTitle = escapeEmailHtml(title);
+    const safeProvider = escapeEmailHtml(providerName);
+    const formattedDue = formatEmailDate(dueDate, { day: 'numeric', month: 'long' });
+    const content = `
+    <h1 style="margin:0 0 10px;font-family:${BRAND.serif};font-size:28px;font-weight:400;line-height:1.2;color:${BRAND.ink};">
+      ${safeName ? `Hola, <em style="font-style:italic;color:${BRAND.copper};">${safeName}</em>` : 'Hola'}
+    </h1>
+    <p style="margin:0 0 24px;color:${BRAND.inkMuted};font-size:15px;line-height:1.65;">${safeTitle}.</p>
+    <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="background:${BRAND.paperWarm};border:1px solid ${BRAND.line};border-radius:14px;margin-bottom:28px;">
+      <tr><td style="padding:22px 24px;">
+        <div style="font-size:15px;font-weight:600;color:${BRAND.ink};">${safeProvider}</div>
+        ${amount != null ? `<div style="font-family:${BRAND.serif};font-size:32px;line-height:1.1;color:${BRAND.ink};margin:8px 0 4px;">${formatCLP(amount)}</div>` : ''}
+        <div style="font-size:14px;font-weight:600;color:${BRAND.copperDeep};margin-top:6px;">Vence el ${formattedDue}</div>
+      </td></tr>
+    </table>
+    <table cellpadding="0" cellspacing="0" role="presentation">
+      <tr><td style="background:${BRAND.ink};border-radius:10px;">
+        <a href="${getPublicUrl('/resident/servicios')}" style="display:inline-block;padding:14px 28px;color:${BRAND.paper};font-size:15px;font-weight:600;text-decoration:none;">
+          Ver mis cuentas
+        </a>
+      </td></tr>
+    </table>
+    <p style="margin:20px 0 0;color:${BRAND.inkTertiary};font-size:13px;line-height:1.6;">
+      Si ya pagaste, márcala con «Ya pagué» en Cuentas y no te volveremos a avisar por este vencimiento.
+      Puedes apagar estos avisos en cada cuenta.
+    </p>`;
+    return resend.emails.send({
+        from: FROM_EMAIL,
+        to,
+        subject: cleanEmailSubject(`${title} — ${providerName}`),
+        html: emailWrapper(content, 'Vencimiento de cuenta'),
+    });
+}

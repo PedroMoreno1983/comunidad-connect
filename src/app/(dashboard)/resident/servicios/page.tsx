@@ -5,5 +5,5 @@ import { useAuth } from "@/lib/authContext";
 
 export default function ResidentServicesPage() {
     const { user } = useAuth();
-    return user ? <PersonalBills key={user.id} canReceiveReminders={Boolean(user.communityId)} /> : null;
+    return user ? <PersonalBills key={user.id} reminderChannel={user.communityId ? "app" : "email"} /> : null;
 }
