@@ -7,6 +7,7 @@ import { RemoteCartButton } from '@/components/resident/supermarket/RemoteCartBu
 import { SupermarketProductThumbnail } from '@/components/resident/supermarket/SupermarketProductThumbnail';
 import { SupermarketCatalogService } from '@/lib/api';
 import { SUPERMARKET_STORES } from '@/lib/supermarketBasket';
+import { minimumNotice } from '@/lib/supermarketMinimums';
 import { comparableProduct, comparisonTerm } from '@/lib/supermarketEquivalence';
 import { MAX_SHOPPING_LIST_CHARS, MAX_SHOPPING_LIST_ITEMS, parseGroupShoppingList } from '@/lib/supermarketGroupDomain';
 import { reviewSearchSuggestions } from '@/lib/supermarketText';
@@ -96,6 +97,12 @@ export default function SupermarketPage() {
   const [checkoutStore, setCheckoutStore] = useState<string | null>(null);
   const [chosenAlternatives, setChosenAlternatives] = useState<Record<string, SupermarketSearchCandidate>>({});
   const compareRequest = useRef<AbortController | null>(null);
+  // En el celular el carro y el paso final quedan miles de píxeles bajo el
+  // catálogo: se navega a ellos con la barra fija y al elegir tienda.
+  const searchSectionRef = useRef<HTMLElement | null>(null);
+  const checkoutSectionRef = useRef<HTMLElement | null>(null);
+  const [justAddedId, setJustAddedId] = useState<string | null>(null);
+  const justAddedTimer = useRef<number | null>(null);
 
   const clearComparison = () => {
     compareRequest.current?.abort();
@@ -171,6 +178,8 @@ export default function SupermarketPage() {
     clearComparison();
     setComparisonStores([]);
     setChosenAlternatives({});
+    // Lleva al buscador: en el celular quedaba fuera de la vista bajo la lista de tiendas.
+    window.setTimeout(() => searchSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   };
 
   const changeQuery = (value: string) => {
@@ -197,6 +206,10 @@ export default function SupermarketPage() {
     if (resolvedTerm) setUnresolved(current => current.filter(term => term !== resolvedTerm));
     setPendingReviewTerm(null);
     setCheckoutStore(primaryStore);
+    // Confirmación visible en el mismo botón: el carro puede estar fuera de la pantalla.
+    setJustAddedId(product.id);
+    if (justAddedTimer.current) window.clearTimeout(justAddedTimer.current);
+    justAddedTimer.current = window.setTimeout(() => setJustAddedId(null), 1500);
   };
 
   useEffect(() => { activeListIdRef.current = activeListId; }, [activeListId]);
@@ -397,7 +410,7 @@ export default function SupermarketPage() {
   };
 
   return (
-    <main className="mx-auto max-w-7xl space-y-6 px-4 pb-20 sm:px-0">
+    <main className="mx-auto max-w-7xl space-y-6 px-4 pb-40 sm:px-0 lg:pb-20">
       <header>
         <p className="text-xs font-bold uppercase tracking-[0.16em]" style={{ color: 'var(--cc-copper)' }}>Supermercado</p>
         <h1 className="mt-2 text-3xl font-bold cc-text-primary">Compra en tu supermercado</h1>
@@ -421,7 +434,7 @@ export default function SupermarketPage() {
 
       {primaryStore ? (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
-          <section className="min-w-0 rounded-2xl border p-5" style={{ borderColor: 'var(--cc-line)', background: 'var(--cc-paper)' }}>
+          <section ref={searchSectionRef} className="min-w-0 scroll-mt-4 rounded-2xl border p-5" style={{ borderColor: 'var(--cc-line)', background: 'var(--cc-paper)' }}>
             <h2 className="text-lg font-bold cc-text-primary">2. Busca productos en {primaryStore}</h2>
             <label className="mt-4 flex items-center gap-2 rounded-xl border px-3" style={{ borderColor: 'var(--cc-line)' }}>
               <Search className="h-5 w-5 cc-text-tertiary" />
@@ -509,12 +522,22 @@ export default function SupermarketPage() {
                   </div>
                   <div className="mt-auto flex items-end justify-between gap-2 pt-4">
                     <div><p className="text-lg font-bold cc-text-primary">{money(product.price)}</p><p className="text-[10px] cc-text-tertiary">{freshness(product.fetchedAt)}</p></div>
-                    <button type="button" onClick={() => addProduct(product)}
-                      disabled={!validForCart(primaryStore, product)}
-                      title={!validForCart(primaryStore, product) ? 'Esta ficha no tiene un código de carro verificable.' : undefined}
-                      className="rounded-lg px-3 py-2 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-50" style={{ background: 'var(--cc-copper)' }}>
-                      {validForCart(primaryStore, product) ? 'Agregar' : 'Sin enlace de carro'}
-                    </button>
+                    {(() => {
+                      const inCart = cart.find(item => item.id === product.id)?.quantity ?? 0;
+                      const valid = validForCart(primaryStore, product);
+                      return (
+                        <button type="button" onClick={() => addProduct(product)}
+                          disabled={!valid}
+                          title={!valid ? 'Esta ficha no tiene un código de carro verificable.' : undefined}
+                          aria-label={valid ? `${inCart ? 'Agregar otro' : 'Agregar'} ${product.name}` : undefined}
+                          className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-bold text-white transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                          style={{ background: justAddedId === product.id || inCart ? 'var(--cc-sage)' : 'var(--cc-copper)' }}>
+                          {!valid ? 'Sin enlace de carro'
+                            : justAddedId === product.id ? <><Check className="h-3.5 w-3.5" /> Agregado</>
+                              : inCart ? <><Check className="h-3.5 w-3.5" /> {inCart} · otro</> : 'Agregar'}
+                        </button>
+                      );
+                    })()}
                   </div>
                 </article>
               ))}
@@ -541,6 +564,7 @@ export default function SupermarketPage() {
                   ))}
                 </ul>
                 <p className="mt-4 flex justify-between text-sm font-bold cc-text-primary"><span>Subtotal estimado</span><span>{money(cartTotal)}</span></p>
+                <MinimumNote store={primaryStore} total={cartTotal} />
                 <p className="mt-1 text-xs cc-text-tertiary">El precio final y el despacho se confirman en {primaryStore}.</p>
               </>
             )}
@@ -593,7 +617,7 @@ export default function SupermarketPage() {
       ) : null}
 
       {primaryStore && cart.length > 0 ? (
-        <section className="rounded-2xl border p-5" style={{ borderColor: 'var(--cc-line)', background: 'var(--cc-paper)' }}>
+        <section ref={checkoutSectionRef} className="scroll-mt-4 rounded-2xl border p-5" style={{ borderColor: 'var(--cc-line)', background: 'var(--cc-paper)' }}>
           <h2 className="text-lg font-bold cc-text-primary">4. Revisa y abre el carro en {activeStore}</h2>
           {activeStore !== primaryStore ? <button type="button" onClick={() => setCheckoutStore(primaryStore)} className="mt-2 inline-flex items-center gap-1 text-xs underline cc-text-secondary"><ChevronLeft className="h-3.5 w-3.5" /> Volver a mis productos de {primaryStore}</button> : null}
           <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -621,6 +645,7 @@ export default function SupermarketPage() {
             })}
           </div>
           <p className="mt-4 text-lg font-bold cc-text-primary">{basketComplete ? 'Subtotal estimado' : 'Subtotal parcial'}: {money(activeTotal)}</p>
+          {activeStore ? <MinimumNote store={activeStore} total={activeTotal} /> : null}
           {!basketComplete ? <p className="mt-2 flex items-start gap-2 text-sm text-amber-700"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> {transferableItems.length > 0
             ? `Puedes abrir ${transferableItems.length} ${transferableItems.length === 1 ? 'producto disponible' : 'productos disponibles'} en ${activeStore}.`
             : `No hay productos para cargar automáticamente en ${activeStore}; puedes entrar a la tienda y buscarlos allí.`}
@@ -635,6 +660,34 @@ export default function SupermarketPage() {
       ) : null}
 
       <p className="text-xs cc-text-tertiary">¿Prefieres pegar una lista completa? <Link href="/resident/supermercado/comparador" className="underline">Abrir comparador de listas</Link>.</p>
+
+      {primaryStore && cart.length > 0 ? (
+        // Barra del carro en el celular, sobre la navegación inferior: el carro y el
+        // paso final quedan muy abajo del catálogo y sin ella no se encuentran.
+        // Deja libre la esquina derecha, donde flota el botón de CoCo.
+        <div className="fixed left-3 right-[4.75rem] z-30 flex items-center justify-between gap-2 rounded-2xl border py-2.5 pl-3 pr-2 shadow-lg lg:hidden"
+          style={{ bottom: 'calc(4.25rem + env(safe-area-inset-bottom))', borderColor: 'var(--cc-line)', background: 'var(--cc-paper)' }}>
+          <p className="min-w-0 text-sm leading-tight cc-text-primary">
+            <span className="block font-bold">{cart.reduce((sum, item) => sum + item.quantity, 0)} en tu carro</span>
+            <span className="block text-xs cc-text-secondary">{money(cartTotal)}</span>
+          </p>
+          <button type="button" onClick={() => checkoutSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+            aria-label="Ver carro y comprar"
+            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-bold text-white" style={{ background: 'var(--cc-copper)' }}>
+            <ShoppingCart className="h-4 w-4" /> Ver carro
+          </button>
+        </div>
+      ) : null}
     </main>
+  );
+}
+
+function MinimumNote({ store, total }: { store: string; total: number }) {
+  const notice = minimumNotice(store, total);
+  return (
+    <p className="mt-2 text-xs" style={{ color: notice.missingClp > 0 ? 'var(--cc-warning-fg)' : 'var(--cc-text-secondary)' }}>
+      {notice.text}
+      {notice.source ? <> <a href={notice.source} target="_blank" rel="noopener noreferrer" className="underline">Fuente</a></> : null}
+    </p>
   );
 }
