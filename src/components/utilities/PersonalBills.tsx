@@ -14,6 +14,7 @@ import { UtilityAccountsService } from "@/lib/api";
 import { todayInChile, formatFinanceDate } from "@/lib/finance/chileDates";
 import { formatBillPeriod } from "@/lib/utilities/personalBill";
 import { prepareBillUpload } from "@/lib/utilities/prepareBillPhoto";
+import { handleExternalLinkClick } from "@/lib/native/externalBrowser";
 import { compareBillCycles, currentBillCycle, type BillCycle } from "@/lib/utilities/billCycle";
 import {
     UTILITY_PROVIDERS, UTILITY_SERVICES, UTILITY_SERVICE_LABELS, findUtilityProvider, normalizeCustomerNumber,
@@ -290,10 +291,16 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
         }
     }
 
-    function goPay(account: ResidentUtilityAccount) {
+    /**
+     * En la web el enlace abre una pestaña y la vuelta se detecta con
+     * visibilitychange. En la app nativa se abre el navegador integrado y la
+     * vuelta llega cuando la persona lo cierra.
+     */
+    function goPay(event: React.MouseEvent<HTMLAnchorElement>, account: ResidentUtilityAccount, url: string) {
         void copyIdentifier(account);
         setReturnPromptId(null);
-        setPaymentOutId(account.id);
+        const native = handleExternalLinkClick(event, url, () => setReturnPromptId(account.id));
+        setPaymentOutId(native ? null : account.id);
     }
 
     const reminderNote = reminderChannel === "email"
@@ -384,7 +391,7 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
                                         )}
                                         <div className="flex flex-wrap gap-2 sm:justify-end">
                                             {target && !cycle.paid && (
-                                                <a href={target.payUrl} target="_blank" rel="noopener noreferrer" onClick={() => goPay(account)}
+                                                <a href={target.payUrl} target="_blank" rel="noopener noreferrer" onClick={event => goPay(event, account, target.payUrl)}
                                                     className="inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-[13px] font-medium text-white"
                                                     style={{ backgroundColor: "var(--cc-brand-500)" }}>
                                                     Pagar en {target.name} <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
@@ -419,7 +426,8 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
                                         </button>
                                     )}
                                     {target?.billUrl && (
-                                        <a href={target.billUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 hover:underline">
+                                        <a href={target.billUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 hover:underline"
+                                            onClick={event => target.billUrl && handleExternalLinkClick(event, target.billUrl)}>
                                             <ExternalLink className="h-3.5 w-3.5" /> Copia de boleta
                                         </a>
                                     )}
@@ -561,11 +569,13 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
                                 ? "Usa el RUT de la persona titular del servicio."
                                 : "Está en la parte superior de la boleta, en el correo de facturación o en la sucursal virtual de la empresa. Si subes la boleta, lo leemos por ti."}</p>
                             <span className="mt-1 flex flex-wrap gap-x-4">
-                                <a href={selectedProvider.lookupUrl ?? selectedProvider.payUrl} target="_blank" rel="noopener noreferrer" className="font-semibold underline">
+                                <a href={selectedProvider.lookupUrl ?? selectedProvider.payUrl} target="_blank" rel="noopener noreferrer" className="font-semibold underline"
+                                    onClick={event => handleExternalLinkClick(event, selectedProvider.lookupUrl ?? selectedProvider.payUrl)}>
                                     {selectedProvider.lookupUrl ? "Buscarlo en" : "Abrir el portal de"} {selectedProvider.name}
                                 </a>
                                 {selectedProvider.billUrl && (
-                                    <a href={selectedProvider.billUrl} target="_blank" rel="noopener noreferrer" className="font-semibold underline">Pedir copia de la boleta</a>
+                                    <a href={selectedProvider.billUrl} target="_blank" rel="noopener noreferrer" className="font-semibold underline"
+                                        onClick={event => selectedProvider.billUrl && handleExternalLinkClick(event, selectedProvider.billUrl)}>Pedir copia de la boleta</a>
                                 )}
                             </span>
                         </details>
