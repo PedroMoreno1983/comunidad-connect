@@ -60,6 +60,8 @@ const sections = [
     },
 ];
 
+const accountDeletionEmail = `mailto:${PRIVACY_CONTACT_EMAIL}?subject=${encodeURIComponent('Eliminar mi cuenta de Convive Connect')}`;
+
 export default function PrivacyPage() {
     return (
         <main className="min-h-screen bg-slate-50 p-5 pt-10 text-slate-950 dark:bg-[#0B0F19] dark:text-white sm:p-8 md:p-16">
@@ -78,6 +80,19 @@ export default function PrivacyPage() {
                 </p>
 
                 <div className="space-y-8 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-950 sm:p-8">
+                    <section id="eliminar-cuenta" className="scroll-mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 dark:border-emerald-900 dark:bg-emerald-950/30">
+                        <h2 className="mb-2 text-lg font-bold">Eliminar tu cuenta de Convive Connect</h2>
+                        <p className="text-sm leading-6 text-slate-700 dark:text-slate-200">
+                            Puedes solicitar la eliminación de tu cuenta y de sus datos desde el{' '}
+                            <Link href="/privacy-center" className="font-semibold text-emerald-700 underline dark:text-emerald-300">Centro de privacidad</Link>{' '}
+                            eligiendo «Supresión o eliminación». Si no puedes iniciar sesión, escribe a{' '}
+                            <a href={accountDeletionEmail} className="font-semibold text-emerald-700 underline dark:text-emerald-300">{PRIVACY_CONTACT_EMAIL}</a>{' '}
+                            desde el correo asociado a tu cuenta.
+                        </p>
+                        <p className="mt-2 text-sm leading-6 text-slate-700 dark:text-slate-200">
+                            Podemos pedirte que verifiques tu identidad. Los registros financieros se conservan durante el plazo legal aplicable.
+                        </p>
+                    </section>
                     {sections.map(section => (
                         <section key={section.title}>
                             <h2 className="mb-3 text-xl font-bold">{section.title}</h2>
