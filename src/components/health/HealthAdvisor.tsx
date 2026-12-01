@@ -7,7 +7,7 @@ import { Eyebrow, DisplayHeading } from "@/components/cc/Eyebrow";
 import { useToast } from "@/components/ui/Toast";
 import { HealthAdvisorService } from "@/lib/api";
 import { HEALTH_TOPICS } from "@/lib/health/knowledge";
-import { ISAPRES } from "@/lib/health/rules";
+import { CARE_MODE_INFO, ISAPRES } from "@/lib/health/rules";
 import type { HealthAdvice, HealthCareMode, HealthPlanQuote, HealthPlanSearchResult } from "@/lib/types";
 
 const REGIONS = [
@@ -303,7 +303,11 @@ export function HealthAdvisor() {
                         <details key={topic.id} className="rounded-xl border p-3" style={{ borderColor: "var(--cc-line)", background: "var(--cc-paper)" }}>
                             <summary className="cursor-pointer text-sm font-semibold cc-text-primary">{topic.title}</summary>
                             <p className="mt-2 text-sm leading-relaxed cc-text-secondary">{topic.body}</p>
-                            {topic.norm && <p className="mt-1 text-xs cc-text-tertiary">{topic.norm}</p>}
+                            {topic.norm && (
+                                <p className="mt-1 text-xs cc-text-tertiary">
+                                    {topic.norm}{topic.verified && " · verificado en el texto oficial"}
+                                </p>
+                            )}
                         </details>
                     ))}
                 </div>
@@ -321,9 +325,10 @@ function QuoteCard({ quote, title, highlight }: { quote: HealthPlanQuote; title:
                     <p className="text-xs font-semibold uppercase tracking-wide cc-text-tertiary">{title}</p>
                     <p className="font-semibold cc-text-primary">{quote.plan.isapreName} · {quote.plan.name}</p>
                     <p className="text-xs cc-text-tertiary">
-                        Código <span className="font-mono">{quote.plan.code}</span> · {quote.plan.careMode === "libre_eleccion" ? "libre elección" : quote.plan.careMode === "preferente" ? "red preferente" : "plan cerrado"}
+                        Código <span className="font-mono">{quote.plan.code}</span> · {CARE_MODE_INFO[quote.plan.careMode].label.toLowerCase()}
                         {quote.plan.annualCapUf !== null && ` · tope ${quote.plan.annualCapUf.toLocaleString("es-CL")} UF/año`}
                     </p>
+                    <p className="text-xs cc-text-secondary">{CARE_MODE_INFO[quote.plan.careMode].note}</p>
                 </div>
                 <div className="text-right">
                     <p className="font-serif text-2xl leading-none cc-text-primary">{money(quote.monthlyClp)}</p>

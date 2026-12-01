@@ -25,6 +25,28 @@ export const HEALTH_TOOL_DEFINITIONS = [
         },
     },
     {
+        name: 'health_search_plans',
+        description: 'Lista planes de isapre en venta como un comparador: precio real para la familia (Tabla de Factores Única + GES), cobertura en lo que usa, tope anual y modalidad, ordenados por precio o por cobertura. Filtra por isapre, modalidad (libre elección, red preferente o plan cerrado: no son equivalentes, explícale la diferencia), región, clínica en el nombre, precio máximo y cobertura hospitalaria mínima. Úsala cuando pida ver planes, «los más baratos», «solo libre elección», «planes con Clínica Alemana», etc. Solo lectura.',
+        input_schema: {
+            type: 'object' as const,
+            properties: {
+                cotizante_age: { type: 'number', description: 'Edad de quien cotiza.' },
+                dependents_ages: { type: 'string', description: 'Edades de las cargas separadas por coma. Vacío si no tiene.' },
+                region: { type: 'number', description: 'Región 1 a 16 (13 = Metropolitana).' },
+                taxable_income: { type: 'number', description: 'Renta imponible en pesos, opcional: sirve para decir cuánto paga sobre su 7%.' },
+                isapre: { type: 'string', description: 'Isapre, opcional.' },
+                care_mode: { type: 'string', enum: ['libre_eleccion', 'preferente', 'cerrado'], description: 'Modalidad, opcional.' },
+                preferred_network: { type: 'string', description: 'Clínica o red en el nombre del plan, opcional.' },
+                max_monthly_clp: { type: 'number', description: 'Precio mensual máximo para la familia, en pesos.' },
+                min_hospital_pct: { type: 'number', description: 'Cobertura hospitalaria mínima en %, por ejemplo 90.' },
+                needs_birth_coverage: { type: 'boolean', description: 'Descarta planes con parto restringido.' },
+                sort: { type: 'string', enum: ['precio', 'cobertura'], description: 'Orden. Por defecto, precio.' },
+                limit: { type: 'number', description: 'Cuántos planes mostrar (1 a 15). Por defecto 8.' },
+            },
+            required: ['cotizante_age', 'region'],
+        },
+    },
+    {
         name: 'health_find_plan',
         description: 'Busca un plan de isapre por código o nombre para identificar el plan actual de la persona (sale en la cartola o el contrato). Devuelve isapre, código, nombre, si se vende y precio base. Solo lectura.',
         input_schema: {

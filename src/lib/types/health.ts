@@ -83,7 +83,10 @@ export interface HealthPlanQuote {
     gesUf: number;
     /** Lo que pagaría sobre el 7% legal. Negativo: excedente. */
     outOfPocketClp: number;
+    /** Cobertura (en la red del plan, si la tiene) ponderada por el uso. */
     coverageScore: number | null;
+    /** Cobertura hospitalaria fuera de la red: solo planes con red preferente o cerrados. */
+    outsideNetworkPct: number | null;
     reasons: string[];
     warnings: string[];
 }
@@ -107,6 +110,24 @@ export interface HealthAdvice {
     dataPeriod: string | null;
     sources: { label: string; url: string }[];
     disclaimer: string;
+}
+
+/** Filtros para listar planes en venta, como un comparador. */
+export interface HealthPlanFilters {
+    isapreCode?: number;
+    maxMonthlyClp?: number;
+    minHospitalPct?: number;
+    sort?: 'precio' | 'cobertura';
+    limit?: number;
+}
+
+export interface HealthPlanListing {
+    ufValue: number;
+    legalContributionClp: number;
+    /** Planes que cumplen los filtros (antes de cortar por `limit`). */
+    total: number;
+    plans: HealthPlanQuote[];
+    dataPeriod: string | null;
 }
 
 export interface HealthPlanSearchResult {

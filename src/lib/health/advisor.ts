@@ -3,10 +3,11 @@ import 'server-only';
 import { isNormaConfigured, researchChileanLaw } from '@/lib/coco/normaResearch';
 import { supabaseAdmin } from '@/lib/supabase/supabaseAdmin';
 import type {
-    HealthAdvice, HealthAdvisorInput, HealthCareMode, HealthCoverageSummary, HealthPlan, HealthPlanQuote, HealthPlanSearchResult,
+    HealthAdvice, HealthAdvisorInput, HealthCareMode, HealthCoverageSummary, HealthPlan, HealthPlanFilters, HealthPlanListing, HealthPlanQuote,
+    HealthPlanSearchResult,
 } from '@/lib/types';
 import {
-    eligiblePlans, fonasaInsuranceScenarios, fonasaQuote, legalContributionClp, pickAlternatives, quotePlan,
+    eligiblePlans, fonasaInsuranceScenarios, fonasaQuote, legalContributionClp, networkHospitalPct, pickAlternatives, quotePlan,
 } from './pricing';
 import { FALLBACK_UF, HEALTH_DISCLAIMER, HEALTH_SOURCES, ISAPRES, isapreInfo } from './rules';
 
@@ -174,6 +175,31 @@ function verdictFor(current: HealthPlanQuote | null, alternatives: HealthPlanQuo
     const best = alternatives[0];
     if (!best) return `En Fonasa (tramo ${advice.fonasa.tramo}) pagarías tu 7%: ${money(fonasa)} al mes.`;
     return `Tu 7% es ${money(legalClp)}. En Fonasa pagas eso mismo; en isapre, el plan más conveniente que encontramos cuesta ${money(best.monthlyClp)}${best.outOfPocketClp > 0 ? ` (${money(best.outOfPocketClp)} de tu bolsillo)` : ''}.`;
+}
+
+/**
+ * Lista planes en venta para una familia, como un comparador: precio real
+ * para esa familia, ordenado por precio o por cobertura, con filtros.
+ */
+export async function listPlansForProfile(input: HealthAdvisorInput, filters: HealthPlanFilters = {}): Promise<HealthPlanListing> {
+    const uf = await getUfValue();
+    const legalClp = legalContributionClp(input.taxableIncome, uf.value);
+    const quotes = eligiblePlans(await loadCandidates(input.region), input)
+        .filter(plan => !filters.isapreCode || plan.isapreCode === filters.isapreCode)
+        .map(plan => quotePlan(plan, input, uf.value, legalClp))
+        .filter(quote => !filters.maxMonthlyClp || quote.monthlyClp <= filters.maxMonthlyClp)
+        .filter(quote => !filters.minHospitalPct || (networkHospitalPct(quote.plan) ?? 0) >= filters.minHospitalPct);
+    const sorted = filters.sort === 'cobertura'
+        ? quotes.sort((a, b) => (b.coverageScore ?? 0) - (a.coverageScore ?? 0) || a.monthlyClp - b.monthlyClp)
+        : quotes.sort((a, b) => a.monthlyClp - b.monthlyClp);
+    const { data: load } = await supabaseAdmin.from('health_data_loads').select('period').order('loaded_at', { ascending: false }).limit(1).maybeSingle();
+    return {
+        ufValue: uf.value,
+        legalContributionClp: legalClp,
+        total: sorted.length,
+        plans: sorted.slice(0, Math.min(Math.max(filters.limit ?? 8, 1), 15)),
+        dataPeriod: load?.period ?? null,
+    };
 }
 
 export async function buildHealthAdvice(input: HealthAdvisorInput): Promise<HealthAdvice> {

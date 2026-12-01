@@ -206,7 +206,7 @@ const RESIDENT_TOOLS = new Set([
     // Documentos de la comunidad (reglamento, actas): buscar y citar la página.
     'search_community_documents',
     // Asesor de salud: isapres, Fonasa y seguros con datos públicos. Solo lectura.
-    'health_compare_plans', 'health_find_plan', 'health_explain',
+    'health_compare_plans', 'health_search_plans', 'health_find_plan', 'health_explain',
 ]);
 
 const CONCIERGE_TOOLS = new Set([

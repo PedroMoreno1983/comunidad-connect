@@ -102,13 +102,39 @@ export function fonasaInsuranceScenarios(input: HealthAdvisorInput, ufValue: num
 
 const DEFAULT_USAGE: HealthUsageProfile = { consultas: 2, examenes: 2, hospitalizacion: 1 };
 
-/** Cobertura ponderada por el uso de la familia (0-100). Sin datos, null. */
-export function coverageScore(plan: Pick<HealthPlan, 'coverage' | 'ambulatoryPct' | 'hospitalPct'>, usage: HealthUsageProfile = DEFAULT_USAGE): number | null {
+const mean = (...values: (number | null | undefined)[]) => {
+    const known = values.filter((value): value is number => typeof value === 'number');
+    return known.length ? known.reduce((a, b) => a + b, 0) / known.length : null;
+};
+
+/**
+ * El archivo «Cobertura Planes» de la Superintendencia informa la cobertura de
+ * libre elección. En un plan de libre elección es su cobertura; en uno con red
+ * preferente o cerrado es lo que cubre FUERA de su red (en un cerrado, casi
+ * nada). Dentro de la red vale la bonificación genérica del archivo de planes.
+ */
+export function coverageInNetwork(plan: Pick<HealthPlan, 'careMode' | 'coverage' | 'ambulatoryPct' | 'hospitalPct'>): Pick<HealthPlan, 'coverage' | 'ambulatoryPct' | 'hospitalPct'> {
+    return plan.careMode === 'libre_eleccion' ? plan : { coverage: null, ambulatoryPct: plan.ambulatoryPct, hospitalPct: plan.hospitalPct };
+}
+
+/** Cobertura hospitalaria fuera de la red (solo planes con red preferente o cerrados). */
+export function outsideNetworkHospitalPct(plan: Pick<HealthPlan, 'careMode' | 'coverage'>): number | null {
+    if (plan.careMode === 'libre_eleccion') return null;
+    const value = mean(plan.coverage?.hospitalizacion, plan.coverage?.cirugia);
+    return value === null ? (plan.careMode === 'cerrado' ? 0 : null) : Math.round(value);
+}
+
+/** Cobertura hospitalaria donde la persona normalmente se atiende (en la red si la hay). */
+export function networkHospitalPct(plan: Pick<HealthPlan, 'careMode' | 'coverage' | 'hospitalPct'>): number | null {
+    if (plan.careMode !== 'libre_eleccion') return plan.hospitalPct;
+    const value = mean(plan.coverage?.hospitalizacion, plan.coverage?.cirugia);
+    return value === null ? plan.hospitalPct : Math.round(value);
+}
+
+/** Cobertura ponderada por el uso de la familia (0-100), en la red del plan si la tiene. Sin datos, null. */
+export function coverageScore(source: Pick<HealthPlan, 'coverage' | 'ambulatoryPct' | 'hospitalPct'> & Partial<Pick<HealthPlan, 'careMode'>>, usage: HealthUsageProfile = DEFAULT_USAGE): number | null {
+    const plan = source.careMode ? coverageInNetwork(source as Pick<HealthPlan, 'careMode' | 'coverage' | 'ambulatoryPct' | 'hospitalPct'>) : source;
     const c = plan.coverage;
-    const mean = (...values: (number | null | undefined)[]) => {
-        const known = values.filter((value): value is number => typeof value === 'number');
-        return known.length ? known.reduce((a, b) => a + b, 0) / known.length : null;
-    };
     const parts: [number | null, number][] = [
         [c?.consultas ?? plan.ambulatoryPct, usage.consultas],
         [mean(c?.laboratorio, c?.imagenes) ?? plan.ambulatoryPct, usage.examenes],
@@ -142,12 +168,15 @@ export function quotePlan(plan: HealthPlan, input: HealthAdvisorInput, ufValue: 
     const warnings: string[] = [];
     if (plan.restrictsBirth) warnings.push('Cobertura reducida para el parto.');
     if (plan.restrictedServices.length) warnings.push(`Cobertura restringida en: ${plan.restrictedServices.join(', ')}.`);
+    const outside = outsideNetworkHospitalPct(plan);
     if (plan.careMode === 'cerrado') warnings.push('Plan cerrado: solo cubre en su red de prestadores.');
+    else if (plan.careMode === 'preferente' && outside !== null) warnings.push(`Fuera de su red, la hospitalización se cubre al ${outside}%.`);
     if (plan.annualCapUf !== null && plan.annualCapUf < 1000) warnings.push(`Tope anual bajo: ${plan.annualCapUf.toLocaleString('es-CL')} UF por beneficiario.`);
     return {
         plan, monthlyUf: totalUf, monthlyClp, gesUf,
         outOfPocketClp: monthlyClp - legalClp,
         coverageScore: coverageScore(plan, input.usage),
+        outsideNetworkPct: outside,
         reasons: [], warnings,
     };
 }

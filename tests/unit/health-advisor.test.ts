@@ -5,14 +5,15 @@
 import { describe, expect, it } from 'vitest';
 import { deflateRawSync } from 'node:zlib';
 import {
-    coverageScore, eligiblePlans, familyFactor, fonasaInsuranceScenarios, fonasaTramo, legalContributionClp, pickAlternatives,
+    coverageScore, eligiblePlans, familyFactor, fonasaInsuranceScenarios, fonasaTramo, legalContributionClp, networkHospitalPct,
+    outsideNetworkHospitalPct, pickAlternatives,
     planMonthlyUf, quotePlan, tfuFactor,
 } from '@/lib/health/pricing';
-import { ISAPRES, isapreCodeFromName } from '@/lib/health/rules';
+import { CARE_MODE_INFO, ISAPRES, isapreCodeFromName } from '@/lib/health/rules';
 import {
     addCoverageLine, candidatePeriods, coverageGroup, parsePlanLine, regionsFromMask, summarizeCoverage, zipEntryStart,
 } from '@/lib/health/superintendencia';
-import { findHealthTopics } from '@/lib/health/knowledge';
+import { HEALTH_TOPICS, findHealthTopics } from '@/lib/health/knowledge';
 import type { HealthAdvisorInput, HealthPlan } from '@/lib/types';
 
 const UF = 40_000;
@@ -169,8 +170,23 @@ describe('alternativas', () => {
 
     it('la cobertura pondera según el uso de la familia', () => {
         const coverage = { consultas: 50, laboratorio: 50, imagenes: 50, hospitalizacion: 100, cirugia: 100 };
-        expect(coverageScore(plan({ coverage }), { consultas: 3, examenes: 0, hospitalizacion: 0 })).toBe(50);
-        expect(coverageScore(plan({ coverage }), { consultas: 0, examenes: 0, hospitalizacion: 3 })).toBe(100);
+        const free = plan({ coverage, careMode: 'libre_eleccion' });
+        expect(coverageScore(free, { consultas: 3, examenes: 0, hospitalizacion: 0 })).toBe(50);
+        expect(coverageScore(free, { consultas: 0, examenes: 0, hospitalizacion: 3 })).toBe(100);
+    });
+
+    it('en planes con red, la cobertura de libre elección es la de fuera de la red', () => {
+        // El archivo de coberturas trae libre elección: en un cerrado, ~0%. Dentro de la red vale la genérica (70/80).
+        const outsideCoverage = { consultas: 0, laboratorio: 0, imagenes: 0, hospitalizacion: 0, cirugia: 0 };
+        const closed = plan({ careMode: 'cerrado', coverage: outsideCoverage, ambulatoryPct: 70, hospitalPct: 80 });
+        expect(coverageScore(closed, { consultas: 0, examenes: 0, hospitalizacion: 3 })).toBe(80);
+        expect(outsideNetworkHospitalPct(closed)).toBe(0);
+        expect(networkHospitalPct(closed)).toBe(80);
+        const preferred = plan({ careMode: 'preferente', coverage: { ...outsideCoverage, hospitalizacion: 50, cirugia: 60 }, hospitalPct: 90 });
+        const quote = quotePlan(preferred, input, UF, legal);
+        expect(quote.outsideNetworkPct).toBe(55);
+        expect(quote.warnings).toContain('Fuera de su red, la hospitalización se cubre al 55%.');
+        expect(outsideNetworkHospitalPct(plan({ careMode: 'libre_eleccion' }))).toBeNull();
     });
 });
 
@@ -179,6 +195,21 @@ describe('conocimiento y nombres', () => {
         expect(isapreCodeFromName('Isapre Cruz Blanca S.A.')).toBe(78);
         expect(isapreCodeFromName('banmedica')).toBe(99);
         expect(isapreCodeFromName('x')).toBeUndefined();
+    });
+
+    it('explica la diferencia entre tipos de plan y marca lo verificado en el texto oficial', () => {
+        expect(findHealthTopics('qué diferencia hay entre plan cerrado y libre elección')[0].id).toBe('tipos_de_plan');
+        expect(findHealthTopics('cobertura mínima 25%').map(topic => topic.id)).toContain('cobertura_minima');
+        const verified = HEALTH_TOPICS.filter(topic => topic.verified).map(topic => topic.id);
+        expect(verified).toEqual(expect.arrayContaining(['fonasa_tramos', 'excedentes', 'preexistencias', 'cargas', 'cobertura_minima']));
+        // La CAEC no está en la ley: no se presenta como verificada en un artículo.
+        expect(HEALTH_TOPICS.find(topic => topic.id === 'caec')?.verified).toBeFalsy();
+        expect(HEALTH_TOPICS.find(topic => topic.id === 'preexistencias')?.norm).toContain('art. 201');
+    });
+
+    it('cada modalidad tiene su explicación', () => {
+        expect(CARE_MODE_INFO.cerrado.note).toContain('fuera de ella no hay cobertura');
+        expect(Object.keys(CARE_MODE_INFO)).toEqual(['libre_eleccion', 'preferente', 'cerrado']);
     });
 
     it('responde sobre personas sin parentesco y seguros', () => {

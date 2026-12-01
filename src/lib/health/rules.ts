@@ -81,6 +81,13 @@ export const SUPPLEMENTARY_REFERENCE = {
     catastrofico: { adultUf: [0.45, 1.1] as [number, number], childUf: [0.3, 0.6] as [number, number] },
 } as const;
 
+/** Qué significa cada modalidad, en una frase, para mostrar junto a cada plan. */
+export const CARE_MODE_INFO: Record<'libre_eleccion' | 'preferente' | 'cerrado', { label: string; note: string }> = {
+    libre_eleccion: { label: 'Libre elección', note: 'Te atiendes donde quieras; bonifica según el arancel del plan.' },
+    preferente: { label: 'Red preferente', note: 'Más cobertura en su red de convenio; fuera de ella también cubre, pero menos.' },
+    cerrado: { label: 'Plan cerrado', note: 'Solo cubre en su red; fuera de ella no hay cobertura, salvo urgencias vitales y GES.' },
+};
+
 export const HEALTH_SOURCES = [
     { label: 'Planes y coberturas: datos abiertos de la Superintendencia de Salud', url: 'https://www.superdesalud.gob.cl/tax-biblioteca-digital/datos-abiertos-de-isapres-6988/' },
     { label: 'Tabla de Factores Única: Circular IF/N° 343', url: 'https://www.superdesalud.gob.cl/normativa/' },
