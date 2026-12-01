@@ -173,7 +173,7 @@ function DashboardShell({
                     </ErrorBoundary>
                 </AdminShell>
             </ErrorBoundary>
-            {!personal && pathname !== "/chat" && (
+            {pathname !== "/chat" && (
                 <ErrorBoundary name="CoCo Widget">
                     <CoCo />
                 </ErrorBoundary>

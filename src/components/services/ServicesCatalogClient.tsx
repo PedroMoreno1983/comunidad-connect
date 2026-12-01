@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Clock3, Search, X } from "lucide-react";
 import type { ServiceProvider } from "@/lib/types";
+import { useAuth } from "@/lib/authContext";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Button } from "@/components/cc/Button";
 import { DisplayHeading, Eyebrow } from "@/components/cc/Eyebrow";
@@ -37,6 +38,7 @@ function normalize(value: string) {
 }
 
 export function ServicesCatalogClient({ categories, providers }: ServicesCatalogClientProps) {
+    const { user } = useAuth();
     const [query, setQuery] = useState("");
     const [category, setCategory] = useState<ServiceProvider["category"] | "all">("all");
     const [availability, setAvailability] = useState<"all" | "available" | "verified">("all");
@@ -81,10 +83,13 @@ export function ServicesCatalogClient({ categories, providers }: ServicesCatalog
                             Profesionales con reputación, especialidades y disponibilidad visibles antes de solicitar una cotización.
                         </p>
                     </div>
-                    <div className="flex flex-wrap gap-3">
-                        <Link href="/services?view=requests"><Button variant="ghost">Mis solicitudes</Button></Link>
-                        <Link href="/services/register"><Button variant="copper">Crear perfil proveedor</Button></Link>
-                    </div>
+                    {/* Solicitudes y perfil de proveedor necesitan comunidad; una cuenta personal contacta directo. */}
+                    {user?.communityId ? (
+                        <div className="flex flex-wrap gap-3">
+                            <Link href="/services?view=requests"><Button variant="ghost">Mis solicitudes</Button></Link>
+                            <Link href="/services/register"><Button variant="copper">Crear perfil proveedor</Button></Link>
+                        </div>
+                    ) : null}
                 </div>
 
                 <div className="mt-8 flex flex-wrap gap-x-8 gap-y-3 border-t pt-5 text-sm cc-text-secondary" style={{ borderColor: "var(--cc-line)" }}>

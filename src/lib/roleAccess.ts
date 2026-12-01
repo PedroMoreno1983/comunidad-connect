@@ -10,11 +10,25 @@ export function normalizeAppRole(role: string | null | undefined): AppRole {
     return "resident";
 }
 
+/** Pantallas de una cuenta personal (sin comunidad): las que no dependen de un edificio. */
+const PERSONAL_EXACT_PATHS = ["/home", "/resident/servicios", "/profile", "/privacy-center", "/chat"];
+// Supermercado y comparador; Maestros de la red de Convive (ver y contactar).
+const PERSONAL_PATH_PREFIXES = ["/resident/supermercado", "/resident/salud", "/services"];
+
 export function isPersonalDashboardPath(pathname: string): boolean {
-    return [
-        "/home", "/resident/servicios", "/resident/supermercado",
-        "/resident/supermercado/comparador", "/profile", "/privacy-center",
-    ].includes(pathname);
+    if (PERSONAL_EXACT_PATHS.includes(pathname)) return true;
+    // Pedir un servicio y el panel del maestro necesitan comunidad.
+    if (pathname.startsWith("/services/my-requests") || pathname.startsWith("/services/provider-dashboard") || pathname.startsWith("/services/register")) return false;
+    return PERSONAL_PATH_PREFIXES.some(prefix => pathname === prefix || pathname.startsWith(`${prefix}/`));
+}
+
+/**
+ * Quien entra sin comunidad primero elige: vincular su edificio o seguir con
+ * cuenta personal. El registro personal por correo y el botón «Seguir sin
+ * comunidad» de /bienvenida dejan `personal_signup` en app_metadata.
+ */
+export function choseWithoutCommunity(appMetadata: unknown): boolean {
+    return Boolean(appMetadata && typeof appMetadata === "object" && (appMetadata as Record<string, unknown>).personal_signup === true);
 }
 
 export function homePathForRole(role: string | null | undefined): string {

@@ -74,6 +74,8 @@ export function ProviderProfileClient({ provider, reviews, openContact = false, 
     const marks = providerMarks(provider);
     const breakdown = ratingBreakdown(reviews);
     const messageHref = whatsappUrl(provider.contactPhone) || (provider.email ? `mailto:${provider.email}` : "");
+    // Pedir un servicio en la app necesita comunidad: una cuenta personal contacta directo al maestro.
+    const canRequest = Boolean(user?.communityId);
     const aboveResidentNav = user?.role === "resident";
     const firstName = provider.name.split(" ")[0];
     const responseTime = marks.responseLabel;
@@ -494,6 +496,7 @@ export function ProviderProfileClient({ provider, reviews, openContact = false, 
                         responseTime={responseTime}
                         availabilityLabel={availability.label}
                         availabilityColor={availability.color}
+                        canRequest={canRequest}
                         onContact={() => setIsRequestDialogOpen(true)}
                     />
                 </aside>
@@ -511,14 +514,26 @@ export function ProviderProfileClient({ provider, reviews, openContact = false, 
                         {price.hasRate ? <p className="text-[10px] font-semibold uppercase tracking-[0.14em] cc-text-tertiary">Desde</p> : null}
                         <p className="truncate text-xl cc-text-primary" style={{ fontFamily: "var(--cc-font-display)" }}>{price.headline}</p>
                     </div>
-                    <Button
-                        onClick={() => setIsRequestDialogOpen(true)}
-                        className="h-12 flex-1 rounded-xl text-sm font-semibold"
-                        style={{ background: "var(--cc-copper)", color: "#fff" }}
-                    >
-                        Contactar
-                    </Button>
-                    {messageHref ? (
+                    {canRequest ? (
+                        <Button
+                            onClick={() => setIsRequestDialogOpen(true)}
+                            className="h-12 flex-1 rounded-xl text-sm font-semibold"
+                            style={{ background: "var(--cc-copper)", color: "#fff" }}
+                        >
+                            Contactar
+                        </Button>
+                    ) : messageHref ? (
+                        <a
+                            href={messageHref}
+                            target={messageHref.startsWith("http") ? "_blank" : undefined}
+                            rel={messageHref.startsWith("http") ? "noopener noreferrer" : undefined}
+                            className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-xl text-sm font-semibold"
+                            style={{ background: "var(--cc-copper)", color: "#fff" }}
+                        >
+                            <MessageCircle className="h-4 w-4" /> Escribirle
+                        </a>
+                    ) : null}
+                    {canRequest && messageHref ? (
                         <a
                             href={messageHref}
                             target={messageHref.startsWith("http") ? "_blank" : undefined}
@@ -645,6 +660,7 @@ function BookingCard({
     responseTime,
     availabilityLabel,
     availabilityColor,
+    canRequest,
     onContact,
 }: {
     provider: ServiceProvider;
@@ -655,6 +671,7 @@ function BookingCard({
     responseTime: string;
     availabilityLabel: string;
     availabilityColor: string;
+    canRequest: boolean;
     onContact: () => void;
 }) {
     return (
@@ -667,21 +684,27 @@ function BookingCard({
                 {priceHeadline}
             </p>
             <p className="mt-2 text-sm cc-text-tertiary">{priceCaption}</p>
-            <Button
-                onClick={onContact}
-                className="mt-5 h-12 w-full rounded-xl text-[15px] font-semibold"
-                style={{ background: "var(--cc-copper)", color: "#fff" }}
-            >
-                <Calendar className="h-4 w-4" />
-                Reservar
-            </Button>
+            {canRequest ? (
+                <Button
+                    onClick={onContact}
+                    className="mt-5 h-12 w-full rounded-xl text-[15px] font-semibold"
+                    style={{ background: "var(--cc-copper)", color: "#fff" }}
+                >
+                    <Calendar className="h-4 w-4" />
+                    Reservar
+                </Button>
+            ) : (
+                <p className="mt-4 text-xs cc-text-tertiary">Contáctalo directo. Para pedir y seguir el servicio en la app, vincula tu comunidad.</p>
+            )}
             {messageHref ? (
                 <a
                     href={messageHref}
                     target={messageHref.startsWith("http") ? "_blank" : undefined}
                     rel={messageHref.startsWith("http") ? "noopener noreferrer" : undefined}
-                    className="mt-2 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl border text-sm font-semibold cc-text-primary"
-                    style={{ borderColor: "var(--cc-line-strong)", background: "#fff" }}
+                    className="mt-2 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl border text-sm font-semibold"
+                    style={canRequest
+                        ? { borderColor: "var(--cc-line-strong)", background: "#fff", color: "var(--cc-ink)" }
+                        : { borderColor: "var(--cc-copper)", background: "var(--cc-copper)", color: "#fff" }}
                 >
                     <MessageCircle className="h-4 w-4" />
                     Enviar mensaje

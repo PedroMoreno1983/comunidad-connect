@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bot, Calendar, CreditCard, Home, Store, UserCircle, Users, Zap } from "lucide-react";
+import { Bot, Calendar, CreditCard, Home, Store, Users, Wrench, Zap } from "lucide-react";
 import { clsx } from "clsx";
 
 const items = [
@@ -12,11 +12,12 @@ const items = [
   { href: "/feed", label: "Comunidad", icon: Users },
 ] as const;
 
+// Cuenta personal (sin comunidad): lo que no depende de un edificio. CoCo va aparte, como botón.
 const personalItems = [
   { href: "/home", label: "Inicio", icon: Home },
   { href: "/resident/servicios", label: "Cuentas", icon: Zap },
-  { href: "/resident/supermercado", label: "Supermercado", icon: Store },
-  { href: "/profile", label: "Mi perfil", icon: UserCircle },
+  { href: "/resident/supermercado", label: "Súper", icon: Store },
+  { href: "/services", label: "Maestros", icon: Wrench },
 ] as const;
 
 export function ResidentBottomNav({ personal = false }: { personal?: boolean }) {
@@ -24,14 +25,14 @@ export function ResidentBottomNav({ personal = false }: { personal?: boolean }) 
 
   const openCoco = () => {
     window.dispatchEvent(new CustomEvent("coco:compose", {
-      detail: { message: "Hola CoCo, necesito ayuda con mi comunidad." },
+      detail: { message: personal ? "Hola CoCo, necesito ayuda." : "Hola CoCo, necesito ayuda con mi comunidad." },
     }));
   };
 
   return (
     <nav
       aria-label="Navegación principal del residente"
-      className={clsx("fixed inset-x-0 bottom-0 z-40 grid border-t bg-white/95 px-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1 shadow-[0_-8px_24px_rgba(26,22,17,0.08)] backdrop-blur lg:hidden", personal ? "grid-cols-4" : "grid-cols-5")}
+      className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t bg-white/95 px-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1 shadow-[0_-8px_24px_rgba(26,22,17,0.08)] backdrop-blur lg:hidden"
       style={{ borderColor: "var(--cc-line)" }}
     >
       {(personal ? personalItems : items).map(item => {
@@ -52,7 +53,7 @@ export function ResidentBottomNav({ personal = false }: { personal?: boolean }) 
           </Link>
         );
       })}
-      {!personal && <button
+      <button
         type="button"
         onClick={openCoco}
         aria-label="Abrir asistente CoCo"
@@ -60,7 +61,7 @@ export function ResidentBottomNav({ personal = false }: { personal?: boolean }) 
       >
         <Bot className="h-5 w-5" />
         CoCo
-      </button>}
+      </button>
     </nav>
   );
 }

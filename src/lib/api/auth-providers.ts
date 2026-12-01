@@ -58,4 +58,15 @@ export const AuthProvidersService = {
         const result = await response.json().catch(() => ({})) as SignupResponse;
         return { ok: response.ok, result };
     },
+
+    /** «Seguir sin comunidad»: cuenta personal (Cuentas, Supermercado, Maestros, CoCo…). */
+    async continueWithoutCommunity(input: { acceptTerms: boolean; acceptPrivacy: boolean }): Promise<{ ok: boolean; error?: string }> {
+        const response = await fetch('/api/auth/personal-mode', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(input),
+        });
+        const result = await response.json().catch(() => ({})) as { error?: string };
+        return { ok: response.ok, error: result.error };
+    },
 };

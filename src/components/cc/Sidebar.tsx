@@ -98,6 +98,8 @@ type SidebarLink = {
   capability?: ProductCapabilityKey;
   requiresMarketplaceListing?: boolean;
   requiresServiceProvider?: boolean;
+  /** Solo si hay otro residente en la comunidad (estacionamientos: arrendar entre vecinos). */
+  requiresOtherResidents?: boolean;
   /** Solo aparece si la comunidad encendió esa función (features[feature] === true). */
   optIn?: boolean;
 };
@@ -183,11 +185,18 @@ export function Sidebar({ role: propRole, activeHref: propActiveHref, user: prop
 
   const menuSections = personal ? [
     {
+      title: "ASISTENTE",
+      links: [
+        { href: "/chat", label: "Hablar con CoCo", icon: Bot, roles: ["resident"] },
+      ],
+    },
+    {
       title: "MI HOGAR",
       links: [
         { href: "/home", label: "Inicio", icon: Home, roles: ["resident"] },
         { href: "/resident/servicios", label: "Cuentas", icon: Zap, roles: ["resident"] },
         { href: "/resident/supermercado", label: "Supermercado", icon: Store, roles: ["resident"] },
+        { href: "/services", label: "Maestros de confianza", icon: Wrench, roles: ["resident"] },
       ],
     },
     {
@@ -247,7 +256,7 @@ export function Sidebar({ role: propRole, activeHref: propActiveHref, user: prop
     {
       title: "SERVICIOS DE LA COMUNIDAD",
       links: [
-        { href: "/estacionamientos", label: "Estacionamientos", icon: Car, roles: ["resident"], feature: "parking" },
+        { href: "/estacionamientos", label: "Estacionamientos", icon: Car, roles: ["resident"], feature: "parking", requiresOtherResidents: true },
         { href: "/amenities", label: "Espacios Comunes", icon: Calendar, roles: ["resident", "admin"], feature: "amenities" },
         { href: "/marketplace", label: "Marketplace", icon: ShoppingBag, roles: ["resident", "admin"] },
         { href: "/resident/supermercado", label: "Supermercado", icon: Store, roles: ["resident"] },
@@ -323,6 +332,7 @@ export function Sidebar({ role: propRole, activeHref: propActiveHref, user: prop
     if (link.capability && !capabilities[link.capability]) return false;
     if (link.requiresMarketplaceListing && !residentNavigation.hasMarketplaceListings) return false;
     if (link.requiresServiceProvider && !residentNavigation.isServiceProvider) return false;
+    if (link.requiresOtherResidents && residentNavigation.hasOtherResidents === false) return false;
     if (link.optIn && link.feature && activeUser.features?.[link.feature] !== true) return false;
     if (link.feature && activeUser.features) {
       if (activeUser.features[link.feature] === false) return false;
