@@ -350,7 +350,7 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
                                         </span>
                                     </div>
                                 )}
-                                <div className="flex flex-wrap items-start justify-between gap-3">
+                                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                                     <div className="flex min-w-0 flex-1 items-start gap-3">
                                         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: "var(--cc-bg-elevated)" }}>
                                             <Icon className="h-5 w-5 cc-text-secondary" aria-hidden="true" />
@@ -376,13 +376,13 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
                                             )}
                                         </div>
                                     </div>
-                                    <div className="flex flex-col items-end gap-2">
+                                    <div className="flex flex-wrap items-center justify-between gap-2 sm:flex-col sm:flex-nowrap sm:items-end sm:justify-start">
                                         {cycle.amount !== null && (
                                             <p className="font-serif text-2xl leading-none cc-text-primary" style={{ textDecoration: cycle.paid ? "line-through" : undefined, opacity: cycle.paid ? 0.6 : 1 }}>
                                                 {money(cycle.amount)}
                                             </p>
                                         )}
-                                        <div className="flex flex-wrap justify-end gap-2">
+                                        <div className="flex flex-wrap gap-2 sm:justify-end">
                                             {target && !cycle.paid && (
                                                 <a href={target.payUrl} target="_blank" rel="noopener noreferrer" onClick={() => goPay(account)}
                                                     className="inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-[13px] font-medium text-white"
