@@ -96,8 +96,8 @@ export const AGENT_COVERAGE: Record<string, AgentCoverage> = {
     'POST /api/boats': { gap: 'Registrar una embarcación (Vida junto al lago).' },
     'BoatsService.remove': { ui: 'Quitar una embarcación del registro: se hace en la pantalla, con confirmación.' },
     'DELETE /api/boats': { ui: 'Quitar una embarcación del registro: se hace en la pantalla, con confirmación.' },
-    'UtilityAccountsService.create': { gap: 'Registrar una cuenta personal de luz, agua o gas (Mis servicios).' },
-    'POST /api/resident/utility-accounts': { gap: 'Registrar una cuenta personal de luz, agua o gas (Mis servicios).' },
+    'UtilityAccountsService.create': { gap: 'Registrar una cuenta personal de luz, agua o gas (Cuentas).' },
+    'POST /api/resident/utility-accounts': { gap: 'Registrar una cuenta personal de luz, agua o gas (Cuentas).' },
     'POST /api/resident/utility-accounts/read-bill': { read: 'Extrae número de cliente, empresa, monto, vencimiento y período de una boleta (PDF o foto) para revisar en Cuentas.' },
     'UtilityAccountsService.rotateInbox': { ui: 'Regenerar la dirección privada para reenviar boletas: es una acción de seguridad que se hace en Cuentas, con confirmación.' },
     'POST /api/resident/utility-accounts/inbox': { ui: 'Regenerar la dirección privada para reenviar boletas: es una acción de seguridad que se hace en Cuentas, con confirmación.' },
@@ -107,8 +107,8 @@ export const AGENT_COVERAGE: Record<string, AgentCoverage> = {
     'DELETE /api/resident/utility-accounts/proposals': { ui: 'Descartar una boleta personal que llegó por correo: se decide mirando los datos en Cuentas.' },
     'UtilityAccountsService.update': { gap: 'Marcar como pagada una cuenta de luz, agua o gas, o cambiar su vencimiento.' },
     'PATCH /api/resident/utility-accounts': { gap: 'Marcar como pagada una cuenta de luz, agua o gas, o cambiar su vencimiento.' },
-    'UtilityAccountsService.remove': { ui: 'Quitar una cuenta de Mis servicios: se hace en la pantalla, con confirmación.' },
-    'DELETE /api/resident/utility-accounts': { ui: 'Quitar una cuenta de Mis servicios: se hace en la pantalla, con confirmación.' },
+    'UtilityAccountsService.remove': { ui: 'Quitar una cuenta de Cuentas: se hace en la pantalla, con confirmación.' },
+    'DELETE /api/resident/utility-accounts': { ui: 'Quitar una cuenta de Cuentas: se hace en la pantalla, con confirmación.' },
 
     // ── Residente: perfil y cuenta ──────────────────────────────────────────
     'ProfileService.saveProfile': { tool: 'update_my_name' },

@@ -7541,6 +7541,10 @@ CREATE TABLE IF NOT EXISTS public.resident_utility_accounts (
     bill_amount INTEGER CHECK (bill_amount >= 0),
     bill_period TEXT CHECK (bill_period IS NULL OR bill_period ~ '^\d{4}-(0[1-9]|1[0-2])$'),
     last_paid_bill_due_date DATE,
+    -- Últimos pagos marcados con «Ya pagué» (20261201150000_personal_bill_history).
+    paid_history JSONB NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(paid_history) = 'array'),
+    -- "<vencimiento>:<días>" del último aviso por correo a quien no tiene comunidad.
+    last_email_reminder TEXT CHECK (last_email_reminder IS NULL OR length(last_email_reminder) <= 40),
     -- Último mes (AAAA-MM) que el residente marcó como pagado: apaga el aviso de ese mes.
     last_paid_period TEXT CHECK (last_paid_period IS NULL OR last_paid_period ~ '^\d{4}-(0[1-9]|1[0-2])$'),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),

@@ -11,8 +11,9 @@ vi.mock('@/lib/supabase/supabaseAdmin', () => ({ getSupabaseAdmin: () => { throw
 import {
     UTILITY_PROVIDERS, UTILITY_SERVICES, daysBetween, matchUtilityProvider, nextDueDate, normalizeCustomerNumber, utilityAmountWarning,
 } from '@/lib/utilities/providers';
-import { buildUtilityReminders, type UtilityReminderAccount } from '@/lib/utilities/reminders';
-import { validateAccountInput } from '@/lib/utilities/residentAccounts';
+import { buildUtilityEmailReminders, buildUtilityReminders, type UtilityReminderAccount } from '@/lib/utilities/reminders';
+import { compareBillCycles, currentBillCycle } from '@/lib/utilities/billCycle';
+import { nextPaymentHistory, validateAccountInput } from '@/lib/utilities/residentAccounts';
 import { parseUtilityFields } from '@/lib/finance/expenseDocumentExtractor';
 
 describe('catálogo de empresas', () => {
@@ -74,11 +75,24 @@ describe('avisos de vencimiento', () => {
         expect(buildUtilityReminders([{ ...account, lastPaidPeriod: '2026-10' }], '2026-11-18')).toHaveLength(1);
     });
 
-    it('usa la fecha de la boleta sobre el día habitual y no inventa otro vencimiento', () => {
+    it('usa la fecha de la boleta mientras está vigente y después vuelve al día habitual', () => {
         const dated = { ...account, billDueDate: '2026-11-25', dueDay: 21 };
         expect(buildUtilityReminders([dated], '2026-11-22')).toHaveLength(1);
-        expect(buildUtilityReminders([dated], '2026-12-18')).toHaveLength(0);
         expect(buildUtilityReminders([{ ...dated, lastPaidBillDueDate: '2026-11-25' }], '2026-11-25')).toHaveLength(0);
+        // Boleta impaga de hace más de 20 días: avisa el ciclo siguiente (21-dic), no se queda pegada.
+        expect(buildUtilityReminders([dated], '2026-12-18')[0].body).toContain('21');
+        // Boleta pagada: el mes siguiente vuelve a avisar.
+        expect(buildUtilityReminders([{ ...dated, lastPaidBillDueDate: '2026-11-25' }], '2026-12-18')).toHaveLength(1);
+    });
+
+    it('sin comunidad no hay aviso en la app: va por correo y una sola vez', () => {
+        const personal = { ...account, communityId: null, email: 'persona@example.com' };
+        expect(buildUtilityReminders([personal], '2026-11-18')).toHaveLength(0);
+        const [email] = buildUtilityEmailReminders([personal], '2026-11-18');
+        expect(email.key).toBe('2026-11-21:3');
+        expect(buildUtilityEmailReminders([{ ...personal, lastEmailReminder: email.key }], '2026-11-18')).toHaveLength(0);
+        expect(buildUtilityEmailReminders([{ ...personal, email: null }], '2026-11-18')).toHaveLength(0);
+        expect(buildUtilityEmailReminders([account], '2026-11-18')).toHaveLength(0);
     });
 
     it('el id del aviso es estable: correr el cron dos veces no duplica', () => {
@@ -87,6 +101,50 @@ describe('avisos de vencimiento', () => {
         expect(first.id).toBe(second.id);
         expect(first.link).toBe('/resident/servicios');
         expect(first.body).not.toContain('$');
+    });
+});
+
+describe('ciclo de la cuenta', () => {
+    const base = { dueDay: null, lastPaidPeriod: null };
+
+    it('la boleta manda mientras está vigente', () => {
+        const cycle = currentBillCycle({ ...base, billDueDate: '2026-12-10', billAmount: 30_000 }, '2026-12-08');
+        expect(cycle).toMatchObject({ source: 'bill', days: 2, amount: 30_000, state: 'soon' });
+        expect(currentBillCycle({ ...base, billDueDate: '2026-12-10' }, '2026-12-15')).toMatchObject({ source: 'bill', state: 'overdue' });
+    });
+
+    it('pagada y vencida, pasa al mes siguiente usando el día de la boleta', () => {
+        const cycle = currentBillCycle({ ...base, billDueDate: '2026-12-10', billAmount: 30_000, lastPaidBillDueDate: '2026-12-10' }, '2026-12-11');
+        expect(cycle).toMatchObject({ source: 'day', dueDate: '2027-01-10', paid: false, amount: null, lastAmount: 30_000 });
+    });
+
+    it('ordena vencidas primero y pagadas al final', () => {
+        const overdue = currentBillCycle({ ...base, billDueDate: '2026-12-01' }, '2026-12-05');
+        const soon = currentBillCycle({ ...base, dueDay: 7 }, '2026-12-05');
+        const paid = currentBillCycle({ ...base, dueDay: 6, lastPaidPeriod: '2026-12' }, '2026-12-05');
+        expect([paid, soon, overdue].sort(compareBillCycles)).toEqual([overdue, soon, paid]);
+    });
+});
+
+describe('historial de pagos', () => {
+    const now = new Date('2026-12-01T12:00:00Z');
+
+    it('agrega al inicio sin duplicar el mes y deshacer lo quita', () => {
+        const first = nextPaymentHistory([], { period: '2026-11', paid: true, dueDate: '2026-11-25', amount: 20_000 }, now);
+        const again = nextPaymentHistory(first, { period: '2026-11', paid: true, dueDate: '2026-11-25', amount: 20_000 }, now);
+        expect(again).toHaveLength(1);
+        expect(nextPaymentHistory(again, { period: '2026-11', paid: false, dueDate: null, amount: null })).toEqual([]);
+    });
+
+    it('guarda como máximo 12 pagos', () => {
+        let history = nextPaymentHistory([], { period: '2025-01', paid: true, dueDate: null, amount: null }, now);
+        for (let month = 2; month <= 14; month++) {
+            const year = 2025 + Math.floor((month - 1) / 12);
+            const period = `${year}-${String(((month - 1) % 12) + 1).padStart(2, '0')}`;
+            history = nextPaymentHistory(history, { period, paid: true, dueDate: null, amount: null }, now);
+        }
+        expect(history).toHaveLength(12);
+        expect(history[0].period).toBe('2026-02');
     });
 });
 

@@ -1033,6 +1033,17 @@ export interface ResidentUtilityAccount {
     /** Mes de la boleta confirmada, AAAA-MM. */
     billPeriod?: string | null;
     lastPaidBillDueDate?: string | null;
+    paymentHistory?: UtilityPaymentRecord[];
+}
+
+/** Un pago que la persona marcó con «Ya pagué». */
+export interface UtilityPaymentRecord {
+    /** Mes pagado (AAAA-MM). */
+    period: string;
+    /** Vencimiento de la boleta pagada, si la había. */
+    dueDate: string | null;
+    amount: number | null;
+    paidAt: string;
 }
 
 export interface ResidentUtilityAccountInput {
