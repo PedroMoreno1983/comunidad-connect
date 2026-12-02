@@ -1,4 +1,5 @@
 import { PLATFORM_SCREENS } from "./platformMap";
+import { isDashboardPathAllowedForRole } from "../roleAccess";
 
 // Whitelist for CoCo's NAVEGAR:/ruta directive. The model's raw text output
 // is regex-extracted with no validation in agent.ts (`NAVEGAR:(\/[a-zA-Z0-9/_-]+)`),
@@ -83,4 +84,10 @@ export function getSafeCoCoNavigation(target?: string): string | undefined {
         return path === '/resident/supermercado' && SUPERMARKET_LIST_QUERY.test(query) ? target : undefined;
     }
     return target in COCO_NAV_MAP && !COCO_HIDDEN_NAV_ROUTES.has(target) ? target : undefined;
+}
+
+/** A whitelisted route can still be unavailable to the current role. */
+export function getCoCoNavigationForRole(target: string | undefined, role: string | null | undefined): string | undefined {
+    const safe = getSafeCoCoNavigation(target);
+    return safe && role && isDashboardPathAllowedForRole(safe.split("?")[0], role) ? safe : undefined;
 }

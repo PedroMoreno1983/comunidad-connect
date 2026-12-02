@@ -486,6 +486,12 @@ export default function SupermarketPage() {
                     void importList(event.target.files?.[0]); event.currentTarget.value = '';
                   }} />
                 </label>
+                {!listInput.trim() && !activeListId && (
+                  <button type="button" className="text-xs font-semibold underline cc-text-primary"
+                    onClick={() => setListInput('1 leche entera 1 L\n1 arroz 1 kg\n12 huevos')}>
+                    Usar lista de ejemplo
+                  </button>
+                )}
                 {listLoading ? <span role="status" className="flex items-center gap-1 text-xs cc-text-secondary"><Loader2 className="h-4 w-4 animate-spin" /> Cargando productos…</span> : null}
               </div>
               {listError ? <p role="alert" className="mt-2 text-xs text-red-700">{listError}</p> : null}

@@ -11,9 +11,10 @@ export function normalizeAppRole(role: string | null | undefined): AppRole {
 }
 
 export function isPersonalDashboardPath(pathname: string): boolean {
+    if (/^\/services\/provider\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(pathname)) return true;
     return [
         "/home", "/resident/servicios", "/resident/supermercado",
-        "/resident/supermercado/comparador", "/profile", "/privacy-center",
+        "/resident/supermercado/comparador", "/services", "/profile", "/privacy-center",
     ].includes(pathname);
 }
 

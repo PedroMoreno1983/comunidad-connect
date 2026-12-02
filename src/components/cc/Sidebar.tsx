@@ -188,6 +188,7 @@ export function Sidebar({ role: propRole, activeHref: propActiveHref, user: prop
         { href: "/home", label: "Inicio", icon: Home, roles: ["resident"] },
         { href: "/resident/servicios", label: "Cuentas", icon: Zap, roles: ["resident"] },
         { href: "/resident/supermercado", label: "Supermercado", icon: Store, roles: ["resident"] },
+        { href: "/services", label: "Técnicos", icon: Wrench, roles: ["resident"] },
       ],
     },
     {

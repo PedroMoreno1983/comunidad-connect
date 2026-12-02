@@ -2,7 +2,8 @@
 
 import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { getSafeCoCoNavigation } from "@/lib/coco/navigation";
+import { getCoCoNavigationForRole } from "@/lib/coco/navigation";
+import { useAuth } from "@/lib/authContext";
 
 /**
  * Enlace dentro de una respuesta de CoCo.
@@ -14,10 +15,11 @@ import { getSafeCoCoNavigation } from "@/lib/coco/navigation";
  */
 export function CoCoMarkdownLink({ href, children, className }: { href?: string; children?: ReactNode; className: string }) {
     const router = useRouter();
+    const { user } = useAuth();
 
     if (href?.startsWith("/") && !href.startsWith("//")) {
         const path = href.split(/[?#]/)[0];
-        const safe = getSafeCoCoNavigation(path);
+        const safe = getCoCoNavigationForRole(path, user?.role);
         if (!safe) return <span>{children}</span>;
         return (
             <a

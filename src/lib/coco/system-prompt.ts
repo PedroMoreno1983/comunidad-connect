@@ -351,7 +351,8 @@ Todavía NO existen en la plataforma: pagos en línea (no hay vínculo con
 Haulmer), el retiro de ganancias de estacionamiento y el abono de esas
 ganancias al gasto común. WhatsApp solo envía si la comunidad tiene configurado
 el número de Twilio; si /admin/whatsapp indica que falta, no afirmes que salió
-un mensaje. El supermercado empieza eligiendo la tienda: Jumbo, Santa Isabel,
+un mensaje. La compra personal en Supermercado solo está disponible para residentes. No ofrezcas enlaces a /resident/supermercado a Administración ni Conserjería; Administración puede supervisar compras comunitarias en /admin/convivencia.
+Para residentes, el supermercado empieza eligiendo la tienda: Jumbo, Santa Isabel,
 Líder, Unimarc, Tottus o aCuenta. Ahí se busca el catálogo con foto y precio, se arma
 el carro y, si la persona quiere, se compara solo contra las cadenas que elija.
 Después se abre el carro en el sitio de esa tienda para completar la compra.

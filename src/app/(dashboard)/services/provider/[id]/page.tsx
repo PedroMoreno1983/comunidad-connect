@@ -2,6 +2,7 @@ import { providerServerService } from "@/lib/services/providerServerService";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { INTERNAL_SERVICE_PROVIDER_IDS } from "@/lib/config";
 import { ProviderProfileClient } from "@/components/services/ProviderProfileClient";
 
 export const dynamic = 'force-dynamic';
@@ -13,18 +14,14 @@ export default async function ProviderProfilePage({
     params: Promise<{ id: string }>;
     searchParams: Promise<{ contact?: string; review?: string }>;
 }) {
-    const resolvedParams = await params;
-    const { contact, review } = await searchParams;
+    const [{ id }, { contact, review }, scope] = await Promise.all([params, searchParams, providerServerService.getViewerScope()]);
+    if (!scope) notFound();
+    const personal = scope === "personal";
+    if (personal && INTERNAL_SERVICE_PROVIDER_IDS.includes(id)) notFound();
 
-    // Fetch provider from Supabase
-    const [provider, providerReviews] = await Promise.all([
-        providerServerService.getById(resolvedParams.id),
-        providerServerService.getReviews(resolvedParams.id),
-    ]);
-
-    if (!provider) {
-        notFound();
-    }
+    const provider = await providerServerService.getById(id, personal);
+    if (!provider) notFound();
+    const providerReviews = await providerServerService.getReviews(id);
 
     return (
         <div className="mx-auto max-w-6xl space-y-6 px-4 pb-24 sm:px-6 lg:pb-0">
@@ -34,10 +31,10 @@ export default async function ProviderProfilePage({
                 className="inline-flex items-center gap-2 text-sm font-semibold cc-text-secondary transition-colors hover:text-brand-700"
             >
                 <ArrowLeft className="h-4 w-4" />
-                Volver a Servicios
+                {personal ? "Volver a Técnicos" : "Volver a Servicios"}
             </Link>
 
-            <ProviderProfileClient provider={provider} reviews={providerReviews} openContact={contact === "1"} openReview={review === "1"} />
+            <ProviderProfileClient provider={provider} reviews={providerReviews} personal={personal} openContact={!personal && contact === "1"} openReview={!personal && review === "1"} />
         </div>
     );
 }

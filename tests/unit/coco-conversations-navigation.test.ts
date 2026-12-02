@@ -11,7 +11,7 @@ vi.mock('@/lib/supabase/supabaseAdmin', () => ({ supabaseAdmin: {} }));
 import { groupThreads } from '@/lib/coco/threadGroups';
 import { DEFAULT_THREAD_TITLE, threadTitle, webRetentionDays } from '@/lib/coco/session-store';
 import { inferNavigation, isGoIntent, recentAssistantTexts } from '@/lib/coco/navigationIntent';
-import { getSafeCoCoNavigation } from '@/lib/coco/navigation';
+import { getSafeCoCoNavigation, getCoCoNavigationForRole } from '@/lib/coco/navigation';
 import { latestShoppingListId, supermarketListLink } from '@/lib/coco/shoppingTools';
 
 const LIST_ID = '3f1c2a9e-5b7d-4c8e-9a10-1b2c3d4e5f60';
@@ -186,5 +186,18 @@ describe('revisión: negaciones, horarios, comparar y proveedores', () => {
         expect(requiredMutationTool('resérvame un gasfiter para mañana', 'resident')).toBeUndefined();
         expect(requiredMutationTool('agenda un electricista', 'resident')).toBeUndefined();
         expect(requiredMutationTool('reserva el quincho el sábado', 'resident')).toBe('create_reservation');
+    });
+});
+
+
+describe("CoCo navigation by role", () => {
+    const storeLink = "/resident/supermercado?list=11111111-1111-4111-8111-111111111111&store=Jumbo";
+    it.each(["admin", "concierge"])("does not send %s to the resident supermarket", role => {
+        expect(getCoCoNavigationForRole("/resident/supermercado", role)).toBeUndefined();
+        expect(getCoCoNavigationForRole(storeLink, role)).toBeUndefined();
+    });
+    it("preserves a resident's supermarket list and administration oversight", () => {
+        expect(getCoCoNavigationForRole(storeLink, "resident")).toBe(storeLink);
+        expect(getCoCoNavigationForRole("/admin/convivencia", "admin")).toBe("/admin/convivencia");
     });
 });

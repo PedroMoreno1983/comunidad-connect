@@ -19,10 +19,10 @@ describe("roleAccess", () => {
     });
 
     it("limits accounts without a community to home, personal tools and profile", () => {
-        for (const path of ["/home", "/resident/servicios", "/resident/supermercado", "/resident/supermercado/comparador", "/profile", "/privacy-center"]) {
+        for (const path of ["/home", "/resident/servicios", "/resident/supermercado", "/resident/supermercado/comparador", "/services", "/services/provider/11111111-1111-4111-8111-111111111111", "/profile", "/privacy-center"]) {
             expect(isPersonalDashboardPath(path)).toBe(true);
         }
-        for (const path of ["/expenses", "/resident/consumo", "/resident/services-other", "/admin", "/agent-center", "/chat"]) {
+        for (const path of ["/expenses", "/resident/consumo", "/resident/services-other", "/admin", "/agent-center", "/chat", "/marketplace", "/services/register", "/services/my-requests", "/services/provider-dashboard", "/services/provider/not-a-uuid"]) {
             expect(isPersonalDashboardPath(path)).toBe(false);
         }
     });

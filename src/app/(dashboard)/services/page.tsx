@@ -3,6 +3,7 @@ import { INTERNAL_SERVICE_PROVIDER_IDS } from "@/lib/config";
 import { ServiceProvider } from "@/lib/types";
 import { ServicesCatalogClient } from "@/components/services/ServicesCatalogClient";
 import { MyRequestsClient } from "@/components/services/MyRequestsClient";
+import { notFound } from "next/navigation";
 
 const CATEGORIES: { id: ServiceProvider['category']; name: string; iconName: 'wrench' | 'zap' | 'key' | 'cleaning' | 'toolbox'; gradient: string; description: string }[] = [
     {
@@ -43,15 +44,17 @@ const CATEGORIES: { id: ServiceProvider['category']; name: string; iconName: 'wr
 ];
 
 export default async function ServicesPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
-    const { view } = await searchParams;
-    if (view === "requests") return <MyRequestsClient />;
+    const [{ view }, scope] = await Promise.all([searchParams, providerServerService.getViewerScope()]);
+    if (!scope) notFound();
+    const personal = scope === "personal";
+    if (view === "requests" && !personal) return <MyRequestsClient />;
 
-    const allProviders = (await providerServerService.getAll())
+    const allProviders = (await providerServerService.getAll(personal))
         .filter(provider => !INTERNAL_SERVICE_PROVIDER_IDS.includes(provider.id));
     const categoryCounts = CATEGORIES.map(category => ({
         ...category,
         count: allProviders.filter(provider => provider.category === category.id).length
     }));
 
-    return <ServicesCatalogClient categories={categoryCounts} providers={allProviders} />;
+    return <ServicesCatalogClient categories={categoryCounts} providers={allProviders} personal={personal} />;
 }

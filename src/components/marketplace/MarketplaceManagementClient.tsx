@@ -194,9 +194,11 @@ export function MarketplaceManagementClient({ mode }: MarketplaceManagementClien
                         {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RotateCcw className="mr-2 h-4 w-4" />}
                         Actualizar
                     </Button>
-                    <Link href="/marketplace">
-                        <Button>Ir al Marketplace</Button>
-                    </Link>
+                    {!isAdminMode && (
+                        <Link href="/marketplace" className="inline-flex items-center rounded-lg border border-[var(--cc-line)] px-4 py-2 text-sm font-semibold cc-text-primary hover:underline">
+                            Volver al mercado vecinal
+                        </Link>
+                    )}
                 </div>
             </header>
 
@@ -270,9 +272,11 @@ export function MarketplaceManagementClient({ mode }: MarketplaceManagementClien
                             {filter !== "all" && (
                                 <Button variant="outline" onClick={() => setFilter("all")}>Ver todo</Button>
                             )}
-                            <Link href="/marketplace">
-                                <Button>Publicar o explorar</Button>
-                            </Link>
+                            {!isAdminMode && (
+                                <Link href="/marketplace" className="inline-flex items-center rounded-lg border border-[var(--cc-line)] px-4 py-2 text-sm font-semibold cc-text-primary hover:underline">
+                                    Explorar el mercado vecinal
+                                </Link>
+                            )}
                         </div>
                     }
                 />

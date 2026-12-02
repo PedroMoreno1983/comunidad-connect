@@ -40,6 +40,7 @@ interface ProviderProfileClientProps {
     provider: ServiceProvider;
     reviews: Review[];
     openContact?: boolean;
+    personal?: boolean;
     /** Abre el diálogo de reseña al cargar (enlace "Valorar" desde Mis solicitudes). */
     openReview?: boolean;
 }
@@ -57,9 +58,9 @@ function ratingBreakdown(reviews: Review[]) {
     }));
 }
 
-export function ProviderProfileClient({ provider, reviews, openContact = false, openReview = false }: ProviderProfileClientProps) {
-    const [isRequestDialogOpen, setIsRequestDialogOpen] = useState(openContact);
-    const [isReviewDialogOpen, setIsReviewDialogOpen] = useState(openReview);
+export function ProviderProfileClient({ provider, reviews, openContact = false, openReview = false, personal = false }: ProviderProfileClientProps) {
+    const [isRequestDialogOpen, setIsRequestDialogOpen] = useState(!personal && openContact);
+    const [isReviewDialogOpen, setIsReviewDialogOpen] = useState(!personal && openReview);
     const [isRequestSaving, setIsRequestSaving] = useState(false);
     const [isReviewSaving, setIsReviewSaving] = useState(false);
     const submission = useRef<[string, string] | null>(null);
@@ -411,14 +412,14 @@ export function ProviderProfileClient({ provider, reviews, openContact = false, 
                     <section>
                         <div className="flex items-end justify-between gap-3">
                             <h2 className="text-2xl cc-text-primary" style={{ fontFamily: "var(--cc-font-display)" }}>Recomendaciones</h2>
-                            <button
+                            {!personal && <button
                                 type="button"
                                 onClick={() => setIsReviewDialogOpen(true)}
                                 className="text-sm font-semibold"
                                 style={{ color: "var(--cc-copper)" }}
                             >
                                 Escribir reseña
-                            </button>
+                            </button>}
                         </div>
 
                         {reviews.length > 0 ? (
@@ -476,7 +477,7 @@ export function ProviderProfileClient({ provider, reviews, openContact = false, 
                             </>
                         ) : (
                             <p className="mt-3 text-sm italic cc-text-tertiary" style={{ fontFamily: "var(--cc-font-display)" }}>
-                                Aún no hay recomendaciones. Si {firstName} trabajó en tu unidad, puedes contar cómo fue.
+                                Aún no hay recomendaciones.{!personal && ` Si ${firstName} trabajó en tu unidad, puedes contar cómo fue.`}
                             </p>
                         )}
                     </section>
@@ -494,7 +495,7 @@ export function ProviderProfileClient({ provider, reviews, openContact = false, 
                         responseTime={responseTime}
                         availabilityLabel={availability.label}
                         availabilityColor={availability.color}
-                        onContact={() => setIsRequestDialogOpen(true)}
+                        onContact={personal ? undefined : () => setIsRequestDialogOpen(true)}
                     />
                 </aside>
             </div>
@@ -511,25 +512,26 @@ export function ProviderProfileClient({ provider, reviews, openContact = false, 
                         {price.hasRate ? <p className="text-[10px] font-semibold uppercase tracking-[0.14em] cc-text-tertiary">Desde</p> : null}
                         <p className="truncate text-xl cc-text-primary" style={{ fontFamily: "var(--cc-font-display)" }}>{price.headline}</p>
                     </div>
-                    <Button
+                    {!personal && <Button
                         onClick={() => setIsRequestDialogOpen(true)}
                         className="h-12 flex-1 rounded-xl text-sm font-semibold"
                         style={{ background: "var(--cc-copper)", color: "#fff" }}
                     >
                         Contactar
-                    </Button>
+                    </Button>}
                     {messageHref ? (
                         <a
                             href={messageHref}
                             target={messageHref.startsWith("http") ? "_blank" : undefined}
                             rel={messageHref.startsWith("http") ? "noopener noreferrer" : undefined}
                             aria-label={`Enviar mensaje a ${provider.name}`}
-                            className="grid h-12 w-12 shrink-0 place-items-center rounded-xl border cc-text-primary"
+                            className={personal ? "inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-xl border text-sm font-semibold cc-text-primary" : "grid h-12 w-12 shrink-0 place-items-center rounded-xl border cc-text-primary"}
                             style={{ borderColor: "var(--cc-line-strong)" }}
                         >
                             <MessageCircle className="h-4 w-4" />
+                            {personal && "Enviar mensaje"}
                         </a>
-                    ) : null}
+                    ) : personal ? <p className="ml-auto text-xs cc-text-secondary">Sin contacto de red disponible</p> : null}
                 </div>
             </div>
 
@@ -655,7 +657,7 @@ function BookingCard({
     responseTime: string;
     availabilityLabel: string;
     availabilityColor: string;
-    onContact: () => void;
+    onContact?: () => void;
 }) {
     return (
         <section className="rounded-2xl border p-5" style={{ borderColor: "var(--cc-line-strong)", background: "var(--cc-paper-warm)" }}>
@@ -667,14 +669,14 @@ function BookingCard({
                 {priceHeadline}
             </p>
             <p className="mt-2 text-sm cc-text-tertiary">{priceCaption}</p>
-            <Button
+            {onContact && <Button
                 onClick={onContact}
                 className="mt-5 h-12 w-full rounded-xl text-[15px] font-semibold"
                 style={{ background: "var(--cc-copper)", color: "#fff" }}
             >
                 <Calendar className="h-4 w-4" />
                 Reservar
-            </Button>
+            </Button>}
             {messageHref ? (
                 <a
                     href={messageHref}
@@ -686,7 +688,7 @@ function BookingCard({
                     <MessageCircle className="h-4 w-4" />
                     Enviar mensaje
                 </a>
-            ) : null}
+            ) : !onContact ? <p className="mt-3 text-sm cc-text-secondary">Sin contacto de red disponible. Revisa otras fichas del directorio.</p> : null}
             <ul className="mt-5 space-y-3 border-t pt-4 text-sm cc-text-secondary" style={{ borderColor: "var(--cc-line)" }}>
                 <li className="flex items-center gap-2">
                     <span className="h-2 w-2 rounded-full" style={{ background: availabilityColor }} />

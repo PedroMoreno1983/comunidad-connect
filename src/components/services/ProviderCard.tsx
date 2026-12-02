@@ -11,7 +11,7 @@ import {
     providerProfileHref,
 } from "@/components/services/providerPresentation";
 
-export function ProviderCard({ provider }: ProviderCardProps) {
+export function ProviderCard({ provider, personal = false }: ProviderCardProps) {
     const price = providerPrice(provider);
     const availability = availabilityCopy(provider.availability);
     const hasReviews = provider.reviewCount > 0;
@@ -76,21 +76,21 @@ export function ProviderCard({ provider }: ProviderCardProps) {
                 </p>
                 <div className="mt-auto grid gap-1 pt-4">
                     <Link
-                        href={providerProfileHref(provider.id, true)}
+                        href={providerProfileHref(provider.id, !personal)}
                         className="inline-flex min-h-11 w-full items-center justify-center rounded-xl text-sm font-semibold text-white"
                         style={{ background: "var(--cc-copper)" }}
-                        aria-label={`Contactar a ${provider.name}`}
+                        aria-label={personal ? `Ver ficha de ${provider.name}` : `Contactar a ${provider.name}`}
                     >
-                        Contactar
+                        {personal ? "Ver ficha" : "Contactar"}
                     </Link>
-                    <Link
+                    {!personal && <Link
                         href={providerProfileHref(provider.id)}
                         className="inline-flex min-h-9 w-full items-center justify-center text-sm font-semibold underline-offset-4 hover:underline"
                         style={{ color: "var(--cc-ink)" }}
                         aria-label={`Ver perfil completo de ${provider.name}`}
                     >
                         Ver perfil
-                    </Link>
+                    </Link>}
                 </div>
             </div>
         </article>

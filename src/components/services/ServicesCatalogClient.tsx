@@ -22,6 +22,7 @@ interface ServiceCategory {
 interface ServicesCatalogClientProps {
     categories: ServiceCategory[];
     providers: ServiceProvider[];
+    personal?: boolean;
 }
 
 const CATEGORY_LABELS: Record<ServiceProvider["category"], string> = {
@@ -36,7 +37,7 @@ function normalize(value: string) {
     return value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 }
 
-export function ServicesCatalogClient({ categories, providers }: ServicesCatalogClientProps) {
+export function ServicesCatalogClient({ categories, providers, personal = false }: ServicesCatalogClientProps) {
     const [query, setQuery] = useState("");
     const [category, setCategory] = useState<ServiceProvider["category"] | "all">("all");
     const [availability, setAvailability] = useState<"all" | "available" | "verified">("all");
@@ -73,18 +74,18 @@ export function ServicesCatalogClient({ categories, providers }: ServicesCatalog
             <header className="border-b pb-8 sm:pb-10" style={{ borderColor: "var(--cc-line-strong)" }}>
                 <div className="flex flex-col gap-7 lg:flex-row lg:items-end lg:justify-between">
                     <div className="max-w-3xl">
-                        <Eyebrow className="mb-3">Directorio de servicios</Eyebrow>
+                        <Eyebrow className="mb-3">{personal ? "Red Convive" : "Directorio de servicios"}</Eyebrow>
                         <DisplayHeading size={58}>
-                            Contrata con <em className="font-normal italic text-copper">contexto.</em>
+                            {personal ? "Encuentra un técnico para tu hogar." : <>Contrata con <em className="font-normal italic text-copper">contexto.</em></>}
                         </DisplayHeading>
                         <p className="mt-5 max-w-2xl text-sm leading-6 cc-text-secondary sm:text-base">
-                            Profesionales con reputación, especialidades y disponibilidad visibles antes de solicitar una cotización.
+                            {personal ? "Explora especialidades, disponibilidad y perfiles de la red general de Convive." : "Profesionales con reputación, especialidades y disponibilidad visibles antes de solicitar una cotización."}
                         </p>
                     </div>
-                    <div className="flex flex-wrap gap-3">
+                    {!personal && <div className="flex flex-wrap gap-3">
                         <Link href="/services?view=requests"><Button variant="ghost">Mis solicitudes</Button></Link>
                         <Link href="/services/register"><Button variant="copper">Crear perfil proveedor</Button></Link>
-                    </div>
+                    </div>}
                 </div>
 
                 <div className="mt-8 flex flex-wrap gap-x-8 gap-y-3 border-t pt-5 text-sm cc-text-secondary" style={{ borderColor: "var(--cc-line)" }}>
@@ -140,7 +141,7 @@ export function ServicesCatalogClient({ categories, providers }: ServicesCatalog
             {filteredProviders.length > 0 ? (
                 <section className={providerListingGridClass}>
                     {filteredProviders.map(provider => (
-                        <ProviderCard key={provider.id} provider={provider} showCategory />
+                        <ProviderCard key={provider.id} provider={provider} showCategory personal={personal} />
                     ))}
                 </section>
             ) : (
@@ -153,7 +154,7 @@ export function ServicesCatalogClient({ categories, providers }: ServicesCatalog
             )}
 
             <footer className="mt-10 flex flex-col gap-4 border-t pt-6 sm:flex-row sm:items-center sm:justify-between" style={{ borderColor: "var(--cc-line-strong)" }}>
-                <p className="inline-flex items-center gap-2 text-sm cc-text-secondary"><Clock3 className="h-4 w-4 text-copper" /> Solicitudes y respuestas quedan trazadas en tu comunidad.</p>
+                <p className="inline-flex items-center gap-2 text-sm cc-text-secondary"><Clock3 className="h-4 w-4 text-copper" /> {personal ? "Consulta el contacto publicado en la ficha de cada técnico verificado." : "Solicitudes y respuestas quedan trazadas en tu comunidad."}</p>
                 {hasFilters && <button type="button" onClick={clearFilters} className="text-left text-sm font-semibold text-copper">Restablecer directorio</button>}
             </footer>
         </div>

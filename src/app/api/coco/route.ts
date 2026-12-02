@@ -16,7 +16,7 @@ import { getSession, saveDeliveredTurn, checkRateLimit, type SessionData } from 
 import { enforceRateLimit } from '@/lib/security/rateLimit';
 import { allowanceNotice, enforceAiBudget, estimateAiCostCents, estimateTokensFromText, getPersonAllowance, isAiBudgetExceededError, recordAiUsage } from '@/lib/ai/budget';
 import { getAuthenticatedAgentProfile } from '@/lib/server/agentIdentity';
-import { getSafeCoCoNavigation } from '@/lib/coco/navigation';
+import { getCoCoNavigationForRole } from '@/lib/coco/navigation';
 import { resolveAiModel } from '@/lib/ai/modelRouter';
 import { runDeepSeekToolLoop } from '@/lib/ai/deepseek';
 import { fallbackToolsForRole, isFallbackReadOnlyTool, type AnthropicStyleTool } from '@/lib/ai/toolBridge';
@@ -295,7 +295,8 @@ async function resolveNavigation(input: {
     role: string;
     userId?: string;
 }): Promise<{ navigate?: string; autoNavigate: boolean }> {
-    let target = getSafeCoCoNavigation(input.navigate) ?? inferNavigation(input.message, input.contextTexts, input.role);
+    let target = getCoCoNavigationForRole(input.navigate, input.role)
+        ?? getCoCoNavigationForRole(inferNavigation(input.message, input.contextTexts, input.role), input.role);
     if (target === '/resident/supermercado' || target === '/resident/supermercado/comparador') {
         // Primero la lista de esta conversación (la que se guardó o comparó aquí);
         // la más reciente de la base solo si la conversación no nombra ninguna.
@@ -608,7 +609,7 @@ export function buildLocalCoCoFallback(
         }
 
         return {
-            reply: 'Para el supermercado: entra a Supermercado en tu menú, elige la tienda (Jumbo, Santa Isabel, Líder, Unimarc o aCuenta), busca productos con foto y precio y arma el carro. Si quieres, compara solo con las cadenas que elijas y después abre el carro en el sitio de esa tienda. Tottus e Irurzun no están disponibles. Si un producto falta en la comparación, el subtotal de esa tienda queda incompleto.',
+            reply: 'Para el supermercado: entra a Supermercado en tu menú, elige la tienda (Jumbo, Santa Isabel, Líder, Unimarc o aCuenta), busca productos con foto y precio y arma el carro. Si quieres, compara solo con las cadenas que elijas y después abre el carro en el sitio de esa tienda. Tottus está disponible para buscar y comparar, pero el carro se arma en su sitio. Irurzun no se ofrece. Si un producto falta en la comparación, el subtotal de esa tienda queda incompleto.',
             navigate: context.role === 'resident' ? '/resident/supermercado' : undefined,
             action: 'OPEN_SUPERMARKET',
         };

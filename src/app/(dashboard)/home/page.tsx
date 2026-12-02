@@ -65,7 +65,7 @@ export default function HomePage() {
     }, [user]);
 
     if (!user || user.role !== "resident") return null;
-    if (!user.communityId) return <PersonalHome />;
+    if (!user.communityId) return <PersonalHome name={user.name} />;
 
     // Modo vecino o esperando validación: el inicio de abajo (gastos, reservas,
     // visitas) lleva a pantallas que todavía no existen para esta persona.

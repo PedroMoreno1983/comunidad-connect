@@ -30,11 +30,21 @@ function mapProvider(provider: ServiceProviderDatabaseRow): ServiceProvider {
 }
 
 export const providerServerService = {
-    async getAll(): Promise<ServiceProvider[]> {
+    async getViewerScope() {
         const supabase = await createClient();
-        const { data, error } = await supabase
-            .from("service_providers")
-            .select("*")
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) return null;
+        const { data: profile } = await supabase.from("profiles")
+            .select("role, community_id").eq("id", user.id).maybeSingle();
+        if (profile?.role !== "resident" && profile?.role !== "admin") return null;
+        if (!profile.community_id && profile.role !== "resident") return null;
+        return profile.community_id ? "community" as const : "personal" as const;
+    },
+
+    async getAll(networkOnly = false): Promise<ServiceProvider[]> {
+        const supabase = await createClient();
+        const query = supabase.from("service_providers").select("*");
+        const { data, error } = await (networkOnly ? query.is("community_id", null) : query)
             .order("rating", { ascending: false });
 
         if (error) {
@@ -42,7 +52,8 @@ export const providerServerService = {
             return [];
         }
 
-        return ((data ?? []) as ServiceProviderDatabaseRow[]).map(mapProvider);
+        return ((data ?? []) as ServiceProviderDatabaseRow[]).map(row =>
+            mapProvider(networkOnly ? { ...row, contact_phone: "", email: undefined } : row));
     },
 
     async getByCategory(category: string): Promise<ServiceProvider[]> {
@@ -61,15 +72,12 @@ export const providerServerService = {
         return ((data ?? []) as ServiceProviderDatabaseRow[]).map(mapProvider);
     },
 
-    async getById(id: string): Promise<ServiceProvider | null> {
+    async getById(id: string, networkOnly = false): Promise<ServiceProvider | null> {
         if (!id || id === "undefined") return null;
 
         const supabase = await createClient();
-        const { data, error } = await supabase
-            .from("service_providers")
-            .select("*")
-            .eq("id", id)
-            .maybeSingle();
+        const query = supabase.from("service_providers").select("*").eq("id", id);
+        const { data, error } = await (networkOnly ? query.is("community_id", null) : query).maybeSingle();
 
         if (error) {
             console.warn("[providerServerService] Provider unavailable:", error.message);
@@ -77,6 +85,8 @@ export const providerServerService = {
         }
 
         if (!data) return null;
+        const row = data as ServiceProviderDatabaseRow;
+        const visibleRow = networkOnly && !row.verified ? { ...row, contact_phone: "", email: undefined } : row;
         const { data: photos } = await supabase
             .from("service_provider_photos")
             .select("id, url, caption, created_at")
@@ -84,7 +94,7 @@ export const providerServerService = {
             .order("created_at", { ascending: false })
             .limit(24);
         return {
-            ...mapProvider(data as ServiceProviderDatabaseRow),
+            ...mapProvider(visibleRow),
             workPhotos: (photos ?? []).map(photo => ({
                 id: String(photo.id), url: String(photo.url), caption: photo.caption ? String(photo.caption) : null, createdAt: String(photo.created_at),
             })),

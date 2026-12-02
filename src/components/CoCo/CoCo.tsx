@@ -10,7 +10,7 @@ import { useToast } from "@/components/ui/Toast";
 import confetti from "canvas-confetti";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { COCO_NAV_MAP, getSafeCoCoNavigation } from "@/lib/coco/navigation";
+import { COCO_NAV_MAP, getCoCoNavigationForRole } from "@/lib/coco/navigation";
 import { findScreen } from "@/lib/coco/platformMap";
 import { CoCoMarkdownLink } from "./CoCoMarkdownLink";
 import { LEGAL_DRAFT_MARKER, canDraftLegalDocuments } from "@/lib/coco/legalDraftMarker";
@@ -222,7 +222,7 @@ export default function CoCo() {
         pendingActions?: CoCoPendingAction[];
         case?: Message["case"];
     }) => {
-        const safeNavigate = getSafeCoCoNavigation(d.navigate);
+        const safeNavigate = getCoCoNavigationForRole(d.navigate, user?.role);
         setMsgs(p => [...p, {
             id: (Date.now() + 1).toString(),
             role: "assistant",
@@ -540,7 +540,7 @@ export default function CoCo() {
                                     )}
                                 </div>
                             ))}
-                            {msgs[msgs.length - 1]?.nav && (
+                            {getCoCoNavigationForRole(msgs[msgs.length - 1]?.nav, user?.role) && (
                                 <button
                                     onClick={() => router.push(msgs[msgs.length - 1]!.nav!)}
                                     className="ml-9 text-xs font-bold text-brand-600 bg-brand-50 px-3 py-1.5 rounded-lg border border-brand-200 hover:bg-brand-100 transition-colors"

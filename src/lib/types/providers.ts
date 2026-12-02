@@ -3,6 +3,7 @@ import type { ParkingChargeMethod, ParkingChargeStatus, PersonalBillService } fr
 export interface ProviderCardProps {
   provider: ServiceProvider;
   showCategory?: boolean;
+  personal?: boolean;
   compact?: boolean;
 }
 

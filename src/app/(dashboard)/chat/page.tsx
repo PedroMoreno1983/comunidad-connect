@@ -10,7 +10,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { DisplayHeading } from "@/components/cc/Eyebrow";
 import { useRouter } from "next/navigation";
-import { COCO_NAV_MAP, getSafeCoCoNavigation } from "@/lib/coco/navigation";
+import { COCO_NAV_MAP, getCoCoNavigationForRole } from "@/lib/coco/navigation";
 import { CoCoMarkdownLink } from "@/components/CoCo/CoCoMarkdownLink";
 import { CoCoThreadSidebar } from "@/components/CoCo/CoCoThreadSidebar";
 import type { CoCoAllowance, CoCoApiResponse, CoCoChatMessage, CoCoPendingAction, CoCoThread, CocoConsentState, PrivacyConsentsResponse, WhatsAppStartStatus } from "@/lib/types";
@@ -278,7 +278,7 @@ export default function CoCoChatPage() {
 
     const appendAssistantReply = (data: CoCoApiResponse) => {
         if (data.allowance) setAllowance(data.allowance);
-        const safeNavigate = getSafeCoCoNavigation(data.navigate);
+        const safeNavigate = getCoCoNavigationForRole(data.navigate, user?.role);
         setMsgs(previous => [...previous, {
             id: (Date.now() + 1).toString(),
             role: "assistant",
@@ -704,7 +704,7 @@ export default function CoCoChatPage() {
                                                 </div>
                                             );
                                         })}
-                                        {msg.nav && (
+                                        {msg.nav && getCoCoNavigationForRole(msg.nav, user?.role) && (
                                             <div className="mt-1 flex justify-start">
                                                 <a 
                                                     href={msg.nav}

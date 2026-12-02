@@ -173,7 +173,7 @@ export default function UsersPage() {
                         style={{ background: "var(--cc-copper)", color: "#fff" }}
                     >
                         <UserPlus className="h-4 w-4" />
-                            Nuevo usuario
+                            Cargar nómina de usuarios
                     </Link>
                 }
             />
