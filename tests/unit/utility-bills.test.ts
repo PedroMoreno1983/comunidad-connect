@@ -92,7 +92,18 @@ describe('avisos de vencimiento', () => {
         expect(email.key).toBe('2026-11-21:3');
         expect(buildUtilityEmailReminders([{ ...personal, lastEmailReminder: email.key }], '2026-11-18')).toHaveLength(0);
         expect(buildUtilityEmailReminders([{ ...personal, email: null }], '2026-11-18')).toHaveLength(0);
+        // Sin correo en la cuenta no hay a quién escribir.
         expect(buildUtilityEmailReminders([account], '2026-11-18')).toHaveLength(0);
+    });
+
+    it('con comunidad pero sin push también va por correo; con push basta la app', () => {
+        const member = { ...account, email: 'vecina@example.com' };
+        expect(buildUtilityReminders([member], '2026-11-18')).toHaveLength(1);
+        expect(buildUtilityEmailReminders([member], '2026-11-18')).toHaveLength(1);
+        expect(buildUtilityEmailReminders([{ ...member, hasPush: false }], '2026-11-18')).toHaveLength(1);
+        expect(buildUtilityEmailReminders([{ ...member, hasPush: true }], '2026-11-18')).toHaveLength(0);
+        // Sin comunidad el push no basta: no hay aviso en la app que empujar.
+        expect(buildUtilityEmailReminders([{ ...member, communityId: null, hasPush: true }], '2026-11-18')).toHaveLength(1);
     });
 
     it('el id del aviso es estable: correr el cron dos veces no duplica', () => {

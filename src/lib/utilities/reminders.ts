@@ -11,8 +11,10 @@ const NOTICE_DAYS = [3, 0] as const;
 export interface UtilityReminderAccount {
     id: string;
     userId: string;
-    /** Sin comunidad no hay aviso en la app: se avisa por correo. */
+    /** Sin comunidad no hay aviso en la app. */
     communityId: string | null;
+    /** Tiene un teléfono registrado para push: el aviso en la app le llega solo. */
+    hasPush?: boolean;
     email?: string | null;
     name?: string | null;
     service: string;
@@ -73,10 +75,15 @@ export function buildUtilityReminders(accounts: UtilityReminderAccount[], today:
     }] : []);
 }
 
-/** Avisos por correo para quienes no tienen comunidad y no se enviaron antes. */
+/**
+ * Avisos por correo, uno por vencimiento. Van a quien no tiene comunidad y a
+ * quien la tiene pero no tiene push: el aviso en la app solo se ve si la persona
+ * entra, y la mayoría no vuelve a entrar por su cuenta.
+ */
 export function buildUtilityEmailReminders(accounts: UtilityReminderAccount[], today: string) {
     return planUtilityReminders(accounts, today)
-        .filter(reminder => !reminder.account.communityId && reminder.account.email && reminder.account.lastEmailReminder !== reminder.key);
+        .filter(reminder => (!reminder.account.communityId || !reminder.account.hasPush)
+            && reminder.account.email && reminder.account.lastEmailReminder !== reminder.key);
 }
 
 /** Cron diario: avisa en la app (y por push si hay teléfono registrado) o por correo los vencimientos. */
@@ -88,6 +95,13 @@ export async function sendUtilityReminders(now = new Date()) {
         .eq('reminders_enabled', true).or('bill_due_date.not.is.null,due_day.not.is.null');
     if (error) throw error;
 
+    const userIds = [...new Set(((data ?? []) as { user_id: string }[]).map(row => row.user_id))];
+    const { data: devices, error: deviceError } = userIds.length
+        ? await admin.from('push_devices').select('user_id').in('user_id', userIds)
+        : { data: [], error: null };
+    if (deviceError) throw deviceError;
+    const withPush = new Set(((devices ?? []) as { user_id: string }[]).map(row => row.user_id));
+
     type Profile = { community_id: string | null; email: string | null; full_name: string | null };
     type Row = { id: string; user_id: string; service: string; provider: string; due_day: number | null; last_paid_period: string | null;
         bill_due_date: string | null; bill_amount: number | null; last_paid_bill_due_date: string | null; last_email_reminder: string | null;
@@ -95,7 +109,7 @@ export async function sendUtilityReminders(now = new Date()) {
     const accounts: UtilityReminderAccount[] = ((data ?? []) as unknown as Row[]).flatMap(row => {
         const profile = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles;
         if (!profile) return [];
-        return [{ id: row.id, userId: row.user_id, communityId: profile.community_id, email: profile.email, name: profile.full_name,
+        return [{ id: row.id, userId: row.user_id, communityId: profile.community_id, hasPush: withPush.has(row.user_id), email: profile.email, name: profile.full_name,
             service: row.service, provider: row.provider, dueDay: row.due_day, lastPaidPeriod: row.last_paid_period,
             billDueDate: row.bill_due_date, billAmount: row.bill_amount, lastPaidBillDueDate: row.last_paid_bill_due_date,
             lastEmailReminder: row.last_email_reminder }];
