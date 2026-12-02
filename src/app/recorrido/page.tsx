@@ -5,7 +5,7 @@ import { Brand } from "@/components/cc/Brand";
 import { CommercialLeadForm } from "@/components/commercial/CommercialLeadForm";
 
 export const metadata: Metadata = {
-    title: "Recorrido comercial | Convive Connect",
+    title: { absolute: "Así opera una comunidad real con Convive Connect" },
     description: "Recorrido por los flujos reales de administración, residentes, conserjería y CoCo en Convive Connect.",
 };
 

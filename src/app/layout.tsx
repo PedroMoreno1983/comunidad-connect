@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { ThemeProviders } from "@/components/ThemeProviders";
 import { AppProviders } from "@/components/AppProviders";
+import { publicGaMeasurementId, publicLeadClickListenerSource } from "@/lib/analytics/publicSite";
 import { CANONICAL_SITE_URL } from "@/lib/config";
 import { editorialFontClassName } from "@/lib/fonts";
 import { headers } from "next/headers";
@@ -64,12 +65,13 @@ const faqStructuredData = {
   ],
 };
 
-const GA_ID = process.env.NEXT_PUBLIC_GA_ID;
+const GA_ID = publicGaMeasurementId(process.env.NEXT_PUBLIC_GA_ID);
+const PUBLIC_TITLE = "Convive Connect - Tu edificio, en una sola conversación";
 
 export const metadata: Metadata = {
   metadataBase: new URL(CANONICAL_SITE_URL),
   title: {
-    default: "Convive Connect - Tu edificio, más humano que nunca",
+    default: PUBLIC_TITLE,
     template: "%s | Convive Connect",
   },
   description:
@@ -112,7 +114,7 @@ export const metadata: Metadata = {
     type: "website",
     locale: "es_CL",
     siteName: "Convive Connect",
-    title: "Convive Connect - Tu edificio, más humano que nunca",
+    title: PUBLIC_TITLE,
     description:
       "Gastos comunes, reservas, conserjería, votaciones, marketplace y CoCo IA para comunidades residenciales.",
     images: [
@@ -126,7 +128,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Convive Connect - Tu edificio, más humano que nunca",
+    title: PUBLIC_TITLE,
     description: "Gestión comunitaria, CoCo IA, WhatsApp y convivencia vecinal para condominios en Chile.",
     images: ["/opengraph-image"],
   },
@@ -151,7 +153,9 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const nonce = (await headers()).get("x-nonce") || undefined;
+  const requestHeaders = await headers();
+  const nonce = requestHeaders.get("x-nonce") || undefined;
+  const loadPublicAnalytics = Boolean(GA_ID) && requestHeaders.get("x-cc-public-analytics") === "1";
   return (
     <html lang="es" className={editorialFontClassName} suppressHydrationWarning>
       <head>
@@ -172,9 +176,10 @@ export default async function RootLayout({
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(faqStructuredData) }}
         />
-        {GA_ID ? (
+        {/* Public pages only. The click listener shares this script's nonce, so CSP stays strict-dynamic. */}
+        {loadPublicAnalytics && GA_ID ? (
           <>
-            <script nonce={nonce} async suppressHydrationWarning src={`https://www.googletagmanager.com/gtag/js?id=${GA_ID}`} />
+            <script nonce={nonce} async suppressHydrationWarning src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(GA_ID)}`} />
             <script
               nonce={nonce}
               suppressHydrationWarning
@@ -183,7 +188,8 @@ export default async function RootLayout({
                   window.dataLayer = window.dataLayer || [];
                   function gtag(){dataLayer.push(arguments);}
                   gtag('js', new Date());
-                  gtag('config', '${GA_ID}', { anonymize_ip: true });
+                  gtag('config', ${JSON.stringify(GA_ID)}, { anonymize_ip: true });
+                  ${publicLeadClickListenerSource()}
                 `,
               }}
             />

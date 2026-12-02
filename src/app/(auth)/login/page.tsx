@@ -267,7 +267,7 @@ function LoginForm() {
                     <div className="relative z-10 my-auto max-w-md space-y-8">
                         <div className="space-y-4">
                             <span className="text-[10px] font-semibold uppercase tracking-widest text-[#C99572]">BIENVENIDO</span>
-                            <DisplayHeading size={44} style={{ color: "var(--cc-paper)" }}>
+                            <DisplayHeading as="h2" size={44} style={{ color: "var(--cc-paper)" }}>
                                 Gestiona tu comunidad <br />
                                 con <em style={{ color: "var(--cc-copper-soft)", fontStyle: "italic" }}>control real.</em>
                             </DisplayHeading>

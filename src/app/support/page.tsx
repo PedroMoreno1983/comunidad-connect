@@ -3,7 +3,7 @@ import { ArrowLeft, CheckCircle2, Clock, Mail, MessageCircle, Shield, Smartphone
 import { SUPPORT_EMAIL } from "@/lib/config";
 
 export const metadata = {
-  title: "Soporte",
+  title: "Ayuda real para operar tu comunidad",
   description: "Canales de soporte y activación para administradores, residentes y conserjería de Convive Connect.",
   alternates: { canonical: "/support" },
 };

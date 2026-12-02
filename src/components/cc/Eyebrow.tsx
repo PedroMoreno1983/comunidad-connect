@@ -46,14 +46,16 @@ export function DisplayHeading({
   size = 40,
   className = "",
   style,
+  as: Heading = "h1",
 }: {
   children: React.ReactNode;
   size?: number;
   className?: string;
   style?: React.CSSProperties;
+  as?: "h1" | "h2";
 }) {
   return (
-    <h1
+    <Heading
       className={className}
       style={{
         margin: 0,
@@ -67,6 +69,6 @@ export function DisplayHeading({
       }}
     >
       {children}
-    </h1>
+    </Heading>
   );
 }
