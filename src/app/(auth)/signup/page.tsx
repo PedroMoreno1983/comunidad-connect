@@ -418,7 +418,7 @@ export default function SignUpPage() {
                     <div className="relative z-10 max-w-md my-auto space-y-8 ml-auto text-right">
                         <div className="space-y-4">
                             <span className="text-[10px] font-semibold tracking-widest text-[#C99572] uppercase">ACCESO CONTROLADO</span>
-                            <DisplayHeading size={44} style={{ color: "var(--cc-paper)" }}>
+                            <DisplayHeading as="h2" size={44} style={{ color: "var(--cc-paper)" }}>
                                 Cada usuario entra con<br />
                                 el <em style={{ color: "var(--cc-copper-soft)", fontStyle: "italic" }}>rol correcto.</em>
                             </DisplayHeading>

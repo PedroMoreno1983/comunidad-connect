@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
+import { isAuthenticatedPanelPath, isPublicAnalyticsPath } from "@/lib/analytics/publicSite";
 import { isSuperAdminEmail } from "@/lib/security/superadmin";
 import { resolveProductCapabilities } from "@/lib/productCapabilities";
 import { homePathForRole, isDashboardPathAllowedForRole, isPersonalDashboardPath } from "@/lib/roleAccess";
@@ -38,37 +39,8 @@ const SUPABASE_EXTRA_WSS_CSP = supabaseCspHosts()
   .map(host => `wss://${host}`)
   .join(" ");
 
-const PROTECTED_DASHBOARD_PREFIXES = [
-  "/admin",
-  "/agent-center",
-  "/amenities",
-  "/chat",
-  "/comunicaciones",
-  "/concierge",
-  "/convivencia",
-  "/directorio",
-  "/embarcaciones",
-  "/estacionamientos",
-  "/expenses",
-  "/feed",
-  "/home",
-  "/marketing",
-  "/marketplace",
-  "/notifications",
-  "/payment-sandbox",
-  "/privacy-center",
-  "/profile",
-  "/resident",
-  "/services",
-  "/social",
-  "/staff",
-  "/superadmin",
-  "/training",
-  "/votaciones",
-];
-
 function isProtectedDashboardPath(pathname: string) {
-  return PROTECTED_DASHBOARD_PREFIXES.some(prefix => pathname === prefix || pathname.startsWith(`${prefix}/`));
+  return isAuthenticatedPanelPath(pathname);
 }
 
 function contentSecurityPolicy(nonce: string) {
@@ -79,11 +51,11 @@ function contentSecurityPolicy(nonce: string) {
     "object-src 'none'",
     "frame-ancestors 'none'",
     "form-action 'self'",
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${developmentEval} blob: https://www.googletagmanager.com`,
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${developmentEval} blob: https://www.googletagmanager.com https://*.googletagmanager.com`,
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-    `img-src 'self' data: blob: https://images.unsplash.com https://ui-avatars.com https://*.supabase.co ${SUPABASE_EXTRA_HTTPS_CSP} https://www.google-analytics.com ${SUPERMARKET_DIRECT_IMAGE_CSP}`,
+    `img-src 'self' data: blob: https://images.unsplash.com https://ui-avatars.com https://*.supabase.co ${SUPABASE_EXTRA_HTTPS_CSP} https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com ${SUPERMARKET_DIRECT_IMAGE_CSP}`,
     "font-src 'self' data: https://fonts.gstatic.com",
-    `connect-src 'self' https://*.supabase.co wss://*.supabase.co ${SUPABASE_EXTRA_HTTPS_CSP} ${SUPABASE_EXTRA_WSS_CSP} https://api.openai.com https://api.anthropic.com https://generativelanguage.googleapis.com https://api.resend.com https://api.twilio.com https://www.google-analytics.com https://region1.google-analytics.com`,
+    `connect-src 'self' https://*.supabase.co wss://*.supabase.co ${SUPABASE_EXTRA_HTTPS_CSP} ${SUPABASE_EXTRA_WSS_CSP} https://api.openai.com https://api.anthropic.com https://generativelanguage.googleapis.com https://api.resend.com https://api.twilio.com https://www.google-analytics.com https://region1.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com`,
     `media-src 'self' data: blob: https://*.supabase.co ${SUPABASE_EXTRA_HTTPS_CSP}`,
     "worker-src 'self' blob:",
     "manifest-src 'self'",
@@ -103,6 +75,7 @@ export async function proxy(req: NextRequest) {
   const csp = contentSecurityPolicy(nonce);
   requestHeaders.set("x-nonce", nonce);
   requestHeaders.set("Content-Security-Policy", csp);
+  requestHeaders.set("x-cc-public-analytics", isPublicAnalyticsPath(pathname) ? "1" : "0");
 
   const capabilities = resolveProductCapabilities(process.env);
   const alwaysHidden = pathname === "/showcase"

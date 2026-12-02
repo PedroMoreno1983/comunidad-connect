@@ -29,7 +29,7 @@ export default function Image() {
         </div>
         <div style={{ display: "flex", flexDirection: "column" }}>
           <div style={{ fontSize: 74, lineHeight: 0.95, letterSpacing: 0, fontWeight: 800, maxWidth: 900 }}>
-            Tu edificio, más humano que nunca.
+            Tu edificio, en una sola conversación.
           </div>
           <div style={{ marginTop: 28, fontSize: 28, lineHeight: 1.35, color: "#524A40", maxWidth: 880 }}>
             Gestión comunitaria, CoCo IA, WhatsApp, apoyo mutuo y convivencia vecinal para condominios en Chile.
