@@ -156,3 +156,20 @@ export interface HealthPublishedCoverageDelta {
 export type HealthPublishedCoverageComparison =
     | { status: HealthCoverageComparisonBlock }
     | { status: 'same_basis'; ambulatory: HealthPublishedCoverageDelta | null; hospital: HealthPublishedCoverageDelta | null };
+
+export type HealthClinicId = 'bupa-santiago' | 'redsalud-santiago' | 'indisa-providencia';
+export type HealthClinicSelection = HealthClinicId | 'other' | '';
+
+export interface HealthClinicCoverageEvidence {
+    clinicId: HealthClinicId;
+    isapreCode: number;
+    planCode: string;
+    planName: string;
+    catalogPeriod: string;
+    careMode: HealthCareMode;
+    hospitalAndMajorOutpatientPct: number | null;
+    outpatientPct: number | null;
+    sourceUrl: string;
+    sourcePage: number;
+    reviewedOn: string;
+}

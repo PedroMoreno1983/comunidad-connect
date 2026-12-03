@@ -85,6 +85,7 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
     const [candidate, setCandidate] = useState<PersonalBillExtract | null>(null);
     const [visionFile, setVisionFile] = useState<File | null>(null);
     const [remindersEnabled, setRemindersEnabled] = useState(false);
+    const [confirmUnmarkId, setConfirmUnmarkId] = useState<string | null>(null);
     const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
     const [paymentOutId, setPaymentOutId] = useState<string | null>(null);
     const [returnPromptId, setReturnPromptId] = useState<string | null>(null);
@@ -407,11 +408,28 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
                                                 <UtilityPaymentHandoff provider={target} customerNumber={account.customerNumber}
                                                     onOpenPortal={event => goPay(event, account, target.payUrl)} />
                                             )}
-                                            <Button type="button" size="sm" variant={cycle.paid ? "ghost" : "outline"} disabled={busy}
-                                                onClick={() => canRecordPayment ? togglePaid(account, cycle) : openForm(account)}
-                                                leadingIcon={cycle.paid ? undefined : <Check className="h-3.5 w-3.5" />}>
-                                                {cycle.paid ? "Deshacer marca" : canRecordPayment ? "Registrar pago" : "Completar fecha o período"}
-                                            </Button>
+                                            {cycle.paid && confirmUnmarkId === account.id ? (
+                                                <div className="space-y-1">
+                                                    <p className="text-xs cc-text-secondary">Si desmarcas el pago, también se eliminará su comprobante adjunto, si tiene uno.</p>
+                                                    <div className="flex flex-wrap gap-2">
+                                                        <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => {
+                                                            setConfirmUnmarkId(null);
+                                                            togglePaid(account, cycle);
+                                                        }}>Sí, desmarcar</Button>
+                                                        <Button type="button" size="sm" variant="ghost" onClick={() => setConfirmUnmarkId(null)}>Cancelar</Button>
+                                                    </div>
+                                                </div>
+                                            ) : (
+                                                <Button type="button" size="sm" variant={cycle.paid ? "ghost" : "outline"} disabled={busy}
+                                                    onClick={() => {
+                                                        if (cycle.paid) setConfirmUnmarkId(account.id);
+                                                        else if (canRecordPayment) togglePaid(account, cycle);
+                                                        else openForm(account);
+                                                    }}
+                                                    leadingIcon={cycle.paid ? undefined : <Check className="h-3.5 w-3.5" />}>
+                                                    {cycle.paid ? "Deshacer marca" : canRecordPayment ? "Registrar pago" : "Completar fecha o período"}
+                                                </Button>
+                                            )}
                                         </div>
                                     </div>
                                 </div>
@@ -436,8 +454,8 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
                                         </a>
                                     )}
                                     {confirmDeleteId === account.id ? (
-                                        <span className="ml-auto flex items-center gap-2">
-                                            <span className="cc-text-primary">¿Quitar esta cuenta y su historial?</span>
+                                        <span className="ml-auto flex flex-wrap items-center gap-2">
+                                            <span className="cc-text-primary">¿Quitar esta cuenta, su historial y sus comprobantes?</span>
                                             <button type="button" className="font-semibold hover:underline" style={{ color: "var(--cc-danger-fg)" }} disabled={busy} onClick={() => void remove(account)}>Sí, quitar</button>
                                             <button type="button" className="hover:underline" onClick={() => setConfirmDeleteId(null)}>No</button>
                                         </span>

@@ -1,11 +1,13 @@
 "use client";
 
+import { HealthClinicCoverageDetail } from "./HealthClinicCoverage";
 import { HealthCoverageChange } from "./HealthCoverageChange";
 import { useState } from "react";
 import { healthAnnualCost, parseAnnualCopaysClp } from "@/lib/health/annualCosts";
+import { healthClinicLabel, matchHealthClinicCoverage } from "@/lib/health/clinicCoverage";
 import { publishedPercentage } from "@/lib/health/coverageComparison";
 import { isapreInfo } from "@/lib/health/rules";
-import type { HealthAdvice, HealthAnnualScenario, HealthCareMode, HealthCurrentSituation, HealthPlanQuote } from "@/lib/types/health";
+import type { HealthAdvice, HealthAnnualScenario, HealthCareMode, HealthClinicSelection, HealthCurrentSituation, HealthPlanQuote } from "@/lib/types/health";
 
 const missing = "Sin datos";
 const clp = new Intl.NumberFormat("es-CL", { style: "currency", currency: "CLP" });
@@ -26,7 +28,7 @@ const rows = [
     "Cobertura ambulatoria informada",
     "Cobertura hospitalaria informada",
     "Tope anual por beneficiario",
-    "Red y clínica preferida",
+    "Red del plan (dato general)",
     "Restricciones informadas",
     "Período del plan",
 ];
@@ -66,7 +68,7 @@ function planOption(quote: HealthPlanQuote, heading: string, reportedClp?: numbe
             percentage(plan.ambulatoryPct),
             percentage(plan.hospitalPct),
             plan.annualCapUf == null || !Number.isFinite(plan.annualCapUf) ? missing : `${decimal.format(plan.annualCapUf)} UF`,
-            outside === null ? "Clínica no verificada" : `Clínica no verificada · hospitalización fuera de red: ${outside}% informado`,
+            outside === null ? "Confirma la red y el prestador con la isapre" : `Hospitalización fuera de red: ${outside}% informado`,
             restrictions.length ? restrictions.join(" · ") : "Confirma las exclusiones del contrato",
             period(plan.period),
         ],
@@ -107,10 +109,11 @@ function comparisonOptions(advice: HealthAdvice, situation: HealthCurrentSituati
     ];
 }
 
-export function HealthComparisonTable({ advice, situation }: { advice: HealthAdvice; situation: HealthCurrentSituation }) {
+export function HealthComparisonTable({ advice, situation, clinic }: { advice: HealthAdvice; situation: HealthCurrentSituation; clinic: HealthClinicSelection }) {
     const [scenario, setScenario] = useState<HealthAnnualScenario>("low");
     const [copaysByScenario, setCopays] = useState({ low: {}, higher: {} } as Record<HealthAnnualScenario, Record<string, string>>);
     const columns = comparisonOptions(advice, situation);
+    const clinicLabel = healthClinicLabel(clinic);
     const scenarioInfo = scenario === "low" ? scenarios[0] : scenarios[1];
     const baseline = situation === "none" ? null : columns[0];
     const baselineCost = baseline ? healthAnnualCost(baseline.monthlyClp, copaysByScenario[scenario][baseline.key] ?? "") : null;
@@ -121,6 +124,11 @@ export function HealthComparisonTable({ advice, situation }: { advice: HealthAdv
             <p id="health-comparison-notes" className="text-sm cc-text-secondary">
                 <a className="underline" href={advice.sources[0]?.url} target="_blank" rel="noopener noreferrer">Catálogo de la Superintendencia de Salud</a>: {period(advice.dataPeriod)}.
                 {" "}UF del {advice.ufDate}. Los montos estimados no son cotizaciones ni garantizan equivalencia de cobertura.
+            </p>
+
+            <p className="text-sm cc-text-secondary">
+                {clinicLabel ? <>Clínica seleccionada: <strong>{clinicLabel}</strong>. <a className="underline" href="#health-clinic-picker">Cambiar clínica</a></>
+                    : <a className="underline" href="#health-clinic-picker">Elige una clínica para revisar los planes con una ficha verificada</a>}
             </p>
 
             <div className="rounded-xl border p-3 sm:p-4" style={{ ...border, background: "var(--cc-paper-warm)" }}>
@@ -158,6 +166,10 @@ export function HealthComparisonTable({ advice, situation }: { advice: HealthAdv
                         <article key={column.key} className="min-w-0 space-y-2 rounded-xl border p-3 sm:p-4" style={border}>
                             <p className="text-xs font-semibold uppercase cc-text-secondary">{column.heading}</p>
                             <h4 className="break-words font-semibold cc-text-primary">{column.title}</h4>
+                            {clinicLabel && <div className="space-y-1 rounded-lg border p-3" style={border}>
+                                <p className="text-xs font-semibold cc-text-primary">{clinicLabel}</p>
+                                <HealthClinicCoverageDetail evidence={matchHealthClinicCoverage(clinic, column.plan)} />
+                            </div>}
                             {column.plan && situation === "isapre" && column.key !== baseline?.key && (
                                 <HealthCoverageChange current={advice.current?.plan ?? null} candidate={column.plan} />
                             )}

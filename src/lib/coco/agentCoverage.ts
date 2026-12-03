@@ -138,6 +138,11 @@ export const AGENT_COVERAGE: Record<string, AgentCoverage> = {
     'UtilityAccountsService.remove': { ui: 'Quitar una cuenta de Cuentas: se hace en la pantalla, con confirmación.' },
     'DELETE /api/resident/utility-accounts': { ui: 'Quitar una cuenta de Cuentas: se hace en la pantalla, con confirmación.' },
 
+    'UtilityAccountsService.addReceipt': { ui: 'Adjuntar un comprobante privado a un pago registrado desde Cuentas.' },
+    'UtilityAccountsService.removeReceipt': { ui: 'Eliminar el comprobante privado desde Cuentas, previa confirmación.' },
+    'POST /api/resident/utility-accounts/receipts': { ui: 'Adjuntar comprobantes del historial personal desde Cuentas. Sin acceso para CoCo.' },
+    'DELETE /api/resident/utility-accounts/receipts': { ui: 'Eliminar un comprobante personal desde Cuentas, previa confirmación.' },
+
     // ── Residente: perfil y cuenta ──────────────────────────────────────────
     'ProfileService.saveProfile': { tool: 'update_my_name' },
     'ProfileService.saveWhatsapp': { ui: 'Consentimiento de WhatsApp (Ley 19.628): se da en /privacy-center con el aviso a la vista; la evidencia solo admite ese canal. CoCo lleva ahí.' },

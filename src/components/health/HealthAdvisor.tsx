@@ -1,5 +1,6 @@
 "use client";
 
+import { HealthClinicPicker } from "./HealthClinicCoverage";
 import { HealthComparisonTable } from "./HealthComparisonTable";
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, ExternalLink, HeartPulse, Loader2, Lock, Plus, Search, ShieldCheck, Trash2 } from "lucide-react";
@@ -8,7 +9,7 @@ import { Eyebrow, DisplayHeading } from "@/components/cc/Eyebrow";
 import { HealthAdvisorService } from "@/lib/api";
 import { HEALTH_TOPICS } from "@/lib/health/knowledge";
 import { CARE_MODE_INFO, ISAPRES } from "@/lib/health/rules";
-import type { HealthAdvice, HealthCurrentSituation, HealthCareMode, HealthPlanQuote, HealthPlanSearchResult } from "@/lib/types";
+import type { HealthAdvice, HealthClinicSelection, HealthCurrentSituation, HealthCareMode, HealthPlanQuote, HealthPlanSearchResult } from "@/lib/types";
 
 const REGIONS = [
     [15, "Arica y Parinacota"], [1, "Tarapacá"], [2, "Antofagasta"], [3, "Atacama"], [4, "Coquimbo"], [5, "Valparaíso"],
@@ -24,6 +25,7 @@ const uf = (value: number) => `${value.toLocaleString("es-CL", { maximumFraction
 const period = (value: string | null) => value ? `${["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sept", "oct", "nov", "dic"][Number(value.slice(4, 6)) - 1]} ${value.slice(0, 4)}` : "";
 
 export function HealthAdvisor() {
+    const [clinic, setClinic] = useState<HealthClinicSelection>("");
     const [situation, setSituation] = useState<HealthCurrentSituation>("isapre");
     const [isapre, setIsapre] = useState<number>(ISAPRES[0].code);
     const [planQuery, setPlanQuery] = useState("");
@@ -114,6 +116,8 @@ export function HealthAdvisor() {
                     <Lock className="h-3.5 w-3.5" /> No guardamos lo que escribes ni pedimos diagnósticos. Convive compara: no vende planes ni cobra comisión.
                 </p>
             </div>
+
+            <HealthClinicPicker selection={clinic} onSelect={setClinic} />
 
             <form onSubmit={compare} className="space-y-6 rounded-2xl border p-5" style={{ borderColor: "var(--cc-line)", background: "var(--cc-paper)" }}>
                 <fieldset className="space-y-3">
@@ -282,7 +286,7 @@ export function HealthAdvisor() {
                     </section>
 
                     {advice.currentPlanNotFound && <p role="status" className="text-sm cc-text-secondary">No encontramos el plan seleccionado en el catálogo actual. La cobertura no está disponible para comparar.</p>}
-                    <HealthComparisonTable advice={advice} situation={result.situation} />
+                    <HealthComparisonTable advice={advice} situation={result.situation} clinic={clinic} />
                     <div className="grid gap-3 lg:grid-cols-2">
                         {advice.current && <QuoteCard quote={advice.current} title="Tu plan actual" highlight={false} />}
                         {advice.alternatives.map((quote, index) => <QuoteCard key={`${quote.plan.isapreCode}-${quote.plan.code}`} quote={quote} title={`Alternativa ${index + 1}`} highlight={index === 0} />)}

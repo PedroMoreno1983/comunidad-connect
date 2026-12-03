@@ -1,3 +1,4 @@
+import type { UtilityReceiptKey } from '../utilities/receiptKeys';
 import type {
     PersonalBillExtract, ResidentBillInbox, ResidentBillProposalConfirm, ResidentUtilityAccount, ResidentUtilityAccountInput,
 } from '../types';
@@ -15,7 +16,28 @@ async function readJson<T>(response: Response): Promise<T> {
 
 const BASE = '/api/resident/utility-accounts';
 
+function receiptUrl(key: UtilityReceiptKey) {
+    return `${BASE}/receipts?${new URLSearchParams({ accountId: key.accountId, period: key.period, recordedAt: key.recordedAt })}`;
+}
+
 export const UtilityAccountsService = {
+    receiptUrl,
+
+    async listReceiptKeys(signal?: AbortSignal) {
+        const result = await readJson<{ receipts: UtilityReceiptKey[] }>(await fetch(`${BASE}/receipts`, { cache: 'no-store', signal }));
+        return result.receipts;
+    },
+
+    async addReceipt(key: UtilityReceiptKey, file: File) {
+        const body = new FormData();
+        body.set('file', file, 'comprobante');
+        await readJson<{ receipt: UtilityReceiptKey }>(await fetch(receiptUrl(key), { method: 'POST', body }));
+    },
+
+    async removeReceipt(key: UtilityReceiptKey) {
+        await readJson<{ ok: true }>(await fetch(receiptUrl(key), { method: 'DELETE' }));
+    },
+
     async readBill(file: File, allowVision = false): Promise<PersonalBillExtract | null> {
         const body = new FormData();
         body.set('file', file);

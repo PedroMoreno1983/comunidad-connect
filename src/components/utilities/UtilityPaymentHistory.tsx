@@ -1,7 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { History } from "lucide-react";
+import { UtilityReceiptControls } from "@/components/utilities/UtilityReceiptControls";
+import { UtilityAccountsService } from "@/lib/api";
+import { supportsUtilityReceipt, utilityReceiptKey, type UtilityReceiptKey } from "@/lib/utilities/receiptKeys";
 import type { ResidentUtilityAccount } from "@/lib/types";
 import { formatBillPeriod } from "@/lib/utilities/personalBill";
 import { buildUtilityPaymentHistory } from "@/lib/utilities/paymentHistory";
@@ -16,6 +19,31 @@ export function UtilityPaymentHistory({ accounts }: { accounts: ResidentUtilityA
     const [month, setMonth] = useState("");
     const [accountId, setAccountId] = useState("");
     const filters = useMemo(() => buildUtilityPaymentHistory(accounts), [accounts]);
+    const hasPayments = filters.periods.length > 0;
+    const [receipts, setReceipts] = useState<Set<string> | null>(null);
+    const [receiptError, setReceiptError] = useState(false);
+    const [receiptRequest, setReceiptRequest] = useState(0);
+    useEffect(() => {
+        if (!hasPayments) return;
+        const request = new AbortController();
+        UtilityAccountsService.listReceiptKeys(request.signal)
+            .then(keys => {
+                if (!request.signal.aborted) {
+                    setReceipts(new Set(keys.map(utilityReceiptKey)));
+                    setReceiptError(false);
+                }
+            })
+            .catch(() => { if (!request.signal.aborted) setReceiptError(true); });
+        return () => request.abort();
+    }, [hasPayments, receiptRequest]);
+    const onReceiptChanged = useCallback((key: UtilityReceiptKey, exists: boolean) => {
+        setReceipts(previous => {
+            const next = new Set(previous);
+            if (exists) next.add(utilityReceiptKey(key));
+            else next.delete(utilityReceiptKey(key));
+            return next;
+        });
+    }, []);
     const selectedAccount = filters.options.some(option => option.id === accountId) ? accountId : "";
     const { months } = useMemo(() => !selectedAccount && !month ? filters : buildUtilityPaymentHistory(accounts, {
         accountId: selectedAccount, period: month,
@@ -30,7 +58,13 @@ export function UtilityPaymentHistory({ accounts }: { accounts: ResidentUtilityA
                 </h2>
                 <p className="text-sm cc-text-secondary">Pagos que registraste, agrupados por período de la cuenta. No son comprobantes ni confirmaciones del proveedor.</p>
             </div>
-            {filters.periods.length > 0 && (
+            {receiptError && (
+                <p role="status" className="text-sm cc-text-secondary">
+                    Los comprobantes no se pudieron cargar.{" "}
+                    <button type="button" className="underline" onClick={() => { setReceiptError(false); setReceiptRequest(previous => previous + 1); }}>Reintentar</button>
+                </p>
+            )}
+            {hasPayments && (
                 <div className="grid gap-3 sm:grid-cols-2">
                     <label className="space-y-1 text-sm cc-text-secondary">
                         <span>Período</span>
@@ -83,12 +117,21 @@ export function UtilityPaymentHistory({ accounts }: { accounts: ResidentUtilityA
                                             <p className="font-medium cc-text-primary">{record.amount === null ? "Monto no registrado" : money.format(record.amount)}</p>
                                             <p className="text-xs cc-text-secondary">Registrado por ti{record.recordedOn && <> el <time dateTime={record.recordedOn}>{date.format(new Date(record.recordedOn + "T12:00:00Z"))}</time></>}</p>
                                         </div>
+                                        {receipts && supportsUtilityReceipt(record.recordedAt) && (
+                                            <div className="w-full">
+                                                <UtilityReceiptControls
+                                                    receiptKey={{ accountId: record.accountId, period: item.period, recordedAt: record.recordedAt }}
+                                                    label={`${record.accountName}, ${formatBillPeriod(item.period)}`}
+                                                    exists={receipts.has(utilityReceiptKey({ accountId: record.accountId, period: item.period, recordedAt: record.recordedAt }))}
+                                                    onChanged={onReceiptChanged} />
+                                            </div>
+                                        )}
                                     </li>
                                 ))}
                             </ul>
                         </section>
                     ))}
-                    <p className="text-xs cc-text-tertiary">El historial conserva hasta 12 registros por cuenta. Al quitar una cuenta, se elimina su historial de Convive.</p>
+                    <p className="text-xs cc-text-tertiary">El historial conserva hasta 12 registros por cuenta. Puedes adjuntar hasta 24 comprobantes privados. Si desmarcas un pago, se quita su cuenta o el registro sale del historial, también se elimina el comprobante.</p>
                 </div>
             )}
         </section>

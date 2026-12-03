@@ -8,7 +8,7 @@ type HistoryAccount = Pick<ResidentUtilityAccount, 'id' | 'service' | 'provider'
 export function buildUtilityPaymentHistory(accounts: HistoryAccount[], filter?: { accountId?: string; period?: string }) {
     const byPeriod = new Map<string, Array<{
         accountId: string; accountName: string; service: HistoryAccount['service']; amount: number | null;
-        recordedOn: string | null;
+        recordedOn: string | null; recordedAt: string;
     }>>();
     const options = accounts.map((account, index) => {
         const providerName = findUtilityProvider(account.provider)?.name ?? 'Cuenta de servicio';
@@ -33,7 +33,7 @@ export function buildUtilityPaymentHistory(accounts: HistoryAccount[], filter?: 
             const records = byPeriod.get(record.period) ?? [];
             records.push({
                 accountId: account.id, accountName: options[index].accountName, service: account.service, amount,
-                recordedOn: recordedDate(record.paidAt),
+                recordedOn: recordedDate(record.paidAt), recordedAt: record.paidAt,
             });
             byPeriod.set(record.period, records);
         }
