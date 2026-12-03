@@ -34,7 +34,7 @@ describe('el mapa de riesgo cubre todas las herramientas de CoCo', () => {
     it('no deja ninguna sin clasificar', () => {
         const sinClasificar = nombresDeCoCo.filter(name => !(name in COCO_TOOL_RISK));
         // Si esto falla: agregaste una tool a CoCo y no decidiste cuanto pesa.
-        // Clasificala en cocoRisk.ts. Mientras tanto cae a write_high y pide
+        // Clasificala en src/lib/coco/toolPolicy.ts. Mientras tanto cae a write_high y pide
         // confirmacion siempre, que es seguro pero probablemente no lo que quieres.
         expect(sinClasificar).toEqual([]);
     });
