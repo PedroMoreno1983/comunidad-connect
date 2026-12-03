@@ -43,14 +43,15 @@ function number(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : Number(value) || 0;
 }
 
-async function fetchJson(url: string): Promise<unknown> {
+async function fetchJson(url: string, init: RequestInit = {}): Promise<unknown> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
     const response = await fetch(url, {
+      ...init,
       cache: 'no-store',
-      signal: controller.signal,
-      headers: { Accept: 'application/json', 'Accept-Language': 'es-CL,es;q=0.9' },
+      signal: init.signal ? AbortSignal.any([controller.signal, init.signal]) : controller.signal,
+      headers: { Accept: 'application/json', 'Accept-Language': 'es-CL,es;q=0.9', ...init.headers },
     });
     if (!response.ok) return null;
     return await response.json();
@@ -110,6 +111,7 @@ function availableVtexOffers(products: Record<string, unknown>[], item: Supermar
           ean,
           seller: sellerId,
           name,
+          productName,
           score: nameScore(item.name, name),
           price,
         }];
@@ -160,6 +162,74 @@ async function resolveInChunks<T, R>(
     output.push(...await Promise.all(values.slice(index, index + LOOKUP_CONCURRENCY).map(resolve)));
   }
   return output;
+}
+
+async function prepareUnimarcCart(items: SupermarketCartHandoffItem[]): Promise<SupermarketCartHandoff> {
+  const unavailable: SupermarketCartHandoff = {
+    supported: false, store: 'Unimarc', mode: 'unavailable', plannedCount: 0,
+    missingItems: items.map(item => item.name),
+    reason: 'Unimarc no confirmó toda la lista para abrir el carro directo.',
+  };
+  if (!items.length || process.env.UNIMARC_DIRECT_CART_ENABLED === 'false') return unavailable;
+  const base = VTEX_STORES.Unimarc!;
+  const signal = AbortSignal.timeout(16_000);
+  const normalize = (name: string) => foldAccents(name).replace(/[^a-z0-9]/g, '');
+  const wanted = new Map<string, number>();
+  const catalog = `${base}/api/catalog_system/pub/products/search`;
+  // Public catalog IDs on the modern storefront can be either VTEX item IDs
+  // or retailer SKUs. Never substitute an approximate match on this path.
+  for (let offset = 0; offset < items.length; offset += LOOKUP_CONCURRENCY) {
+    if (signal.aborted) return unavailable;
+    const batch = items.slice(offset, offset + LOOKUP_CONCURRENCY);
+    const resolved = await Promise.all(batch.map(async item => {
+      const name = normalize(item.name);
+      const sku = text(item.sku);
+      if (!name || (item.productUrl && !vtexSlug(item.productUrl, 'www.unimarc.cl'))) return null;
+      const matches = (data: unknown) => availableVtexOffers(records(data), item, '1')
+        .filter(offer => /^\d+$/.test(offer.sku) && pricePlausible(item.price, offer.price)
+          && (normalize(offer.name) === name || normalize(offer.productName) === name));
+      if (/^\d+$/.test(sku)) {
+        const found = matches(await fetchJson(`${catalog}?fq=skuId:${encodeURIComponent(sku)}`, { signal, redirect: 'error' }));
+        if (found.some(offer => offer.sku === sku)) return sku;
+      }
+      const found = matches(await fetchJson(`${catalog}?ft=${encodeURIComponent(item.name)}`, { signal, redirect: 'error' }));
+      const exact = new Set(found.map(offer => offer.sku));
+      return exact.size === 1 ? found[0].sku : null;
+    }));
+    for (const [index, sku] of resolved.entries()) {
+      if (!sku) return unavailable;
+      const quantity = (wanted.get(sku) ?? 0) + batch[index].quantity;
+      if (!Number.isInteger(quantity) || quantity < 1 || quantity > 99) return unavailable;
+      wanted.set(sku, quantity);
+    }
+  }
+  const checkout = `${base}/api/checkout/pub/orderForm`;
+  const fresh = asRecord(await fetchJson(`${checkout}?forceNewCart=true`, { signal, redirect: 'error' }));
+  const id = text(fresh?.orderFormId);
+  if (!/^[a-f0-9]{32}$/i.test(id) || fresh?.loggedIn !== false
+      || !Array.isArray(fresh.items) || fresh.items.length !== 0) return unavailable;
+  const orderItems = Array.from(wanted, ([sku, quantity]) => ({ id: sku, quantity, seller: '1' }));
+  const cart = asRecord(await fetchJson(`${checkout}/${id}/items?sc=1`, {
+    method: 'POST', signal, redirect: 'error',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ orderItems }),
+  }));
+  if (cart?.orderFormId !== id || cart.loggedIn !== false || !Array.isArray(cart.items)
+      || cart.items.length !== wanted.size) return unavailable;
+  const confirmed = new Set<string>();
+  for (const entry of cart.items) {
+    const row = asRecord(entry);
+    const sku = text(row?.id);
+    if (!row || !wanted.has(sku) || confirmed.has(sku) || row.availability !== 'available'
+        || row.quantity !== wanted.get(sku) || text(row.seller) !== '1') return unavailable;
+    confirmed.add(sku);
+  }
+  return {
+    supported: true, store: 'Unimarc', mode: 'direct_url',
+    // VTEX opens a copy of this newly created anonymous cart in the shopper's browser.
+    cartUrl: `${base}/checkout/changeToAnonymousUser/${id}`,
+    plannedCount: items.length, missingItems: [],
+  };
 }
 
 /** URL del carro precargado de Cencosud: una sola visita agrega todo. */
@@ -244,11 +314,8 @@ export const CENCOSUD_CART_HOSTS: Partial<Record<SupermarketStore, string>> = {
   'Santa Isabel': 'https://www.santaisabel.cl',
 };
 
-/** Cadenas sin enlace directo utilizable: su carro lo carga el navegador remoto. */
-export const DIRECT_CART_DISABLED = new Set<string>(['Unimarc']);
-
 export function supportsDirectCartHandoff(store: string): boolean {
-  if (DIRECT_CART_DISABLED.has(store)) return false;
+  if (store === 'Unimarc' && process.env.UNIMARC_DIRECT_CART_ENABLED === 'false') return false;
   return store === 'Irurzun'
     || Object.prototype.hasOwnProperty.call(VTEX_STORES, store);
 }
@@ -257,6 +324,7 @@ export async function prepareDirectCartHandoff(
   store: string,
   items: SupermarketCartHandoffItem[],
 ): Promise<SupermarketCartHandoff> {
+  if (store === 'Unimarc') return prepareUnimarcCart(items);
   if (store === 'Irurzun') {
     const resolved = await resolveInChunks(items, resolveShopifyVariant);
     const available = resolved.filter((entry): entry is NonNullable<typeof entry> => entry !== null);
@@ -281,7 +349,7 @@ export async function prepareDirectCartHandoff(
     };
   }
 
-  const base = DIRECT_CART_DISABLED.has(store) ? undefined : VTEX_STORES[store as SupermarketStore];
+  const base = VTEX_STORES[store as SupermarketStore];
   if (base) {
     const cencosudHost = CENCOSUD_CART_HOSTS[store as SupermarketStore];
     const publicHost = cencosudHost ? new URL(cencosudHost).hostname : 'www.unimarc.cl';

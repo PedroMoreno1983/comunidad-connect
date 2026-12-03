@@ -25,7 +25,7 @@ function handoffItems(items: SupermarketSearchCandidate[]): SupermarketCartHando
   }));
 }
 
-const ASSISTED_STORES = new Set(['Lider', 'Tottus', 'Unimarc', 'aCuenta']);
+const ASSISTED_STORES = new Set(['Lider', 'Tottus', 'aCuenta']);
 
 function retailerName(store: string): string {
   return store === 'Lider' ? 'Líder' : store;
@@ -65,11 +65,15 @@ export function RemoteCartButton({ store, items, complete }: SupermarketCartButt
 
       const assisted = handoff.mode === 'remote_browser';
       const isPartial = partial || handoff.missingItems.length > 0;
+      const confirmedUnimarc = store === 'Unimarc' && handoff.mode === 'direct_url';
       toast({
-        title: assisted ? `Sesión para cargar el carro en ${name}` : `Enlace de compra abierto en ${name}`,
+        title: confirmedUnimarc ? 'Carro preparado en Unimarc'
+          : assisted ? `Sesión para cargar el carro en ${name}` : `Enlace de compra abierto en ${name}`,
         description: assisted
           ? `${handoff.plannedCount} por cargar. Si la tienda pide ubicación, entrega, cuenta o una verificación humana, completa ese paso en el visor. El carro solo se marcará listo al verificarlo.${isPartial ? ' La lista tiene productos pendientes.' : ''}`
-          : `Enviamos la solicitud para cargar ${handoff.plannedCount} productos${isPartial ? ' de una lista parcial' : ''}. Confirma los productos y cantidades en la tienda: abrir el enlace no verifica el carro.`,
+          : confirmedUnimarc
+            ? `Unimarc confirmó las cantidades de ${handoff.plannedCount} ${handoff.plannedCount === 1 ? 'producto' : 'productos'}${isPartial ? ' de una lista parcial' : ''}. Revisa el carro en la nueva pestaña y, si la tienda pide tu correo, ingrésalo allí.`
+            : `Enviamos la solicitud para cargar ${handoff.plannedCount} productos${isPartial ? ' de una lista parcial' : ''}. Confirma los productos y cantidades en la tienda: abrir el enlace no verifica el carro.`,
       });
     } catch (error) {
       pendingWindow?.close();
@@ -86,7 +90,8 @@ export function RemoteCartButton({ store, items, complete }: SupermarketCartButt
 
   const buttonLabel = partial
     ? `Abrir ${items.length} ${items.length === 1 ? 'producto disponible' : 'productos disponibles'} en ${name}`
-    : ASSISTED_STORES.has(store)
+    : store === 'Unimarc' ? 'Abrir carro en Unimarc'
+      : ASSISTED_STORES.has(store)
       ? `Abrir carro asistido en ${name}`
       : `Abrir canasta en ${name}`;
 
