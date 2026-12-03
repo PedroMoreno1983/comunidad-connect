@@ -19,6 +19,7 @@ import { COMMUNITY_TOOL_DEFINITIONS } from './tools/definitions/community';
 import { PROVIDERS_TOOL_DEFINITIONS } from './tools/definitions/providers';
 import { SUPERMARKET_TOOL_DEFINITIONS } from './tools/definitions/supermarket';
 import { ASSISTANT_TOOL_DEFINITIONS } from './tools/definitions/assistant';
+import { HEALTH_TOOL_DEFINITIONS } from './tools/definitions/health';
 import { executeOperationsTool } from './tools/executors/operations';
 import { executeFinanceTool } from './tools/executors/finance';
 import { executeRentalsTool } from './tools/executors/rentals';
@@ -26,10 +27,11 @@ import { executeCommunityTool } from './tools/executors/community';
 import { executeProvidersTool } from './tools/executors/providers';
 import { executeSupermarketTool } from './tools/executors/supermarket';
 import { executeAssistantTool } from './tools/executors/assistant';
+import { executeHealthTool } from './tools/executors/health';
 
 export { describePendingAction } from './tools/pendingActions';
 
-const TOOL_EXECUTORS = [executeOperationsTool, executeFinanceTool, executeRentalsTool, executeCommunityTool, executeProvidersTool, executeSupermarketTool, executeAssistantTool];
+const TOOL_EXECUTORS = [executeOperationsTool, executeFinanceTool, executeRentalsTool, executeCommunityTool, executeProvidersTool, executeSupermarketTool, executeAssistantTool, executeHealthTool];
 
 const MODULE_TOOLS = new Set<string>(Object.values(COMMUNITY_MODULES).flatMap(module => [...module.tools]));
 
@@ -43,6 +45,7 @@ export const TOOL_DEFINITIONS = [
     ...PROVIDERS_TOOL_DEFINITIONS,
     ...SUPERMARKET_TOOL_DEFINITIONS,
     ...ASSISTANT_TOOL_DEFINITIONS,
+    ...HEALTH_TOOL_DEFINITIONS,
 ] as const;
 
 // ── Herramientas que mutan datos reales ──────────────────────────────────────
@@ -202,6 +205,8 @@ const RESIDENT_TOOLS = new Set([
     'get_neighbor_invite_link',
     // Documentos de la comunidad (reglamento, actas): buscar y citar la página.
     'search_community_documents',
+    // Asesor de salud: isapres, Fonasa y seguros con datos públicos. Solo lectura.
+    'health_compare_plans', 'health_search_plans', 'health_find_plan', 'health_explain',
 ]);
 
 const CONCIERGE_TOOLS = new Set([

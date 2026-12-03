@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { ArrowRight, Store, Zap } from "lucide-react";
+import { ArrowRight, HeartPulse, Store, Zap } from "lucide-react";
 import { DisplayHeading } from "@/components/cc/Eyebrow";
 
 const features = [
     { href: "/resident/servicios", name: "Cuentas", icon: Zap, description: "Organiza tus cuentas de luz, agua, gas, internet, TAG y celular." },
+    { href: "/resident/salud", name: "Mi plan de salud", icon: HeartPulse, description: "¿Te conviene tu isapre, Fonasa o un seguro? Compáralo con datos oficiales." },
     { href: "/resident/supermercado", name: "Supermercado", icon: Store, description: "Arma tu lista de compras y compara precios." },
 ];
 

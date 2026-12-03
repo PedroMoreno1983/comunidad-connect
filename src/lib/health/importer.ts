@@ -1,0 +1,91 @@
+import { createInflateRaw } from 'node:zlib';
+import { Readable } from 'node:stream';
+import { createInterface } from 'node:readline';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { HealthCoverageSummary } from '../types/health';
+import {
+    addCoverageLine, candidatePeriods, coverageZipUrl, parsePlanLine, plansZipUrl, summarizeCoverage, zipEntryStart,
+    type HealthPlanRow,
+} from './superintendencia';
+
+/**
+ * Carga mensual de los planes de isapre desde los datos abiertos de la
+ * Superintendencia de Salud. Busca el período más reciente publicado, guarda
+ * los planes individuales (en venta o con afiliados) con un resumen de su
+ * cobertura, y borra los que ya no aparecen. Recibe el cliente de Supabase
+ * para poder correr también fuera de Next (scripts/health-plans-import.ts).
+ */
+
+const BATCH = 1000;
+
+async function download(url: string): Promise<Uint8Array | null> {
+    const response = await fetch(url, { headers: { 'User-Agent': 'ConviveConnect/1.0 (datos abiertos)' } });
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error(`Superintendencia respondió ${response.status} para ${url}`);
+    return new Uint8Array(await response.arrayBuffer());
+}
+
+/** Líneas del único archivo de un ZIP, sin descomprimirlo entero en memoria. */
+async function* zipLines(zip: Uint8Array): AsyncGenerator<string> {
+    const { method, offset } = zipEntryStart(zip);
+    const data = Readable.from([Buffer.from(zip.buffer, zip.byteOffset + offset, zip.byteLength - offset)]);
+    const stream = method === 8 ? data.pipe(createInflateRaw()) : data;
+    stream.setEncoding('latin1');
+    for await (const line of createInterface({ input: stream, crlfDelay: Infinity })) {
+        if (line) yield line;
+    }
+}
+
+export interface HealthImportResult {
+    period: string;
+    plans: number;
+    selling: number;
+    withCoverage: number;
+    removed: number;
+}
+
+export async function importHealthPlans(supabase: SupabaseClient, options: { period?: string; plansZip?: Uint8Array; coverageZip?: Uint8Array; now?: Date } = {}): Promise<HealthImportResult> {
+    let period = options.period ?? '';
+    let plansZip = options.plansZip ?? null;
+    if (!plansZip) {
+        for (const candidate of period ? [period] : candidatePeriods(options.now ?? new Date())) {
+            plansZip = await download(plansZipUrl(candidate));
+            if (plansZip) { period = candidate; break; }
+        }
+    }
+    if (!plansZip) throw new Error('No encontré un archivo de planes publicado en los últimos meses.');
+
+    const rows: HealthPlanRow[] = [];
+    for await (const line of zipLines(plansZip)) {
+        const row = parsePlanLine(line);
+        if (row) rows.push(row);
+    }
+    if (rows.length < 1000) throw new Error(`El archivo de planes de ${period} trae solo ${rows.length} planes: no lo cargo.`);
+    period = rows[0].period || period;
+
+    const selling = new Set(rows.filter(row => row.selling).map(row => `${row.isapre_code}|${row.plan_code}`));
+    const coverage = new Map<string, Record<keyof HealthCoverageSummary, number[]>>();
+    const coverageZip = options.coverageZip ?? await download(coverageZipUrl(period));
+    if (coverageZip) {
+        for await (const line of zipLines(coverageZip)) addCoverageLine(coverage, line, selling);
+    }
+
+    const records = rows.map(row => {
+        const entry = coverage.get(`${row.isapre_code}|${row.plan_code}`);
+        return { ...row, coverage: entry ? summarizeCoverage(entry) : null, updated_at: new Date().toISOString() };
+    });
+    for (let index = 0; index < records.length; index += BATCH) {
+        const { error } = await supabase.from('health_plans').upsert(records.slice(index, index + BATCH), { onConflict: 'isapre_code,plan_code' });
+        if (error) throw new Error(`No se guardaron los planes: ${error.message}`);
+    }
+    const { count: removed, error: deleteError } = await supabase.from('health_plans')
+        .delete({ count: 'exact' }).neq('period', period);
+    if (deleteError) throw new Error(`No se borraron los planes antiguos: ${deleteError.message}`);
+
+    const result = { period, plans: records.length, selling: selling.size, withCoverage: coverage.size, removed: removed ?? 0 };
+    const { error: logError } = await supabase.from('health_data_loads').insert({
+        period, plans: result.plans, selling: result.selling, with_coverage: result.withCoverage,
+    });
+    if (logError) throw new Error(`No se registró la carga: ${logError.message}`);
+    return result;
+}
