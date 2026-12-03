@@ -1,7 +1,7 @@
 import { Browser, Builder, By } from 'selenium-webdriver';
 import chrome from 'selenium-webdriver/chrome.js';
 import { normalize, parseCartTotal } from './cartTotal.mjs';
-import { CART_ROWS_SCRIPT, LIDER_CART_LINKS_SCRIPT, officialProductKey, unimarcCartState, verifyCartRows, verifyLiderCart, verifyDirectCart, verifyVtexItems } from './cartVerification.mjs';
+import { CART_ROWS_SCRIPT, LIDER_CART_LINKS_SCRIPT, increaseMeasuredQuantity, officialProductKey, unimarcCartState, verifyCartRows, verifyLiderCart, verifyDirectCart, verifyVtexItems } from './cartVerification.mjs';
 
 const BLOCKED_TEXT = [
   'robot or human',
@@ -290,13 +290,30 @@ async function automaticItemAttempt(driver, config, item, allowInitialClick) {
   if (containsAny(text, UNAVAILABLE_TEXT)) return { kind: 'unavailable' };
 
   // The quantity control can be absent or ambiguous (e.g. recommendations).
-  const present = await productQuantity(driver, config);
+  const expectedKey = config.verifyPdpIncrement ? officialProductKey('aCuenta', item.productUrl, config.hosts) : '';
+  const onExpectedPdp = async () => expectedKey && await driver.getCurrentUrl()
+    .then(url => officialProductKey('aCuenta', url, config.hosts) === expectedKey).catch(() => false);
+  const measuredQuantity = async () => await onExpectedPdp() && !containsAny(await bodyText(driver), BLOCKED_TEXT)
+    ? productQuantity(driver, config)
+    : null;
+  const increaseToTarget = () => increaseMeasuredQuantity({
+    target: item.quantity,
+    read: measuredQuantity,
+    click: async () => {
+      if (!await onExpectedPdp() || containsAny(await bodyText(driver), BLOCKED_TEXT)) return false;
+      const plus = await firstVisible(driver, config.plusSelectors);
+      return plus ? nativeClick(driver, plus) : false;
+    },
+    wait: () => sleep(350),
+  });
+  const present = config.verifyPdpIncrement ? await measuredQuantity() : await productQuantity(driver, config);
   if (present !== null) {
+    if (config.verifyPdpIncrement) return { kind: await increaseToTarget() ? 'check' : 'manual' };
     if (present >= item.quantity) return { kind: 'check' };
     const completed = await addExtraQuantity(driver, config, item.quantity - present);
     return completed ? { kind: 'check' } : { kind: 'manual' };
   }
-  if (!allowInitialClick || await firstVisible(driver, config.inCartSelectors || [])) return { kind: 'manual' };
+  if (!allowInitialClick || (config.verifyPdpIncrement && !await onExpectedPdp()) || await firstVisible(driver, config.inCartSelectors || [])) return { kind: 'manual' };
 
   const add = await productAddButton(driver, config);
   if (!add) return { kind: containsAny(text, INTERVENTION_TEXT) ? 'intervention' : 'manual' };
@@ -312,6 +329,7 @@ async function automaticItemAttempt(driver, config, item, allowInitialClick) {
     `).catch(() => ''));
     return { kind: containsAny(dialog, INTERVENTION_TEXT) ? 'deliveryAfterClick' : 'unconfirmed' };
   }
+  if (config.verifyPdpIncrement) return { kind: await increaseToTarget() ? 'check' : 'manual' };
   if (item.quantity > 1) {
     const now = await productQuantity(driver, config);
     if (now === null || now > item.quantity || !await addExtraQuantity(driver, config, item.quantity - now)) {
@@ -395,6 +413,8 @@ async function readCartTotal(driver) {
 }
 
 async function openCart(driver, config) {
+  if (config.cartRows?.acuentaDrawerRows
+      && Array.isArray(await driver.executeScript(CART_ROWS_SCRIPT, config.cartRows).catch(() => null))) return true;
   const button = config.openCartSelectors
     ? await firstVisible(driver, config.openCartSelectors)
     : null;
@@ -404,7 +424,7 @@ async function openCart(driver, config) {
   }
   // Unimarc opens the cart from its header with the current guest/session
   // context. An invented direct URL lands on a 404 and hides the visible PDP.
-  if (!config.cartUrl) return false;
+  if (config.cartRows?.acuentaDrawerRows || !config.cartUrl) return false;
   return navigate(driver, config.cartUrl).then(() => true, () => false);
 }
 
