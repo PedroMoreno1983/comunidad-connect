@@ -60,7 +60,9 @@ export async function POST(req: NextRequest) {
     const items = parseItems(body);
     if (items.length === 0) return NextResponse.json({ error: 'La lista llegó vacía.' }, { status: 400 });
 
-    return NextResponse.json(await prepareRemoteCartHandoff(store, items, session.access_token));
+    return NextResponse.json(await prepareRemoteCartHandoff(store, items, session.access_token), {
+      headers: { 'Cache-Control': 'private, no-store' },
+    });
   } catch (error) {
     return apiErrorResponse(req, '/api/supermarket/cart-handoff', error, {
       publicMessage: 'No se pudo preparar el carro del supermercado.',

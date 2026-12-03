@@ -171,3 +171,60 @@ describe('Cencosud checkout cannot silently replace the signed-off product', () 
     }
   });
 });
+
+describe('Unimarc anonymous cart transfer', () => {
+  const id = '0123456789abcdef0123456789abcdef';
+  const item = { id: '1', name: 'Arroz sushi Tucapel 400 g', requestedTerm: 'arroz', quantity: 1, sku: '3817', price: 3450 };
+  const other = { id: '2', name: 'Arroz paella Tucapel 1 Kg', requestedTerm: 'arroz', quantity: 2, sku: '12335', price: 3550 };
+  const selected = [item, other];
+  const rows = selected.map((s) => ({ id: s.sku, seller: '1', quantity: s.quantity, availability: 'available' }));
+  const offer = (s: typeof item, sku = s.sku) => ({
+    productName: s.name,
+    items: [{ itemId: sku, sellers: [{ sellerId: '1', commertialOffer: { AvailableQuantity: 8, Price: s.price } }] }],
+  });
+
+  function mockCart(returned = rows, fresh = { orderFormId: id, loggedIn: false, items: [] as unknown[] }) {
+    const fetcher = vi.fn(async (url: string, _init: RequestInit) => {
+      if (url.includes('forceNewCart=true')) return Response.json(fresh);
+      if (url.includes('/items?sc=1')) return Response.json({ orderFormId: id, loggedIn: false, items: returned });
+      const s = selected.find(x => url.endsWith('skuId:' + x.sku) || url.endsWith(encodeURIComponent(x.name)));
+      return Response.json(s ? [offer(s)] : []);
+    });
+    vi.stubGlobal('fetch', fetcher);
+    return fetcher;
+  }
+
+  it('opens the first-party VTEX transfer link only after verifying both products and quantities', async () => {
+    const fetcher = mockCart();
+    expect(supportsDirectCartHandoff('Unimarc')).toBe(true);
+    const result = await prepareDirectCartHandoff('Unimarc', selected);
+    expect(result).toMatchObject({
+      supported: true, plannedCount: 2, missingItems: [], mode: 'direct_url',
+      cartUrl: 'https://unimarc.vtexcommercestable.com.br/checkout/changeToAnonymousUser/' + id,
+    });
+    const post = fetcher.mock.calls.find(([url]) => url.includes('/items?sc=1'))?.[1];
+    expect(JSON.parse(String(post?.body))).toEqual({
+      orderItems: selected.map(s => ({ id: s.sku, seller: '1', quantity: s.quantity })),
+    });
+  });
+
+  it('falls back instead of exposing an incomplete, unavailable, extra or wrong-quantity cart', async () => {
+    for (const response of [
+      [rows[0]], [rows[0], { ...rows[1], quantity: 1 }],
+      [rows[0], { ...rows[1], availability: 'unavailable' }],
+      [...rows, { ...rows[0], id: '5555' }],
+    ]) {
+      mockCart(response);
+      const result = await prepareDirectCartHandoff('Unimarc', selected);
+      expect(result).toMatchObject({ supported: false, plannedCount: 0 });
+      expect(result.cartUrl).toBeUndefined();
+    }
+  });
+
+  it('never writes to an existing or authenticated cart', async () => {
+    const fetcher = mockCart(rows, { orderFormId: id, loggedIn: true, items: rows });
+    const result = await prepareDirectCartHandoff('Unimarc', selected);
+    expect(result.supported).toBe(false);
+    expect(fetcher.mock.calls.some(([url]) => url.includes('/items?sc=1'))).toBe(false);
+  });
+});

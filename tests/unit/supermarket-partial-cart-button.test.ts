@@ -25,4 +25,12 @@ describe('partial supermarket cart', () => {
     }));
     expect(html).toMatch(/\sdisabled(?:=|>)/);
   });
+
+  it('offers the Unimarc cart without promising that the fallback is automatic', () => {
+    const html = renderToStaticMarkup(createElement(RemoteCartButton, {
+      store: 'Unimarc', items: [item], complete: true,
+    }));
+    expect(html).toContain('Abrir carro en Unimarc');
+    expect(html).toContain('Prefiero comprar en mi navegador');
+  });
 });
