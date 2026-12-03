@@ -1,4 +1,5 @@
 import type { NeighborModeGate } from '@/lib/types';
+import { cocoToolsWhere } from '@/lib/coco/toolPolicy';
 
 /**
  * Modo vecino: lo que se puede usar en una comunidad "sin administrar" (la
@@ -29,26 +30,9 @@ export function neighborModeGateFor(pathname: string | null | undefined): Neighb
 /**
  * Herramientas de CoCo que dependen de la administración: no se ofrecen en una
  * comunidad sin administrar (no hay gastos, reservas, conserjería ni avisos).
+ * Se marcan con `neighborBlocked` en src/lib/coco/toolPolicy.ts.
  */
-export const NEIGHBOR_MODE_BLOCKED_TOOLS = new Set([
-    'get_payment_status', 'get_water_consumption',
-    'create_claim', 'get_claim_status', 'list_my_claims',
-    'check_availability', 'create_reservation', 'cancel_reservation',
-    'list_active_polls', 'vote_in_poll',
-    'register_visitor', 'get_pending_packages',
-    'get_my_parking', 'search_parking', 'book_parking', 'cancel_parking_booking',
-    'get_my_storage', 'search_storage', 'rent_storage', 'cancel_storage_rental',
-    'publish_my_parking_spot', 'publish_my_storage_unit', 'register_my_vehicle',
-    'list_my_listings', 'update_my_listing', 'set_my_listing_status', 'remove_my_listing',
-    'extend_parking_booking', 'set_my_spot_availability', 'rate_parking_booking',
-    // Convivencia espera a la administración (valida iniciativas y coordinadores).
-    'list_community_initiatives', 'propose_initiative', 'join_initiative', 'resolve_participation', 'request_mediation',
-    'list_my_mediations', 'update_mediation_status',
-    // Sin administración no hay gasto común ni a quién pedirle un convenio.
-    'request_payment_agreement',
-    // Sin administración no hay gasto común que pagar ni a quién avisarle.
-    'report_transfer',
-]);
+export const NEIGHBOR_MODE_BLOCKED_TOOLS = cocoToolsWhere(policy => policy.neighborBlocked);
 
 /** Lo que CoCo sabe de una comunidad sin administrar. */
 export const NEIGHBOR_MODE_PROMPT = [
