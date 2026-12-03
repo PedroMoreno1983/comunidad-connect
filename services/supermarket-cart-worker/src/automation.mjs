@@ -1,21 +1,14 @@
 import { Browser, Builder, By } from 'selenium-webdriver';
 import chrome from 'selenium-webdriver/chrome.js';
 import { normalize, parseCartTotal } from './cartTotal.mjs';
-import { LIDER_CART_LINKS_SCRIPT, liderLandedFromLinks, verifyLiderCart, verifyDirectCart } from './cartVerification.mjs';
-import {
-  LIDER_CART_API_SCRIPT,
-  apiEligibleItems,
-  apiRequestItems,
-  itemsStillToLoad,
-  liderCartReadRequired,
-  liderHomepageGate,
-  parseLiderCartResponse,
-} from './liderCartApi.mjs';
+import { CART_ROWS_SCRIPT, LIDER_CART_LINKS_SCRIPT, officialProductKey, verifyCartRows, verifyLiderCart, verifyDirectCart, verifyVtexItems } from './cartVerification.mjs';
 
 const BLOCKED_TEXT = [
   'robot or human',
   'robot o humano',
   'confirma que eres humano',
+  'verifica que eres humano',
+  'verifica que eres una persona',
   'confirm that you are human',
   'activate and hold',
   'verificacion de seguridad',
@@ -85,7 +78,6 @@ export async function createDriver(webDriverUrl) {
   const options = new chrome.Options();
   options.addArguments(
     '--lang=es-CL',
-    '--disable-blink-features=AutomationControlled',
     '--disable-features=OptimizationHints,PasswordManagerOnboarding,Translate',
     '--disable-search-engine-choice-screen',
     '--no-default-browser-check',
@@ -104,22 +96,6 @@ export async function createDriver(webDriverUrl) {
     // ordenes gana la ultima y el kiosco se pierde.
     '--kiosk',
   );
-  // Excluir 'enable-automation' y apagar 'AutomationControlled' es imprescindible
-  // para que los desafios humanos (PerimeterX / HUMAN en Lider, Cloudflare Turnstile)
-  // no queden en bucle infinito ("..."): cuando navigator.webdriver === true, el
-  // backend anti-bot de la tienda rechaza silenciosamente la respuesta del usuario
-  // aunque este mantenga presionado el boton en pantalla. Ademas elimina la barra
-  // de 56 px de aviso, completando el modo kiosco al 100%.
-  //
-  // Sin user-agent fijo a proposito: uno inventado ("Windows / Chrome 130") en
-  // un Chromium de Linux mas nuevo contradice a navigator.userAgentData, los
-  // client hints y el renderer. PerimeterX cruza esas senales y la incoherencia
-  // es por si sola motivo de bloqueo; el UA real es coherente consigo mismo.
-  options.excludeSwitches('enable-automation');
-  const proxyServer = process.env.SUPERMARKET_HTTP_PROXY?.trim();
-  if (proxyServer) {
-    options.addArguments(`--proxy-server=${proxyServer}`);
-  }
   options.setUserPreferences({
     'credentials_enable_service': false,
     'profile.password_manager_enabled': false,
@@ -131,13 +107,7 @@ export async function createDriver(webDriverUrl) {
     .setChromeOptions(options)
     .usingServer(webDriverUrl)
     .build();
-  // `script` cubre executeAsyncScript: la carga por API de Lider baja el bundle
-  // del sitio y llama a GraphQL a traves del proxy residencial, que suma latencia.
-  await driver.manage().setTimeouts({ implicit: 0, pageLoad: 60_000, script: 45_000 });
-
-  // Nada de sendDevToolsCommand para ocultar navigator.webdriver: abrir el
-  // protocolo CDP es en si mismo una senal que PerimeterX detecta, y con
-  // AutomationControlled apagado la propiedad ya queda en false nativamente.
+  await driver.manage().setTimeouts({ implicit: 0, pageLoad: 60_000, script: 15_000 });
 
   await warnIfBrowserChromeVisible(driver);
   return driver;
@@ -207,12 +177,29 @@ async function firstVisible(driver, selectors) {
   return null;
 }
 
+async function productAddButton(driver, config) {
+  const known = await firstVisible(driver, config.addSelectors);
+  if (known || !config.publicAddLabel) return known;
+  // A merchant may expose the public action only by its visible accessible
+  // label. Only one exact match on the PDP is safe to select, not a related card.
+  const candidates = await driver.findElements(By.css('main button')).catch(() => []);
+  const matches = [];
+  const expected = normalize(config.publicAddLabel);
+  for (const candidate of candidates) {
+    if (!await candidate.isDisplayed().catch(() => false) || !await candidate.isEnabled().catch(() => false)) continue;
+    const label = (await candidate.getAttribute('aria-label').catch(() => null)) || (await candidate.getText().catch(() => ''));
+    if (normalize(label).trim() === expected) matches.push(candidate);
+    if (matches.length > 1) return null;
+  }
+  return matches[0] || null;
+}
+
 async function settledPageText(driver, config) {
   const deadline = Date.now() + 25_000;
   let text = await bodyText(driver);
   while (Date.now() < deadline) {
     if (containsAny(text, UNAVAILABLE_TEXT) || containsAny(text, BLOCKED_TEXT)) return text;
-    if (await firstVisible(driver, config.addSelectors)) return text;
+    if (await productAddButton(driver, config) || await productQuantity(driver, config) !== null) return text;
     await sleep(750);
     text = await bodyText(driver);
   }
@@ -227,15 +214,14 @@ async function nativeClick(driver, element) {
     const rect = element.getBoundingClientRect();
     const top = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
     return top === element || element.contains(top);
-  `, element).catch(() => true);
-  if (!reachable) {
-    await driver.executeScript('arguments[0].click()', element);
-    return;
-  }
+  `, element).catch(() => false);
+  // Nunca hagas clic por debajo de un diálogo ni de una verificación.
+  if (!reachable) return false;
   try {
-    await driver.actions({ async: true }).move({ origin: element }).click().perform();
-  } catch {
     await element.click();
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -276,87 +262,105 @@ async function waitForSignatureChange(driver, config, before, timeout = 9_000) {
   return false;
 }
 
-async function addExtraQuantity(driver, config, quantity) {
-  let clicked = 0;
-  for (let index = 1; index < quantity; index += 1) {
+async function addExtraQuantity(driver, config, missing) {
+  for (let index = 0; index < missing; index += 1) {
+    if (containsAny(await bodyText(driver), BLOCKED_TEXT)) return false;
     const plus = await firstVisible(driver, config.plusSelectors);
-    if (!plus) return { complete: false, clicked };
-    await nativeClick(driver, plus);
-    clicked += 1;
+    if (!plus || !await nativeClick(driver, plus)) return false;
     await sleep(650);
   }
-  return { complete: true, clicked };
+  return true;
 }
 
-async function automaticItemAttempt(driver, config, item) {
+async function productQuantity(driver, config) {
+  return driver.executeScript(`
+    const visible = el => { const r = el.getBoundingClientRect(); return r.height > 1 && r.width > 1; };
+    const quantities = [...new Set(arguments[0].flatMap(selector => [...document.querySelectorAll(selector)].filter(visible).map(el => {
+      const value = 'value' in el ? el.value : el.getAttribute('data-quantity') || el.textContent;
+      const m = String(value || '').trim().match(/^(\\d+)(?:\\s+un\\.?)?$/i);
+      return m ? Number(m[1]) : 0;
+    } )).filter(q => q > 0))];
+    return quantities.length === 1 ? quantities[0] : null;
+  `, config.quantitySelectors).catch(() => null);
+}
+
+async function automaticItemAttempt(driver, config, item, allowInitialClick) {
   const text = await settledPageText(driver, config);
+  if (containsAny(text, BLOCKED_TEXT)) return { kind: 'blocked' };
   if (containsAny(text, UNAVAILABLE_TEXT)) return { kind: 'unavailable' };
-  const before = await cartSignature(driver, config);
-  if (containsAny(text, BLOCKED_TEXT)) return { kind: 'blocked', before };
 
-  const add = await firstVisible(driver, config.addSelectors);
-  if (!add) {
-    return {
-      kind: containsAny(text, INTERVENTION_TEXT) ? 'intervention' : 'manual',
-      before,
-    };
+  // The quantity control can be absent or ambiguous (e.g. recommendations).
+  const present = await productQuantity(driver, config);
+  if (present !== null) {
+    if (present >= item.quantity) return { kind: 'check' };
+    const completed = await addExtraQuantity(driver, config, item.quantity - present);
+    return completed ? { kind: 'check' } : { kind: 'manual' };
   }
+  if (!allowInitialClick || await firstVisible(driver, config.inCartSelectors || [])) return { kind: 'manual' };
 
-  let quantity = { complete: true, clicked: 0 };
-  if (config.quantityBeforeAdd) quantity = await addExtraQuantity(driver, config, item.quantity);
-  if (!(config.quantityControlAddsToCart && quantity.clicked > 0)) await nativeClick(driver, add);
-  const changed = await waitForSignatureChange(driver, config, before);
-  if (!changed) return { kind: 'unconfirmed', before };
-  if (!config.quantityBeforeAdd) quantity = await addExtraQuantity(driver, config, item.quantity);
-  return { kind: 'added', quantityComplete: quantity.complete };
+  const add = await productAddButton(driver, config);
+  if (!add) return { kind: containsAny(text, INTERVENTION_TEXT) ? 'intervention' : 'manual' };
+  const before = await cartSignature(driver, config);
+  if (!await nativeClick(driver, add)) return { kind: 'intervention' };
+  if (!await waitForSignatureChange(driver, config, before)) {
+    const after = await bodyText(driver);
+    if (containsAny(after, BLOCKED_TEXT)) return { kind: 'blockedAfterClick' };
+    const dialog = normalize(await driver.executeScript(`
+      return [...document.querySelectorAll('[role=dialog], dialog[open], [aria-modal=true]')].flatMap(el => {
+        const rect = el.getBoundingClientRect(); return rect.height > 1 && rect.width > 1 ? [el.innerText] : [];
+      }).join(' ');
+    `).catch(() => ''));
+    return { kind: containsAny(dialog, INTERVENTION_TEXT) ? 'deliveryAfterClick' : 'unconfirmed' };
+  }
+  if (item.quantity > 1) {
+    const now = await productQuantity(driver, config);
+    if (now === null || now > item.quantity || !await addExtraQuantity(driver, config, item.quantity - now)) {
+      return { kind: 'manual' };
+    }
+  }
+  return { kind: 'check' };
 }
 
 async function processManagedItem(driver, session, hooks, item) {
+  const key = officialProductKey(session.store, item.productUrl, session.config.hosts);
+  if (!key) return { detail: 'No encontramos la ficha exacta de la tienda. Agrega este producto desde Convive o en la tienda.' };
   await navigate(driver, item.productUrl);
+  let allowInitialClick = true;
   for (let attempt = 0; attempt < 3; attempt += 1) {
     hooks.assertOpen();
-    const result = await automaticItemAttempt(driver, session.config, item);
-    if (result.kind === 'added') {
-      return {
-        added: result.quantityComplete,
-        detail: result.quantityComplete
-          ? `Carga intentada con cantidad ${item.quantity}; pendiente de comprobar en el carro.`
-          : 'No se completó la cantidad solicitada; revisa este producto en el carro.',
-      };
-    }
-    if (result.kind === 'unavailable') {
-      return { added: false, detail: 'Producto sin stock; vuelve a Convive para elegir un reemplazo.' };
-    }
-    if (result.kind === 'manual' && session.store === 'Lider'
-        && await firstVisible(driver, session.config.inCartSelectors || [])) {
-      return { added: false, detail: 'La ficha ya muestra una cantidad. Verificando el producto en el carro.' };
-    }
+    const currentKey = officialProductKey(session.store, await driver.getCurrentUrl().catch(() => ''), session.config.hosts);
+    const pageText = await bodyText(driver);
+    const result = currentKey === key
+      ? await automaticItemAttempt(driver, session.config, item, allowInitialClick)
+      : { kind: containsAny(pageText, BLOCKED_TEXT) ? 'blocked' : 'intervention' };
+    if (result.kind === 'check') return { detail: 'Carga intentada; comprobando producto y cantidad en el carro.' };
+    if (result.kind === 'unavailable') return { detail: 'Producto sin stock; vuelve a Convive para elegir un reemplazo.' };
 
-    const detail = result.kind === 'blocked'
-      ? 'La tienda pide una verificación humana. Complétala en el navegador y continúa.'
-      : result.kind === 'intervention'
-        ? 'La tienda necesita ubicación, despacho o inicio de sesión. Completa el paso y continúa.'
-        : result.kind === 'unconfirmed'
-          ? 'Hicimos clic en agregar, pero el carro no cambió. Revisa si la tienda pide algo más y continúa.'
-          : 'No encontramos el botón de agregar. Agrégalo manualmente si aparece y luego continúa.';
-    const resumed = await hooks.waitForUser(detail);
-    if (!resumed) hooks.assertOpen();
-    const after = await cartSignature(driver, session.config);
-    // Only an attempted add can have written the cart. A CAPTCHA or delivery
-    // choice also changes the header signature, but still needs the add step.
-    if (result.kind === 'unconfirmed' && result.before && after && after !== result.before) {
-      return { added: false, detail: 'La página cambió después de tu intervención; falta comprobar producto y cantidad en el carro.' };
-    }
-    if (attempt < 2) await sleep(500);
+    const block = result.kind === 'blocked' || result.kind === 'blockedAfterClick';
+    const delivery = result.kind === 'intervention' || result.kind === 'deliveryAfterClick';
+    const detail = block
+      ? 'La tienda pide una verificación humana. Si puedes completarla en el visor, pulsa Continuar. Convive no la resuelve.'
+      : delivery
+        ? 'La tienda puede necesitar elegir entrega, ubicación o iniciar sesión. Completa ese paso en el visor y pulsa Continuar.'
+        : `No pudimos comprobar la carga. Si la ficha permite agregar, confirma ${item.quantity} unidades del producto y pulsa Continuar.`;
+    if (!await hooks.waitForUser(detail)) hooks.assertOpen();
+    // If a click may already have changed the cart, don't repeat it blindly.
+    // The user can inspect/complete the product directly and final proof comes
+    // from the retailer's cart, not from clicks.
+    if (['unconfirmed', 'manual', 'blockedAfterClick'].includes(result.kind)) return { detail: 'Revisando el carro después de tu intervención.' };
+    // A delivery prompt on aCuenta/Tottus occurs before the cart changes. The
+    // next pass still checks the PDP quantity before performing any click.
+    if (result.kind === 'deliveryAfterClick') allowInitialClick = false;
+    const after = officialProductKey(session.store, await driver.getCurrentUrl().catch(() => ''), session.config.hosts);
+    if (after !== key && !containsAny(await bodyText(driver), BLOCKED_TEXT)) await navigate(driver, item.productUrl);
   }
-  return { added: false, detail: 'No fue posible confirmar este producto en el carro.' };
+  return { detail: 'No fue posible comprobar este producto en el carro.' };
 }
 
-async function directCartVerified(driver, session) {
-  const mode = session.config.cartMode;
-  if (mode !== 'vtex' && mode !== 'shopify') return false;
+async function readPublishedCart(driver, mode) {
+  if (mode !== 'vtex' && mode !== 'shopify') return null;
   const endpoint = mode === 'vtex' ? '/api/checkout/pub/orderForm' : '/cart.js';
-  const payload = await driver.executeAsyncScript(`
+  return driver.executeAsyncScript(`
     const endpoint = arguments[0];
     const done = arguments[arguments.length - 1];
     fetch(endpoint, { credentials: 'include', headers: { Accept: 'application/json' } })
@@ -364,7 +368,10 @@ async function directCartVerified(driver, session) {
       .then(payload => done(payload))
       .catch(() => done(null));
   `, endpoint).catch(() => null);
-  return verifyDirectCart(session.directCartUrl, mode, payload);
+}
+
+async function directCartVerified(driver, session) {
+  return verifyDirectCart(session.directCartUrl, session.config.cartMode, await readPublishedCart(driver, session.config.cartMode));
 }
 
 async function processDirectCart(driver, session, hooks) {
@@ -391,107 +398,47 @@ async function openCart(driver, config) {
   const button = config.openCartSelectors
     ? await firstVisible(driver, config.openCartSelectors)
     : null;
-  if (button) {
-    await nativeClick(driver, button).catch(() => undefined);
-    await sleep(1_000);
+  if (button && await nativeClick(driver, button)) {
+    await sleep(750);
     return;
   }
   await navigate(driver, config.cartUrl).catch(() => undefined);
 }
 
-async function currentHost(driver) {
-  try {
-    return new URL(await driver.getCurrentUrl()).hostname;
-  } catch {
-    return '';
+async function expandCartSections(driver, config) {
+  if (!config.cartSectionSelector) return;
+  const sections = await driver.findElements(By.css(config.cartSectionSelector)).catch(() => []);
+  for (const section of sections.slice(0, 10)) {
+    // The Tottus public cart groups line items by seller, initially collapsed.
+    const label = normalize(await section.getText().catch(() => ''));
+    if (label.includes('vendido por') && await section.isDisplayed().catch(() => false)) await nativeClick(driver, section);
   }
 }
 
-async function readLiderCartLinks(driver) {
-  const links = await driver.executeScript(LIDER_CART_LINKS_SCRIPT).catch(() => null);
-  return Array.isArray(links) ? links : null;
-}
-
-/**
- * Camino rapido de Lider: una navegacion a super.lider.cl y una llamada a la
- * API de la tienda con toda la canasta. Devuelve los items que siguen
- * pendientes para el recorrido por fichas: los que no traen sku/offerId, los
- * que la tienda no confirmo, y el faltante de una cantidad corta. El encabezado
- * "Inicia sesión" de la home anonima no pausa este camino. Si la llamada pudo
- * haber escrito el carro y no podemos leer la respuesta, se relee la pagina
- * del carro antes de volver a agregar.
- */
-async function processLiderApi(driver, session, hooks) {
-  const config = session.config;
-  const eligible = apiEligibleItems(session.items);
-  if (!config.cartApi || eligible.length === 0) return session.items;
-
-  hooks.update({
-    status: 'loading',
-    current: 0,
-    detail: `Abriendo ${session.store} para cargar ${eligible.length} productos de una vez…`,
-  });
-  await navigate(driver, config.cartApiUrl);
-
-  let landed = null;
-  let reread = false;
-  for (let attempt = 0; attempt < 3 && !landed && !reread; attempt += 1) {
-    hooks.assertOpen();
-    const text = await bodyText(driver);
-    const onApiHost = config.cartApiHosts.includes(await currentHost(driver));
-    const gate = liderHomepageGate(text, BLOCKED_TEXT, INTERVENTION_TEXT);
-    if (!onApiHost || gate) {
-      const detail = gate === 'blocked'
-        ? 'La tienda pide una verificación humana. Complétala en el navegador y continúa.'
-        : 'La tienda necesita ubicación o despacho. Completa el paso y continúa.';
-      if (!await hooks.waitForUser(detail)) hooks.assertOpen();
-      if (!config.cartApiHosts.includes(await currentHost(driver))) await navigate(driver, config.cartApiUrl);
-      continue;
-    }
-
-    const outcome = await driver
-      .executeAsyncScript(LIDER_CART_API_SCRIPT, apiRequestItems(eligible))
-      .catch(error => ({ ok: false, reason: error?.message || String(error) }));
-    if (liderCartReadRequired(outcome)) {
-      console.warn(`[cart] Lider API sin lectura confiable: ${outcome?.reason || outcome?.status || 'sin respuesta'}`);
-      reread = true;
-      break;
-    }
-    if (!outcome?.ok) {
-      console.warn(`[cart] Lider API no disponible: ${outcome?.reason || 'sin respuesta'}`);
-      break;
-    }
-    landed = parseLiderCartResponse(outcome.payload);
+async function readManagedCart(driver, session) {
+  const { store, config, items } = session;
+  const onStore = await driver.getCurrentUrl().then(url => {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:' && !parsed.port && config.hosts.includes(parsed.hostname);
+  }).catch(() => false);
+  if (!onStore || containsAny(await bodyText(driver), BLOCKED_TEXT)) return null;
+  await expandCartSections(driver, config);
+  if (store === 'Lider') {
+    const links = await driver.executeScript(LIDER_CART_LINKS_SCRIPT).catch(() => null);
+    if (Array.isArray(links)) return verifyLiderCart(items, links);
   }
-
-  if (reread) {
-    hooks.update({ detail: 'La respuesta de Lider no se pudo leer. Revisando el carro antes de seguir…' });
-    await navigate(driver, config.cartUrl);
-    const links = await readLiderCartLinks(driver);
-    if (!links) {
-      hooks.update({
-        detail: 'No se pudo leer el carro de Lider. No se vuelve a agregar la canasta para no duplicarla.',
-      });
-      const eligibleIds = new Set(eligible.map(item => item.id));
-      return session.items.filter(item => !eligibleIds.has(item.id));
-    }
-    landed = liderLandedFromLinks(eligible, links);
+  if (config.cartMode === 'vtex') {
+    const result = verifyVtexItems(items, await readPublishedCart(driver, 'vtex'));
+    if (result?.complete || !config.cartRows) return result;
   }
-
-  if (!landed) {
-    hooks.update({ detail: 'La carga rápida no estuvo disponible; se cargará producto por producto.' });
-    return session.items;
+  if (config.cartRows) {
+    if (!config.openCartSelectors && !await driver.getCurrentUrl().then(
+      url => new URL(url).pathname.replace(/\/$/, '') === new URL(config.cartUrl).pathname.replace(/\/$/, ''),
+    ).catch(() => false)) return null;
+    const rows = await driver.executeScript(CART_ROWS_SCRIPT, config.cartRows).catch(() => null);
+    return verifyCartRows(store, config.hosts, items, rows);
   }
-
-  const { confirmed, unconfirmed, pending } = itemsStillToLoad(session.items, landed);
-  for (const entry of unconfirmed) console.warn(`[cart] Lider API: ${entry.item.name}: ${entry.detail}`);
-  hooks.update({
-    current: confirmed.length,
-    detail: pending.length === 0
-      ? `${confirmed.length} productos confirmados por ${session.store}.`
-      : `${confirmed.length} de ${session.items.length} confirmados por ${session.store}; el resto se carga producto por producto.`,
-  });
-  return pending;
+  return null;
 }
 
 export async function runCartAutomation(driver, session, hooks) {
@@ -514,64 +461,49 @@ export async function runCartAutomation(driver, session, hooks) {
     return;
   }
 
-  // Lo que la API confirmo ya esta en el carro; por fichas va solo el resto.
-  // Para tiendas sin API `pending` es la lista completa y nada cambia.
-  const pending = await processLiderApi(driver, session, hooks);
-  const offset = session.items.length - pending.length;
-  for (let index = 0; index < pending.length; index += 1) {
+  for (let index = 0; index < session.items.length; index += 1) {
     hooks.assertOpen();
-    const item = pending[index];
+    const item = session.items[index];
     hooks.update({
       status: 'loading',
-      current: offset + index + 1,
+      current: index + 1,
       itemName: item.name,
-      detail: `Cargando producto ${offset + index + 1} de ${session.items.length}…`,
+      detail: `Preparando producto ${index + 1} de ${session.items.length}…`,
     });
     if (index > 0) await sleep(ITEM_PACING_MS);
     const result = await processManagedItem(driver, session, hooks, item);
-    if (result.added) session.added += 1;
-    else {
-      session.failed += 1;
-      session.missingItems = [...new Set([...session.missingItems, item.name])];
-    }
     hooks.update({ detail: result.detail });
   }
 
+  hooks.assertOpen();
   await openCart(driver, session.config);
-  // La tienda ya muestra su total aca. Es el unico numero real que tenemos para
-  // Lider y aCuenta, que no exponen una simulacion como las cadenas VTEX.
-  session.cartTotal = await readCartTotal(driver).catch(() => 0);
-  let verified = false;
-  if (session.store === 'Lider') {
-    const links = await readLiderCartLinks(driver) || [];
-    const result = verifyLiderCart(session.items, links);
-    session.added = result.verified;
-    session.failed = session.items.length - result.verified;
-    const attemptedNames = new Set(session.items.map(item => item.name));
-    session.missingItems = [...new Set([
-      ...session.missingItems.filter(name => !attemptedNames.has(name)),
-      ...result.missingItems,
-      ...(result.unexpectedProducts.length > 0 ? ['El carro contiene productos no solicitados.'] : []),
-    ])];
-    verified = result.complete && session.missingItems.length === 0;
-  } else {
-    // These stores expose no cart API that lets us prove the final SKU and
-    // quantity. A click or changing header is only an attempt, so every item
-    // remains pending until the buyer checks the retailer's cart.
-    session.added = 0;
-    session.failed = session.items.length;
-    session.missingItems = [...new Set([
-      ...session.missingItems,
-      ...session.items.map(item => item.name),
-    ])];
+  let proof = await readManagedCart(driver, session).catch(() => null);
+  for (let attempt = 0; !proof?.complete && attempt < 4; attempt += 1) {
+    hooks.assertOpen();
+    if (containsAny(await bodyText(driver), BLOCKED_TEXT)) {
+      if (!await hooks.waitForUser('La tienda pide una verificación humana para mostrar el carro. Complétala si puedes y pulsa Continuar.')) hooks.assertOpen();
+    } else {
+      await sleep(650);
+    }
+    proof = await readManagedCart(driver, session).catch(() => null);
   }
+  const previouslyMissing = session.missingItems;
+  session.cartTotal = await readCartTotal(driver).catch(() => 0);
+  session.added = proof?.verified ?? 0;
+  session.failed = session.items.length - session.added;
+  session.missingItems = [...new Set([
+    ...previouslyMissing,
+    ...(proof?.missingItems ?? session.items.map(item => item.name)),
+    ...((proof?.unexpectedProducts.length ?? 0) > 0 ? ['El carro contiene productos no solicitados.'] : []),
+  ])];
+  const verified = proof?.complete && previouslyMissing.length === 0;
   hooks.update({
     status: verified ? 'ready' : 'partial',
     current: session.total,
     itemName: '',
     cartTotal: session.cartTotal,
     detail: verified
-      ? `Productos y cantidades verificados: ${session.added}. El acceso al pago aún depende de la tienda.`
-      : 'Carga terminada con revisión pendiente: no pudimos comprobar todos los productos y cantidades. El inicio de sesión o pago no está verificado.',
+      ? `Productos y cantidades verificados: ${session.added}. Confirma despacho y precio antes de pagar.`
+      : 'Revisa el carro de la tienda: no pudimos comprobar todos los productos y cantidades. No se ha hecho ninguna compra.',
   });
 }

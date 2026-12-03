@@ -44,7 +44,7 @@ export function viewerHtml(session, PUBLIC_BASE_PATH = '') {
       <progress id="progress" max="${Math.max(1, session.total)}" value="0"></progress>
     </div>
     <div class="actions">
-      <button id="resume" class="primary" type="button">Ya lo resolví · continuar</button>
+      <button id="resume" class="primary" type="button">Continuar y comprobar carro</button>
       <button id="close" class="danger" type="button">Cerrar sesión</button>
     </div>
   </header>
@@ -84,7 +84,7 @@ export function viewerHtml(session, PUBLIC_BASE_PATH = '') {
       }catch{detail.textContent='Tu navegador no permite pantalla completa. Usa Tamaño real para leer sin reducir la página.';}
     });
     document.addEventListener('fullscreenchange',()=>{fullscreen.textContent=document.fullscreenElement?'Salir de pantalla completa':'Pantalla completa';});
-    const labels = {starting:'Iniciando navegador',loading:'Cargando productos',needs_user:'Necesita tu ayuda',ready:'Carro listo',partial:'Revisión pendiente',failed:'No se pudo completar',closed:'Sesión cerrada'};
+    const labels = {starting:'Iniciando navegador',loading:'Cargando productos',needs_user:'Necesita tu ayuda',ready:'Carro comprobado',partial:'Revisión pendiente',failed:'No se pudo completar',closed:'Sesión cerrada'};
     async function refresh(){
       try{
         const response=await fetch(endpoint+'/status',{cache:'no-store'});
@@ -94,9 +94,9 @@ export function viewerHtml(session, PUBLIC_BASE_PATH = '') {
         // El total sale del carro de la tienda, no de nuestra estimacion: es el
         // numero que la persona va a pagar y conviene que lo vea antes.
         detail.textContent=(data.detail||'')+(data.cartTotal
-          ?' · La tienda cobra $'+Number(data.cartTotal).toLocaleString('es-CL')
+          ?' · Total observado en tienda: $'+Number(data.cartTotal).toLocaleString('es-CL')
           :'');
-        counter.textContent=String(data.current)+' / '+String(data.total)+' procesados';
+        counter.textContent=String(data.added||0)+' / '+String(data.total)+' verificados';
         // Un carro con menos productos de los pedidos tiene que decir cuales
         // faltan. Callarlo obliga a la persona a contar en la caja.
         const faltan=Array.isArray(data.missingItems)?data.missingItems:[];
@@ -105,6 +105,7 @@ export function viewerHtml(session, PUBLIC_BASE_PATH = '') {
           ?'Pendientes de verificar (producto o cantidad): '+faltan.join(', ')+'. Revisa el carro antes de continuar.'
           :'';
         progress.max=Math.max(1,data.total);progress.value=data.current;
+        if(data.status==='closed') browser.hidden=true;
         resume.style.display=data.status==='needs_user'?'inline-block':'none';
       }catch{detail.textContent='Reconectando con el navegador seguro…'}
     }

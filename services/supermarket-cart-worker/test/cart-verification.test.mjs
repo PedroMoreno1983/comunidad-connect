@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { liderLandedFromLinks, verifyDirectCart, verifyLiderCart } from '../src/cartVerification.mjs';
+import { CART_ROWS_SCRIPT, officialProductKey, verifyCartRows, verifyDirectCart, verifyLiderCart, verifyVtexItems } from '../src/cartVerification.mjs';
 
 const item = { name: 'Leche', productUrl: 'https://super.lider.cl/ip/leche/00123', quantity: 2 };
 test('verifies the actual product and quantity, deduplicating image/title links', () => {
@@ -15,17 +15,6 @@ test('refuses wrong products, wrong quantities and login pages', () => {
     assert.deepEqual(result.missingItems, ['Leche']);
   }
 });
-test('reads a cart page back into normalized SKU quantities', () => {
-  const landed = liderLandedFromLinks(
-    [{ sku: '00000000000123', productUrl: 'https://super.lider.cl/ip/leche/00000000000123' }],
-    [
-      { href: 'https://super.lider.cl/ip/leche/00000000000123', label: 'Leche, 2 en el carro' },
-      { href: 'https://super.lider.cl/ip/leche/00000000000123', label: 'Leche' },
-    ],
-  );
-  assert.deepEqual([...landed], [['123', 2]]);
-});
-
 test('adds requested quantities for repeated products', () => {
   assert.equal(verifyLiderCart([item, item], [{ href: item.productUrl, label: 'Leche, 4 en el carro' }]).complete, true);
 });
@@ -58,4 +47,43 @@ test('verifies every Shopify variant and quantity from the direct URL', () => {
   assert.equal(verifyDirectCart(url, 'shopify', { items }), true);
   assert.equal(verifyDirectCart(url, 'shopify', { items: [{ variant_id: 10, quantity: 2 }] }), false);
   assert.equal(verifyDirectCart(url, 'shopify', { items: [...items, { variant_id: 30, quantity: 1 }] }), false);
+});
+
+test('Tottus cart verifies the exact public variant and quantity, not the receipt counter', () => {
+  const href = 'https://www.tottus.cl/tottus-cl/articulo/110611638/arroz-basmati-1kg-tucapel/110611640';
+  const variant = 'https://www.tottus.cl/tottus-cl/articulo/110611638/title/110611642';
+  const hosts = ['www.tottus.cl', 'tottus.cl'];
+  const wanted = [{ name: 'Arroz Basmati', productUrl: href, quantity: 2 }];
+  assert.equal(officialProductKey('Tottus', href, hosts), 'tottus:110611638:110611640');
+  assert.equal(officialProductKey('Tottus', 'https://www.tottus.cl/tottus-cl/basket', hosts), '');
+  assert.equal(verifyCartRows('Tottus', hosts, wanted, [{ links: [href, href], quantity: 2 }]).complete, true);
+  for (const rows of [[], [{ links: [href], quantity: 1 }], [{ links: [variant], quantity: 2 }], [{ links: [href], quantity: 2 }, { links: [], quantity: 1 }]]) {
+    assert.equal(verifyCartRows('Tottus', hosts, wanted, rows).complete, false);
+  }
+});
+
+test('reads an exact localized quantity from one explicit retailer cart row', () => {
+  const make = (groups = {}, value) => Object.assign({
+    getBoundingClientRect: () => ({ width: 20, height: 20 }),
+    getAttribute: () => null,
+    querySelectorAll: selector => groups[selector] || [],
+    contains: () => false,
+  }, value);
+  const href = 'https://www.tottus.cl/tottus-cl/articulo/110611638/arroz-basmati-1kg-tucapel/110611640';
+  const link = make({}, { href });
+  const quantity = make({}, { value: '2 UN' });
+  const line = make({ 'a[href]': [link], qty: [quantity] });
+  const container = make({ line: [line] });
+  const document = make({ region: [container] });
+  const run = new Function('document', 'getComputedStyle', 'return function(){' + CART_ROWS_SCRIPT + '}')(document, () => ({ display: 'block' }));
+  assert.deepEqual(run({ roots: ['region'], lines: ['line'], quantities: ['qty'] }), [{ links: [href], quantity: 2 }]);
+});
+
+test('accepts only exact available SKU quantities from a documented VTEX orderForm', () => {
+  const wanted = [{ sku: '135', name: 'Leche', quantity: 2 }];
+  const exact = { id: '135', quantity: 2, availability: 'available' };
+  assert.equal(verifyVtexItems(wanted, { items: [exact] }).complete, true);
+  assert.equal(verifyVtexItems(wanted, { items: [{ ...exact, quantity: 1 }] }).complete, false);
+  assert.equal(verifyVtexItems(wanted, { items: [{ ...exact, availability: 'unavailable' }] }).complete, false);
+  assert.equal(verifyVtexItems(wanted, { items: [exact, { ...exact, id: 'other' }] }).complete, false);
 });

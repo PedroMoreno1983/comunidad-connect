@@ -1056,12 +1056,12 @@ export default function SupermarketPage() {
               <div>
                 <p className="text-xs font-bold uppercase tracking-wider cc-text-tertiary">Resultado de las {SUPERMARKET_STORES.length} cadenas</p>
                 <h2 className="mt-1 text-2xl font-bold cc-text-primary">
-                  {winner ? 'Mejor compra completa' : completeBaskets.length > 0 ? 'Comparando totales' : 'Mayor cobertura disponible'}
+                  {winner ? (ranking.basis === 'published' ? 'Mejor compra con total confirmado' : 'Mejor compra completa') : completeBaskets.length > 0 ? 'Comparando totales' : 'Mayor cobertura disponible'}
                 </h2>
                 {winner && winnerSavings > 0 && (
                   <p className="mt-1 text-sm font-semibold" style={{ color: 'var(--cc-sage)' }}>
                     {ranking.basis === 'published'
-                      ? `Según el total que publica la tienda, ${winner.store} sale ${money(winnerSavings)} más barata que la siguiente canasta completa.`
+                      ? `Según el total que publica la tienda, ${winner.store} sale ${money(winnerSavings)} más barata que la siguiente canasta con total publicado.`
                       : ranking.basis === 'mixed'
                         ? `Con totales publicados y promociones por volumen, ${winner.store} sale ${money(winnerSavings)} más barata.${ranking.excludedEstimates.length > 0 ? ` ${ranking.excludedEstimates.join(' y ')} quedan fuera: estimado sin promociones.` : ''}`
                         : `Según el precio de catálogo, ${winner.store} sale ${money(winnerSavings)} más barata que la siguiente canasta completa.`}

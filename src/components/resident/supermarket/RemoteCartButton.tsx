@@ -25,24 +25,25 @@ function handoffItems(items: SupermarketSearchCandidate[]): SupermarketCartHando
   }));
 }
 
-/**
- * Cadenas cuyo carro se carga solo en el navegador de la persona (enlace oficial).
- * En las demás el carro lo arma el navegador remoto; ahí se ofrece además comprar
- * en el propio navegador con la lista y un enlace a cada producto (22-11-2026).
- */
-const OWN_BROWSER_CART = new Set(['Jumbo', 'Santa Isabel', 'Irurzun']);
+const ASSISTED_STORES = new Set(['Lider', 'Tottus', 'Unimarc', 'aCuenta']);
+
+function retailerName(store: string): string {
+  return store === 'Lider' ? 'Líder' : store;
+}
 
 export function RemoteCartButton({ store, items, complete }: SupermarketCartButtonProps) {
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
   const partial = complete === false;
+  const [manualOpen, setManualOpen] = useState(false);
+  const name = retailerName(store);
 
   const loadCart = async () => {
     setLoading(true);
     const pendingWindow = window.open('about:blank', '_blank');
     if (pendingWindow) {
       pendingWindow.opener = null;
-      pendingWindow.document.title = `Preparando carro en ${store}`;
+      pendingWindow.document.title = `Preparando carro en ${name}`;
       pendingWindow.document.body.textContent = 'Preparando tu carro seguro…';
     }
 
@@ -62,24 +63,17 @@ export function RemoteCartButton({ store, items, complete }: SupermarketCartButt
         window.location.assign(targetUrl);
       }
 
+      const assisted = handoff.mode === 'remote_browser';
+      const isPartial = partial || handoff.missingItems.length > 0;
       toast({
-        title: partial
-          ? `Compra parcial abierta en ${store}`
-          : handoff.mode === 'remote_browser'
-          ? `Sesión de revisión abierta en ${store}`
-          : `Carro oficial abierto en ${store}`,
-        description: partial
-          ? `Se intentarán cargar ${handoff.plannedCount} productos disponibles. Tu lista sigue incompleta: busca los faltantes en ${store} y confirma el carro antes de pagar.`
-          : handoff.mode === 'remote_browser'
-          ? store === 'Lider'
-            ? `${handoff.plannedCount} productos por procesar. Si Líder pide una verificación humana, resuélvela en esa sesión y continúa; el carro solo se marcará listo después de comprobar productos y cantidades.`
-            : `${handoff.plannedCount} productos por procesar. El visor mostrará el carro para que confirmes productos y cantidades.`
-          : handoff.missingItems.length === 0
-            ? `${handoff.plannedCount} productos solicitados. Confirma productos y cantidades antes de pagar.`
-            : `${handoff.plannedCount} productos solicitados; ${handoff.missingItems.length} no pudieron incluirse.`,
+        title: assisted ? `Sesión para cargar el carro en ${name}` : `Enlace de compra abierto en ${name}`,
+        description: assisted
+          ? `${handoff.plannedCount} por cargar. Si la tienda pide ubicación, entrega, cuenta o una verificación humana, completa ese paso en el visor. El carro solo se marcará listo al verificarlo.${isPartial ? ' La lista tiene productos pendientes.' : ''}`
+          : `Enviamos la solicitud para cargar ${handoff.plannedCount} productos${isPartial ? ' de una lista parcial' : ''}. Confirma los productos y cantidades en la tienda: abrir el enlace no verifica el carro.`,
       });
     } catch (error) {
       pendingWindow?.close();
+      setManualOpen(true);
       toast({
         title: 'No se pudo preparar el carro',
         description: error instanceof Error ? error.message : 'La tienda no respondió.',
@@ -91,12 +85,12 @@ export function RemoteCartButton({ store, items, complete }: SupermarketCartButt
   };
 
   const buttonLabel = partial
-    ? `Abrir ${items.length} ${items.length === 1 ? 'producto disponible' : 'productos disponibles'} en ${store}`
-    : store === 'Lider'
-      ? 'Abrir carro asistido en Líder'
-      : `Abrir canasta en ${store}`;
+    ? `Abrir ${items.length} ${items.length === 1 ? 'producto disponible' : 'productos disponibles'} en ${name}`
+    : ASSISTED_STORES.has(store)
+      ? `Abrir carro asistido en ${name}`
+      : `Abrir canasta en ${name}`;
 
-  const offerOwnBrowser = !OWN_BROWSER_CART.has(store) && items.length > 0;
+  const offerOwnBrowser = items.length > 0;
 
   return (
     <div className="flex flex-col items-start gap-2">
@@ -117,14 +111,23 @@ export function RemoteCartButton({ store, items, complete }: SupermarketCartButt
       {!loading && <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />}
     </button>
     {offerOwnBrowser && (
-      <details className="w-full max-w-md text-xs cc-text-secondary">
+      <details open={manualOpen || undefined} className="w-full max-w-md text-xs cc-text-secondary">
         <summary className="cursor-pointer font-semibold">Prefiero comprar en mi navegador</summary>
         <p className="mt-2">
-          {store} no permite cargar el carro desde otro sitio. Abre cada producto en tu navegador, con tu sesión de {store} de siempre, y agrégalo:
+          Si la tienda no cargó todo, abre cada ficha en tu navegador y agrega la cantidad indicada. Convive no puede comprobar lo que agregas allí:
         </p>
         <ol className="mt-2 space-y-1">
           {items.map(item => {
-            const href = item.productUrl || storeSearchUrl(store, item.name);
+            const fallback = storeSearchUrl(store, item.name);
+            let href = fallback;
+            try {
+              const product = new URL(item.productUrl || '');
+              const official = fallback && new URL(fallback);
+              if (official && product.protocol === 'https:' && !product.username && !product.password
+                  && product.hostname.replace(/^www\./, '') === official.hostname.replace(/^www\./, '')) {
+                href = product.href;
+              }
+            } catch { /* Use the store search link for missing or invalid product URLs. */ }
             return (
               <li key={item.id} className="flex items-baseline gap-1.5">
                 <span className="font-semibold">{item.quantity} ×</span>

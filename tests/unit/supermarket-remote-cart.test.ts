@@ -164,3 +164,36 @@ describe('remote supermarket cart handoff', () => {
     });
   });
 });
+
+describe('Tottus assisted checkout rollout', () => {
+  const items = [{
+    id: 'arroz', name: 'Arroz 1 kg', requestedTerm: 'arroz', quantity: 2,
+    productUrl: 'https://www.tottus.cl/tottus-cl/articulo/110611638/arroz-basmati-1kg-tucapel/110611640',
+  }];
+
+  it('never sends the cart or credentials to a worker that does not advertise support', async () => {
+    vi.stubEnv('SUPERMARKET_CART_WORKER_URL', 'https://worker.example');
+    const mock = vi.fn(async () => Response.json({ ok: true }));
+    vi.stubGlobal('fetch', mock);
+    const result = await prepareRemoteCartHandoff('Tottus', items, 'user-jwt');
+    expect(result).toMatchObject({ supported: false, mode: 'unavailable', store: 'Tottus' });
+    expect(result.reason).toContain('Abre las fichas');
+    expect(mock).toHaveBeenCalledOnce();
+    expect(mock).toHaveBeenCalledWith('https://worker.example/health', expect.not.objectContaining({ headers: expect.anything() }));
+  });
+
+  it('hands the exact public product page and quantity to a compatible worker', async () => {
+    vi.stubEnv('SUPERMARKET_CART_WORKER_URL', 'https://worker.example');
+    const mock = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      if (String(input).endsWith('/health')) return Response.json({ ok: true, features: ['tottus-assisted-cart-v1'] });
+      expect(String(input)).toBe('https://worker.example/v1/sessions');
+      expect(new Headers(init?.headers).get('authorization')).toBe('Bearer user-jwt');
+      expect(JSON.parse(String(init?.body))).toEqual({ store: 'Tottus', items });
+      return Response.json({ sessionId: 'session', viewerUrl: 'https://worker.example/session/cart', plannedCount: 1 });
+    });
+    vi.stubGlobal('fetch', mock);
+    expect(await prepareRemoteCartHandoff('Tottus', items, 'user-jwt')).toMatchObject({
+      supported: true, mode: 'remote_browser', store: 'Tottus', plannedCount: 1,
+    });
+  });
+});

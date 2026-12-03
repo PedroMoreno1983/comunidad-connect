@@ -1,13 +1,7 @@
 name: convive-cart
 
 x-browser: &browser
-  # Imagen oficial de Selenium con el chromedriver parcheado (ver
-  # browser.Dockerfile): el driver de fabrica deja marcas `cdc_` que
-  # PerimeterX detecta y con las que el desafio humano de Lider nunca valida.
-  build:
-    context: .
-    dockerfile: browser.Dockerfile
-  image: convive-cart-browser:4.46.0-20260707
+  image: selenium/standalone-chromium:4.46.0-20260707
   restart: unless-stopped
   shm_size: 2gb
   mem_limit: 2500m
@@ -53,30 +47,12 @@ services:
   browser-3:
     <<: *browser
 
-  vpn:
-    image: ginuerzh/gost:latest
-    restart: unless-stopped
-    command:
-      - "-L=http://:8888"
-      # Sin valores por defecto: las credenciales del proxy no van en el repositorio.
-      # Se interpolan desde el .env del servidor (ver .env.example).
-      - "-F=http://${RESIDENTIAL_PROXY_USER}:${RESIDENTIAL_PROXY_PASS}@${RESIDENTIAL_PROXY_HOST}:${RESIDENTIAL_PROXY_PORT}"
-    networks:
-      - cart-internal
-    logging:
-      driver: json-file
-      options:
-        max-size: 10m
-        max-file: "3"
-
   worker:
     build:
       context: .
     restart: unless-stopped
     env_file: .env
     depends_on:
-      vpn:
-        condition: service_started
       browser-1:
         condition: service_started
       browser-2:

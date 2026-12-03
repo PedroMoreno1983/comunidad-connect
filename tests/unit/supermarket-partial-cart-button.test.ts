@@ -15,7 +15,7 @@ describe('partial supermarket cart', () => {
     const html = renderToStaticMarkup(createElement(RemoteCartButton, {
       store: 'Lider', items: [item], complete: false,
     }));
-    expect(html).toContain('Abrir 1 producto disponible en Lider');
+    expect(html).toContain('Abrir 1 producto disponible en Líder');
     expect(html).not.toMatch(/\sdisabled(?:=|>)/);
   });
 

@@ -16,14 +16,6 @@ import type {
 export const SUPERMARKET_STORES = ['Jumbo', 'Santa Isabel', 'Lider', 'Unimarc', 'Tottus', 'aCuenta'] as const;
 
 /**
- * Cadenas que se buscan y comparan, pero cuyo carro no se puede cargar desde
- * aquí: la compra se termina en su sitio. Tottus volvió a la comparación el
- * 20-11-2026 (su catálogo nocturno siempre siguió al día); el carro sigue fuera
- * porque Cloudflare interpone un desafío humano al cargarlo desde el VPS.
- */
-export const NO_CART_SUPERMARKET_STORES = new Set<string>(['Tottus']);
-
-/**
  * Cadenas que el scraper nocturno sigue recorriendo y guardando, pero que hoy
  * no se muestran. El pipeline de ingesta es Python y no lee esta constante, asi
  * que sus precios siguen al dia y volver a mostrarlas es moverlas de lista.

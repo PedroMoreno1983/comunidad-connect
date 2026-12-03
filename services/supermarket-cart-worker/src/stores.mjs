@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { officialProductKey } from './cartVerification.mjs';
 
 const MAX_ITEMS = 200;
 
@@ -28,12 +29,6 @@ export const STORE_CONFIGS = Object.freeze({
     directHosts: [],
     cartUrl: 'https://super.lider.cl/cart',
     cartMode: 'dom',
-    // Carga completa en una llamada a la API de la tienda (ver liderCartApi.mjs).
-    // Solo vive en super.lider.cl, donde esta el carro; las fichas quedan como
-    // respaldo para lo que la API no confirme.
-    cartApi: 'lider-orchestra',
-    cartApiUrl: 'https://super.lider.cl/',
-    cartApiHosts: ['super.lider.cl'],
     // The add-to-cart-section also contains quantity decrease/increase buttons
     // once an item is present. Never treat those as an add action.
     addSelectors: ['button[data-automation-id="atc"]'],
@@ -47,6 +42,8 @@ export const STORE_CONFIGS = Object.freeze({
     directHosts: ['unimarc.vtexcommercestable.com.br'],
     cartUrl: 'https://www.unimarc.cl/cart',
     cartMode: 'vtex',
+    openCartSelectors: ['button[aria-label="Carro de compras"]', 'button[aria-label="Carrito de compras"]'],
+    cartRows: { roots: ['main'], lines: ['[data-testid="cart-item"]', '[data-testid^="cart-item-"]', '[class*="CartItem_"]'], quantities: ['input[type="number"]', '[data-quantity]', '[data-testid="quantity"]'] },
     addSelectors: ['[aria-label="Agregar"]', 'svg[aria-label="Agregar al carrito"]', '[class*="ShelfAddToCart_addToCart"]'],
     plusSelectors: ['button[aria-label="Agregar otro"]', '[aria-label*="Aumentar" i]', '[class*="ShelfAddToCart"] [aria-label="Agregar"]'],
     quantitySelectors: ['[class*="ShelfAddToCart"] input', '[class*="ShelfAddToCart"] [class*="quantity"]'],
@@ -56,9 +53,12 @@ export const STORE_CONFIGS = Object.freeze({
     hosts: ['www.tottus.cl', 'tottus.cl'],
     directHosts: [],
     cartUrl: 'https://www.tottus.cl/tottus-cl/basket',
+    cartSectionSelector: 'button[aria-expanded="false"][aria-controls]',
+    publicAddLabel: 'Agregar al Carro',
     cartMode: 'dom',
-    addSelectors: ['#add-to-cart-button', 'button[id*="add-to-cart"]', 'button[data-testid*="add-to-cart"]:not([data-testid*="skeleton"])', 'button[aria-label*="Agregar" i]'],
-    plusSelectors: ['.cart-persist button.add-to-cart-button', 'button[aria-label*="Aumentar" i]', 'button[aria-label="Agregar otro"]', 'button[data-testid*="increment"]'],
+    addSelectors: ['#add-to-cart-button', 'main button[data-testid="add-to-cart"]'],
+    plusSelectors: ['.cart-persist button.add-to-cart-button', '.cart-persist button[aria-label*="Aumentar" i]'],
+    cartRows: { semanticSellerRows: true, quantities: ['input:disabled', 'input[type="number"]', '[data-testid="quantity"]', '[data-quantity]', '.count-from-cart'] },
     quantitySelectors: ['.cart-persist .count-from-cart', 'input[aria-label*="Cantidad" i]', '[data-testid*="quantity"] input'],
     cartSelectors: ['#testId-UserAction-basket + span', '[class*="UserActions-module_has-count"]', '[data-testid*="cart"]', 'button[aria-label*="carro" i]'],
   },
@@ -68,8 +68,9 @@ export const STORE_CONFIGS = Object.freeze({
     cartUrl: 'https://www.acuenta.cl/checkout/#/cart',
     cartMode: 'dom',
     openCartSelectors: ['button[data-testid="header-cart-button"]'],
-    addSelectors: ['button[data-add-button="true"]', 'button[data-automation-id="add-to-cart"]', '[data-testid="detail-cart-quantifier"] button', 'button[class*="add__remove__product"]'],
-    plusSelectors: ['button[aria-label="Agregar otro"]', 'button[data-plus-button="true"]', 'button[aria-label*="Aumentar" i]', '[data-testid*="cart-quantifier"] button:last-of-type'],
+    addSelectors: ['[data-testid="detail-cart-quantifier"] button[data-add-button="true"]', 'main button[data-automation-id="add-to-cart"]', '[data-testid="detail-cart-quantifier"] button[data-testid="add-button"]', 'main button[data-add-button="true"]'],
+    plusSelectors: ['[data-testid="detail-cart-quantifier"] button[data-plus-button="true"]', '[data-testid="detail-cart-quantifier"] button[aria-label*="Aumentar" i]'],
+    cartRows: { roots: ['[role="dialog"]', '[data-testid="cart-drawer"]', 'main'], lines: ['[data-testid="cart-item"]', '[data-testid^="cart-item-"]', '[class*="CartItem_"]'], quantities: ['input[type="number"]', '[data-quantity]', '[data-testid="quantity"]', '[data-testid="cart-item-quantity"]'] },
     quantitySelectors: ['[data-testid*="cart-quantifier"] input', '[data-testid*="cart-quantifier"] [class*="quantity"]'],
     cartSelectors: ['[data-testid="header-cart-button"]', '[data-testid*="cart-count"]', 'button[aria-label*="carro" i]'],
   },
@@ -103,7 +104,7 @@ function exactHttpsUrl(value, hosts) {
   if (typeof value !== 'string' || !value.trim()) return null;
   try {
     const url = new URL(value);
-    if (url.protocol !== 'https:' || url.username || url.password || !hosts.includes(url.hostname)) return null;
+    if (url.protocol !== 'https:' || url.username || url.password || url.port || !hosts.includes(url.hostname)) return null;
     return url.toString();
   } catch {
     return null;
@@ -128,7 +129,7 @@ export function sanitizeSessionRequest(body) {
     const name = text(entry.name, 240);
     if (!name) return [];
     const productUrl = exactHttpsUrl(entry.productUrl, config.hosts);
-    if (!productUrl) {
+    if (!productUrl || !officialProductKey(store, productUrl, config.hosts)) {
       rejected.push(name);
       return [];
     }

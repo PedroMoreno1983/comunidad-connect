@@ -12,6 +12,8 @@ const HARD_MS = integerEnv('SESSION_HARD_SECONDS', 5_400, 900, 10_800) * 1_000;
 const BODY_LIMIT = 256 * 1024;
 const RATE_WINDOW_MS = 60 * 60 * 1_000;
 const RATE_LIMIT = 6;
+const MAX_ACTIVE_CARTS_PER_USER = 2;
+const CLOSED_STATUS_MS = 120_000;
 
 const PUBLIC_URL = requiredUrl('PUBLIC_BASE_URL', { https: true });
 const PUBLIC_BASE_PATH = PUBLIC_URL.pathname.replace(/\/+$/, '');
@@ -217,9 +219,8 @@ async function closeSession(session, reason = 'Sesión cerrada.') {
   if (session.closed) return;
   session.closed = true;
   session.resumeResolve?.(false);
-  update(session, { status: 'closed', detail: reason });
+  update(session, { status: 'closed', detail: reason, closedAt: Date.now() });
   await releaseSlot(session);
-  sessions.delete(session.id);
 }
 
 async function startSession(session, slot) {
@@ -246,6 +247,7 @@ function existingRetry(userId, fingerprint) {
   const now = Date.now();
   return [...sessions.values()].find(session => (
     !session.closed
+    && session.status !== 'failed'
     && session.userId === userId
     && session.fingerprint === fingerprint
     && now - session.createdAt < 60_000
@@ -253,7 +255,7 @@ function existingRetry(userId, fingerprint) {
 }
 
 function activeForUser(userId) {
-  return [...sessions.values()].find(session => !session.closed && session.userId === userId && session.status !== 'failed');
+  return [...sessions.values()].filter(session => !session.closed && session.userId === userId && session.status !== 'failed');
 }
 
 function sessionResponse(session) {
@@ -304,17 +306,19 @@ async function createSession(request, response) {
   const retry = existingRetry(userId, fingerprint);
   if (retry) return json(response, 200, sessionResponse(retry));
 
-  const existing = activeForUser(userId);
-  if (existing) {
-    console.log(`[cart] cerrando sesión previa ${existing.id} de usuario ${userId} para iniciar una nueva`);
-    await closeSession(existing, 'Reemplazado por nueva compra iniciada.');
+  if (activeForUser(userId).length >= MAX_ACTIVE_CARTS_PER_USER) {
+    return json(response, 409, { error: 'Ya tienes dos carros asistidos abiertos. Revisa y cierra una sesión antes de abrir otra.' });
   }
   if (!rateAllowed(userId)) {
     return json(response, 429, { error: 'Alcanzaste el límite temporal de aperturas. Intenta nuevamente más tarde.' });
   }
 
   const slot = await pickSlot();
-  if (!slot) {
+  // A simultaneous request can reserve the same initially free candidate.
+  if (activeForUser(userId).length >= MAX_ACTIVE_CARTS_PER_USER) {
+    return json(response, 409, { error: 'Ya tienes dos carros asistidos abiertos. Revisa y cierra una sesión antes de abrir otra.' });
+  }
+  if (!slot || slot.sessionId) {
     return json(response, 503, { error: 'Los tres navegadores están ocupados. Intenta nuevamente en unos minutos.' }, {
       'Retry-After': '60',
     });
@@ -405,7 +409,7 @@ async function handleRequest(request, response) {
   }
   if (request.method === 'GET' && url.pathname === '/health') {
     const active = slots.filter(slot => slot.sessionId).length;
-    return json(response, 200, { ok: true, active, capacity: slots.length });
+    return json(response, 200, { ok: true, active, capacity: slots.length, features: ['tottus-assisted-cart-v1'] });
   }
   if (request.method === 'POST' && url.pathname === '/v1/sessions') return createSession(request, response);
 
@@ -414,9 +418,9 @@ async function handleRequest(request, response) {
 
   const statusMatch = url.pathname.match(/^\/session\/([a-f0-9-]{36})\/status$/);
   if (request.method === 'GET' && statusMatch) {
-    const session = viewerSession(request, statusMatch[1]);
-    if (!session) return json(response, 404, { error: 'Sesión no disponible.' });
-    touch(session);
+    const session = sessions.get(statusMatch[1]);
+    if (!session || !hasViewerAccess(request, session)) return json(response, 404, { error: 'Sesión no disponible.' });
+    if (!session.closed) touch(session);
     return json(response, 200, publicStatus(session));
   }
 
@@ -470,7 +474,9 @@ server.on('upgrade', (request, socket, head) => {
 const expiryTimer = setInterval(() => {
   const now = Date.now();
   for (const session of sessions.values()) {
-    if (now >= session.expiresAt || now >= session.hardExpiresAt) {
+    if (session.closed) {
+      if (now - session.closedAt >= CLOSED_STATUS_MS) sessions.delete(session.id);
+    } else if (now >= session.expiresAt || now >= session.hardExpiresAt) {
       void closeSession(session, 'La sesión temporal expiró.');
     }
   }

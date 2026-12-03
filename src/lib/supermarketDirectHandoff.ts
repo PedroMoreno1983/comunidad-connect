@@ -77,33 +77,41 @@ function nameScore(expected: string, candidate: string): number {
   return wanted.filter(word => actual.has(word)).length / wanted.length;
 }
 
-function vtexSlug(productUrl: string | undefined): string | null {
+function vtexSlug(productUrl: string | undefined, allowedHost: string): string | null {
   if (!productUrl) return null;
   try {
-    const path = new URL(productUrl).pathname.replace(/^\/+|\/+$/g, '');
-    if (path.endsWith('/p')) return path;
-    const product = path.match(/(?:^|\/)product\/([^/]+)$/i);
+    const url = new URL(productUrl);
+    if (url.protocol !== 'https:' || url.username || url.password || url.port
+        || url.hostname.replace(/^www\./, '') !== allowedHost.replace(/^www\./, '')) return null;
+    const path = url.pathname.replace(/^\/+|\/+$/g, '');
+    if (/^[a-z0-9%-]+\/p$/i.test(path)) return path;
+    const product = path.match(/^product\/([a-z0-9%-]+)$/i);
     return product ? `${product[1]}/p` : null;
   } catch {
     return null;
   }
 }
 
-function availableVtexOffers(products: Record<string, unknown>[], expectedName: string) {
+function availableVtexOffers(products: Record<string, unknown>[], item: SupermarketCartHandoffItem, publicSeller?: string) {
   return products.flatMap(product => {
     const productName = text(product.productName);
-    return records(product.items).flatMap(item => {
-      const sku = text(item.itemId);
-      const name = text(item.nameComplete) || productName;
-      return records(item.sellers).flatMap(seller => {
+    return records(product.items).flatMap(variant => {
+      const sku = text(variant.itemId);
+      const ean = text(variant.ean);
+      const name = text(variant.nameComplete) || productName;
+      return records(variant.sellers).flatMap(seller => {
+        const sellerId = text(seller.sellerId) || '1';
         const offer = asRecord(seller.commertialOffer);
-        if (!sku || number(offer?.AvailableQuantity) <= 0 || number(offer?.Price) <= 0) return [];
+        const price = number(offer?.Price);
+        if (!sku || (publicSeller && sellerId !== publicSeller)
+            || number(offer?.AvailableQuantity) < item.quantity || price <= 0) return [];
         return [{
           sku,
-          seller: text(seller.sellerId) || '1',
+          ean,
+          seller: sellerId,
           name,
-          score: nameScore(expectedName, name),
-          price: number(offer?.Price),
+          score: nameScore(item.name, name),
+          price,
         }];
       });
     });
@@ -113,35 +121,34 @@ function availableVtexOffers(products: Record<string, unknown>[], expectedName: 
 async function resolveVtexItem(
   base: string,
   item: SupermarketCartHandoffItem,
+  publicHost: string,
+  publicSeller?: string,
 ): Promise<{ sku: string; seller: string; quantity: number; name: string } | null> {
   const sku = text(item.sku);
   if (sku) {
     const products = records(await fetchJson(
       `${base}/api/catalog_system/pub/products/search?fq=skuId:${encodeURIComponent(sku)}`,
     ));
-    const exact = availableVtexOffers(products, item.name)
-      .find(offer => offer.sku === sku);
-    if (exact) return { ...exact, quantity: item.quantity };
+    const exact = availableVtexOffers(products, item, publicSeller)
+      .find(offer => offer.sku === sku && offer.score >= 0.8);
+    if (exact) return { ...exact, name: item.name, quantity: item.quantity };
   }
 
-  const acceptable = (candidate: { score: number; price: number }) => (
-    candidate.score >= 0.5 && pricePlausible(item.price, candidate.price)
-  );
-
-  const slug = vtexSlug(item.productUrl);
-  if (slug) {
-    const products = records(await fetchJson(
-      `${base}/api/catalog_system/pub/products/search/${slug}`,
-    ));
-    const offer = availableVtexOffers(products, item.name).find(acceptable);
-    if (offer) return { ...offer, quantity: item.quantity };
-  }
-
+  // Only product-page identity can recover a stale catalog SKU. A free-text
+  // search may find a similarly named package but must not add it silently.
+  const slug = vtexSlug(item.productUrl, publicHost);
+  if (!slug) return null;
   const products = records(await fetchJson(
-    `${base}/api/catalog_system/pub/products/search?ft=${encodeURIComponent(item.name)}&_from=0&_to=19`,
+    `${base}/api/catalog_system/pub/products/search/${slug}`,
   ));
-  const offer = availableVtexOffers(products, item.name).find(acceptable);
-  return offer ? { ...offer, quantity: item.quantity } : null;
+  const offers = availableVtexOffers(products, item, publicSeller);
+  const exact = offers.find(offer => (offer.sku === sku || (sku && offer.ean === sku)) && offer.score >= 0.8);
+  if (exact) return { ...exact, name: item.name, quantity: item.quantity };
+
+  const normalized = (name: string) => foldAccents(name).replace(/[^a-z0-9]+/g, '');
+  const byName = offers.filter(offer => normalized(offer.name) === normalized(item.name) && pricePlausible(item.price, offer.price));
+  const unique = new Set(byName.map(offer => offer.sku));
+  return unique.size === 1 ? { ...byName[0], name: item.name, quantity: item.quantity } : null;
 }
 
 async function resolveInChunks<T, R>(
@@ -276,18 +283,19 @@ export async function prepareDirectCartHandoff(
 
   const base = DIRECT_CART_DISABLED.has(store) ? undefined : VTEX_STORES[store as SupermarketStore];
   if (base) {
-    const resolved = await resolveInChunks(items, item => resolveVtexItem(base, item));
-    const available = resolved.filter((entry): entry is NonNullable<typeof entry> => entry !== null);
     const cencosudHost = CENCOSUD_CART_HOSTS[store as SupermarketStore];
+    const publicHost = cencosudHost ? new URL(cencosudHost).hostname : 'www.unimarc.cl';
+    const resolved = await resolveInChunks(items, item => resolveVtexItem(base, item, publicHost, cencosudHost ? '1' : undefined));
+    const available = resolved.filter((entry): entry is NonNullable<typeof entry> => entry !== null);
     const built = cencosudHost ? buildCencosudCartUrl(cencosudHost, available) : buildVtexUrl(base, available);
-    const includedNames = new Set(built.included);
+    let includedCount = 0;
     return {
       supported: Boolean(built.url),
       store,
       mode: 'direct_url',
       cartUrl: built.url ?? undefined,
       plannedCount: built.included.length,
-      missingItems: items.filter(item => !includedNames.has(item.name)).map(item => item.name),
+      missingItems: items.filter((_item, index) => !resolved[index] || ++includedCount > built.included.length).map(item => item.name),
       reason: built.url ? undefined : `${store} no confirmó SKU y stock para esta lista.`,
     };
   }

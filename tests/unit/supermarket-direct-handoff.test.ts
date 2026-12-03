@@ -116,7 +116,7 @@ describe('direct supermarket cart handoff', () => {
     expect(result.missingItems).toEqual(['Avena Tradicional 700 g']);
   });
 
-  it('acepta el reemplazo cuando el precio se movio poco', async () => {
+  it('recupera un SKU desactualizado solo con la ficha oficial y un nombre exacto', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify([{
       productName: 'Avena Tradicional 700 g',
       items: [{
@@ -133,7 +133,7 @@ describe('direct supermarket cart handoff', () => {
       quantity: 1,
       sku: '111111',
       price: 1_790,
-      productUrl: 'https://www.unimarc.cl/avena-tradicional/p',
+      productUrl: 'https://www.santaisabel.cl/avena-tradicional/p',
     }]);
 
     expect(result.supported).toBe(true);
@@ -150,5 +150,24 @@ describe('direct supermarket cart handoff', () => {
     }]);
 
     expect(result).toMatchObject({ supported: false, mode: 'unavailable', store: 'Tottus' });
+  });
+});
+
+describe('Cencosud checkout cannot silently replace the signed-off product', () => {
+  const candidate = (id: string, name: string, stock: number, sellerId = '1') => ({
+    productName: name,
+    items: [{ itemId: id, nameComplete: name, sellers: [{ sellerId, commertialOffer: { AvailableQuantity: stock, Price: 2150 } }] }],
+  });
+
+  it('omits insufficient quantities, ambiguous variants, and unsupported seller IDs', async () => {
+    const name = 'Arroz escogido 1 kg';
+    for (const rows of [[candidate('selected', name, 1)], [candidate('selected', name, 9, '23')], [candidate('similar-one', name, 9), candidate('similar-two', name, 9)]]) {
+      vi.stubGlobal('fetch', vi.fn(async () => Response.json(rows)));
+      const result = await prepareDirectCartHandoff('Santa Isabel', [{
+        id: 'arroz', name, requestedTerm: 'arroz', quantity: 2, sku: 'selected',
+        productUrl: 'https://www.santaisabel.cl/arroz-escogido/p',
+      }]);
+      expect(result).toMatchObject({ supported: false, plannedCount: 0, missingItems: [name] });
+    }
   });
 });
