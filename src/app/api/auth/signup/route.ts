@@ -130,16 +130,29 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: 'Ingresa tu departamento o unidad.' }, { status: 400 });
         }
 
+        let personalPermit: string | undefined;
+        if (personal) {
+            const { data, error } = await admin.rpc('issue_personal_signup_permit', { p_email: email });
+            if (error || typeof data !== 'string') {
+                logger.warn('auth.signup_personal_permit_failed', {
+                    requestId: resolveRequestId(req),
+                    code: error?.code,
+                });
+                return NextResponse.json({ error: 'No pudimos habilitar el registro personal. Intenta nuevamente.' }, { status: 503 });
+            }
+            personalPermit = data;
+        }
+
         const { data: created, error: createError } = await admin.auth.admin.createUser({
             email,
             password,
             email_confirm: false,
             user_metadata: {
                 name: fullName,
+                convive_personal_permit: personalPermit,
                 invite_code: personal ? undefined : accessCode,
                 department_number: departmentNumber && resolvedRole === 'resident' && !(byInvite && communityManaged) ? departmentNumber : undefined,
             },
-            app_metadata: personal ? { personal_signup: true } : undefined,
         });
         if (createError) {
             // No queda un edificio vacío creado por un registro que no prosperó.
