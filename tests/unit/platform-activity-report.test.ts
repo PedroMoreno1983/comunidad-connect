@@ -124,3 +124,30 @@ describe('catálogos atrasados (22-11-2026)', () => {
         expect(html).not.toContain('Catálogos del supermercado atrasados');
     });
 });
+
+describe('comunidades cerca del tope mensual de IA (03-12-2026)', () => {
+    const D = 'c0000000-0000-4000-8000-000000000002';
+    const communities = { ...base.communities, [D]: 'Torre Norte' };
+
+    it('avisa desde el 80 %, por el tope que corta primero', () => {
+        const report = buildActivityReport({ ...base, communities, monthlyBudgets: [
+            { communityId: C, tokens: 2_000_000, tokenLimit: 10_000_000, costCents: 850, costLimitCents: 1000 },
+            { communityId: D, tokens: 9_000_000, tokenLimit: 10_000_000, costCents: 100, costLimitCents: 2500 },
+        ] });
+        expect(report.nearMonthlyLimit).toEqual([
+            { community: 'Torre Norte', usedPct: 90, tokensPct: 90, costPct: 4, costCents: 100, costLimitCents: 2500 },
+            { community: 'Bahía Las Palmas', usedPct: 85, tokensPct: 20, costPct: 85, costCents: 850, costLimitCents: 1000 },
+        ]);
+        const html = renderActivityReportHtml(report, 'turno', []);
+        expect(html).toContain('Comunidades sobre el 80 % del tope mensual de IA');
+        expect(html).toContain('US$ 8,50 de US$ 10,00 (85 %)');
+    });
+
+    it('bajo el 80 % o sin tope, no sale', () => {
+        const report = buildActivityReport({ ...base, monthlyBudgets: [
+            { communityId: C, tokens: 7_900_000, tokenLimit: 10_000_000, costCents: 5000, costLimitCents: 0 },
+        ] });
+        expect(report.nearMonthlyLimit).toEqual([]);
+        expect(renderActivityReportHtml(report, 'turno', [])).not.toContain('tope mensual de IA');
+    });
+});

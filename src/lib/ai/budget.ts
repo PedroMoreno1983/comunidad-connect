@@ -159,6 +159,11 @@ export function estimateAiCostCents(input: {
     return ((prompt + completion) / 1_000_000) * 100;
 }
 
+/** Inicio del mes del tope mensual de la comunidad (UTC), el mismo que usa `enforceAiBudget`. */
+export function aiBudgetMonthStart() {
+    return monthStart();
+}
+
 function monthStart() {
     const now = new Date();
     return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
@@ -202,6 +207,21 @@ function defaultBudget(): AiBudget {
         staff_weekly_cost_cents: Number(process.env.AI_STAFF_WEEKLY_COST_CENTS || 600),
         resident_daily_cost_cents: Number(process.env.AI_RESIDENT_DAILY_COST_CENTS || 50),
         resident_weekly_cost_cents: Number(process.env.AI_RESIDENT_WEEKLY_COST_CENTS || 150),
+    };
+}
+
+export type CommunityMonthlyLimits = Pick<AiBudget, 'is_enabled' | 'monthly_token_limit' | 'monthly_cost_limit_cents'>;
+
+/**
+ * Topes mensuales de una comunidad: su fila de `ai_budgets` sobre los valores
+ * por defecto, igual que `fetchBudget`. Sin fila, rigen los por defecto.
+ */
+export function communityMonthlyLimits(row?: Partial<CommunityMonthlyLimits> | null): CommunityMonthlyLimits {
+    const budget = { ...defaultBudget(), ...(row ?? {}) };
+    return {
+        is_enabled: budget.is_enabled,
+        monthly_token_limit: Number(budget.monthly_token_limit),
+        monthly_cost_limit_cents: Number(budget.monthly_cost_limit_cents),
     };
 }
 
