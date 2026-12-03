@@ -187,6 +187,17 @@ export function normalizeCustomerNumber(value: unknown): string {
 }
 
 /**
+ * Pago Express de Essbio y Pago Rápido de Esval piden número sin verificador.
+ * Solo quitamos un verificador explícito para no truncar números sin guion.
+ * https://www.essbio.cl/PagoExpress
+ * https://www.esval.cl/personas/inicio
+ */
+export function portalPaymentIdentifier(providerId: string, savedValue: string): string {
+    if (providerId !== 'essbio' && providerId !== 'esval') return savedValue;
+    return /^(\d+)-[0-9K]$/i.exec(savedValue)?.[1] ?? savedValue;
+}
+
+/**
  * Próximo vencimiento de una cuenta con vencimiento en `dueDay` de cada mes.
  * Un día 31 en un mes de 30 días vence el último día del mes.
  */

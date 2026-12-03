@@ -10,6 +10,7 @@ import { SkeletonCard } from "@/components/ui/Skeleton";
 import { Eyebrow, DisplayHeading } from "@/components/cc/Eyebrow";
 import { useToast } from "@/components/ui/Toast";
 import { PersonalBillInbox } from "@/components/utilities/PersonalBillInbox";
+import { UtilityPaymentHandoff } from "@/components/utilities/UtilityPaymentHandoff";
 import { UtilityAccountsService } from "@/lib/api";
 import { todayInChile, formatFinanceDate } from "@/lib/finance/chileDates";
 import { formatBillPeriod } from "@/lib/utilities/personalBill";
@@ -286,7 +287,7 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
             await navigator.clipboard.writeText(account.customerNumber);
             toast({ title: `Copiamos tu ${label}`, description: target ? `Pégalo en el portal de ${target.name}.` : undefined });
         } catch {
-            toast({ title: `Tu ${label}: ${account.customerNumber}`, description: target ? `Escríbelo en el portal de ${target.name}.` : undefined });
+            toast({ title: "Tu navegador no pudo copiar el dato", description: "Puedes seleccionarlo en la cuenta o al abrir el paso de pago." });
         }
     }
 
@@ -296,7 +297,6 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
      * vuelta llega cuando la persona lo cierra.
      */
     function goPay(event: React.MouseEvent<HTMLAnchorElement>, account: ResidentUtilityAccount, url: string) {
-        void copyIdentifier(account);
         setReturnPromptId(null);
         const native = handleExternalLinkClick(event, url, () => setReturnPromptId(account.id));
         setPaymentOutId(native ? null : account.id);
@@ -380,7 +380,7 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
                                                 className="mt-0.5 inline-flex max-w-full items-center gap-1.5 text-sm cc-text-secondary hover:underline"
                                                 aria-label={`Copiar ${target?.customerNumberLabel ?? "dato de pago"}`}>
                                                 <span>{target?.customerNumberLabel ?? "N° de cliente"}</span>
-                                                <span className="break-all font-mono font-semibold cc-text-primary">{account.customerNumber}</span>
+                                                <span className="select-text break-all font-mono font-semibold cc-text-primary">{account.customerNumber}</span>
                                                 <Copy className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                                             </button>
                                             <p className="mt-1 text-sm font-medium" style={{ color: statusColor(cycle) }}>{statusText(cycle)}</p>
@@ -400,11 +400,8 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
                                         )}
                                         <div className="flex flex-wrap gap-2 sm:justify-end">
                                             {target && !cycle.paid && (
-                                                <a href={target.payUrl} target="_blank" rel="noopener noreferrer" onClick={event => goPay(event, account, target.payUrl)}
-                                                    className="inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-[13px] font-medium text-white"
-                                                    style={{ backgroundColor: "var(--cc-brand-500)" }}>
-                                                    Ir a pagar en {target.name} <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                                                </a>
+                                                <UtilityPaymentHandoff provider={target} customerNumber={account.customerNumber}
+                                                    onOpenPortal={event => goPay(event, account, target.payUrl)} />
                                             )}
                                             <Button type="button" size="sm" variant={cycle.paid ? "ghost" : "outline"} disabled={busy}
                                                 onClick={() => canRecordPayment ? togglePaid(account, cycle) : openForm(account)}
