@@ -8,7 +8,7 @@ import { Eyebrow, DisplayHeading } from "@/components/cc/Eyebrow";
 import { HealthAdvisorService } from "@/lib/api";
 import { HEALTH_TOPICS } from "@/lib/health/knowledge";
 import { CARE_MODE_INFO, ISAPRES } from "@/lib/health/rules";
-import type { HealthAdvice, HealthCareMode, HealthPlanQuote, HealthPlanSearchResult } from "@/lib/types";
+import type { HealthAdvice, HealthCurrentSituation, HealthCareMode, HealthPlanQuote, HealthPlanSearchResult } from "@/lib/types";
 
 const REGIONS = [
     [15, "Arica y Parinacota"], [1, "Tarapacá"], [2, "Antofagasta"], [3, "Atacama"], [4, "Coquimbo"], [5, "Valparaíso"],
@@ -23,10 +23,8 @@ const money = (value: number) => `$${Math.round(value).toLocaleString("es-CL")}`
 const uf = (value: number) => `${value.toLocaleString("es-CL", { maximumFractionDigits: 2 })} UF`;
 const period = (value: string | null) => value ? `${["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sept", "oct", "nov", "dic"][Number(value.slice(4, 6)) - 1]} ${value.slice(0, 4)}` : "";
 
-type Situation = "isapre" | "fonasa" | "none";
-
 export function HealthAdvisor() {
-    const [situation, setSituation] = useState<Situation>("isapre");
+    const [situation, setSituation] = useState<HealthCurrentSituation>("isapre");
     const [isapre, setIsapre] = useState<number>(ISAPRES[0].code);
     const [planQuery, setPlanQuery] = useState("");
     const [searchState, setSearchState] = useState<"idle" | "loading" | "found" | "empty" | "error">("idle");
@@ -44,7 +42,8 @@ export function HealthAdvisor() {
     const [birth, setBirth] = useState(false);
     const [premium, setPremium] = useState("");
     const [loading, setLoading] = useState(false);
-    const [advice, setAdvice] = useState<HealthAdvice | null>(null);
+    const [result, setResult] = useState<{ data: HealthAdvice; situation: HealthCurrentSituation } | null>(null);
+    const advice = result?.data;
     const resultRef = useRef<HTMLDivElement>(null);
 
     // Discard delayed responses when the search text or insurer changed.
@@ -64,13 +63,16 @@ export function HealthAdvisor() {
     }, [planQuery, isapre, plan, situation]);
 
     useEffect(() => {
-        if (advice) resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+        if (!advice || !resultRef.current) return;
+        const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        resultRef.current.focus({ preventScroll: true });
+        resultRef.current.scrollIntoView({ behavior: reduceMotion ? "instant" : "smooth", block: "start" });
     }, [advice]);
 
     async function compare(event: React.FormEvent) {
         event.preventDefault();
         setCompareError("");
-        setAdvice(null);
+        setResult(null);
         if (situation === "isapre" && !plan && planQuery.trim()) {
             setCompareError("Selecciona tu plan en la lista o elige «Seguir sin identificar el plan». Puedes conservar el precio que ingresaste.");
             return;
@@ -89,7 +91,7 @@ export function HealthAdvisor() {
                 currentMonthlyUf: situation === "isapre" && currentUf ? Number(currentUf.replace(",", ".")) : null,
                 supplementaryPremiumUf: premium ? Number(premium.replace(",", ".")) : null,
             });
-            setAdvice(result);
+            setResult({ data: result, situation });
         } catch (error) {
             setCompareError(error instanceof Error ? error.message : "No pudimos comparar. Intenta nuevamente.");
         } finally {
@@ -271,16 +273,16 @@ export function HealthAdvisor() {
                 {compareError && <p role="alert" className="text-sm font-semibold text-danger-fg">{compareError}</p>}
             </form>
 
-            {advice && (
-                <div ref={resultRef} className="scroll-mt-6 space-y-5">
+            {advice && result && (
+                <div ref={resultRef} tabIndex={-1} aria-label="Resultados de la comparación" className="min-w-0 scroll-mt-6 space-y-5">
                     <section className="rounded-2xl border p-5" style={{ borderColor: "var(--cc-brand-500)", background: "var(--cc-paper-warm)" }}>
-                        <Eyebrow>Conclusión</Eyebrow>
-                        <p className="mt-1 text-lg font-semibold leading-snug cc-text-primary">{advice.verdict}</p>
+                        <Eyebrow>Punto de partida</Eyebrow>
+                        <p className="mt-1 text-lg font-semibold leading-snug cc-text-primary">{result.situation === "fonasa" ? "Tu punto de partida es Fonasa. Compara su aporte y modalidad de atención con las alternativas." : advice.verdict}</p>
                         <p className="mt-2 text-sm cc-text-secondary">Referencia 7% del mes: {money(advice.legalContributionClp)} al mes · UF {money(advice.ufValue)} ({advice.ufDate})</p>
                     </section>
 
                     {advice.currentPlanNotFound && <p role="status" className="text-sm cc-text-secondary">No encontramos el plan seleccionado en el catálogo actual. La cobertura no está disponible para comparar.</p>}
-                    <HealthComparisonTable advice={advice} />
+                    <HealthComparisonTable advice={advice} situation={result.situation} />
                     <div className="grid gap-3 lg:grid-cols-2">
                         {advice.current && <QuoteCard quote={advice.current} title="Tu plan actual" highlight={false} />}
                         {advice.alternatives.map((quote, index) => <QuoteCard key={`${quote.plan.isapreCode}-${quote.plan.code}`} quote={quote} title={`Alternativa ${index + 1}`} highlight={index === 0} />)}

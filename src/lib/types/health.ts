@@ -141,3 +141,6 @@ export interface HealthPlanSearchResult {
     basePrice: number;
     priceUnit: string;
 }
+
+export type HealthCurrentSituation = 'isapre' | 'fonasa' | 'none';
+export type HealthAnnualScenario = 'low' | 'higher';

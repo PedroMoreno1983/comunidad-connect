@@ -26,13 +26,13 @@ export async function POST(request: NextRequest) {
     try {
         const bill = await readPersonalBillFile(file, {
             userId: profile.id, communityId: profile.community_id ?? null, role: profile.role,
-        });
+        }, { allowVision: form?.get('allowVision') === 'true' });
         return NextResponse.json(bill, { headers: { 'Cache-Control': 'private, no-store' } });
     } catch (error) {
         if (error instanceof PersonalBillReadError) {
-            return NextResponse.json({ error: error.message }, { status: error.status });
+            return NextResponse.json({ error: error.message, code: error.code }, { status: error.status, headers: { 'Cache-Control': 'private, no-store' } });
         }
-        console.error('[utility-bill]', error);
+        console.error('[utility-bill] unexpected reader error');
         return NextResponse.json({ error: 'No pude leer la boleta. Intenta de nuevo.' }, { status: 500 });
     }
 }

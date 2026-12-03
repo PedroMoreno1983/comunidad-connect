@@ -133,7 +133,7 @@ export function PersonalBillInbox({ onAccountsChanged }: { onAccountsChanged: ()
                     {address && (
                         <p className="text-base leading-relaxed cc-text-secondary">
                             Reenvía a esta dirección las boletas que te llegan de Enel, Aguas Andinas, Metrogas u otra empresa.
-                            Cuando lleguen, aparecen aquí para que las confirmes. Solo tú las ves.
+                            Cuando lleguen, puedes revisar y confirmar los datos aquí. Los escaneos o fotos reenviados se leen con Google Gemini.
                         </p>
                     )}
                 </div>

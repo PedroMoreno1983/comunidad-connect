@@ -235,7 +235,8 @@ async function storeProposalsForUser(input: { userId: string; emailId: string; f
         let bill = parsePersonalBill('');
         try {
             const upload = new File([Uint8Array.from(file.bytes)], file.fileName, { type: file.mime });
-            bill = await readPersonalBillFile(upload, context, { pdf: INBOUND_BILL_LIMIT, image: INBOUND_BILL_LIMIT });
+            // El titular ya eligió reenviar el adjunto a su casilla privada (lectura asistida como antes).
+            bill = await readPersonalBillFile(upload, context, { pdf: INBOUND_BILL_LIMIT, image: INBOUND_BILL_LIMIT, allowVision: true });
             if (hasBillData(bill)) produced = true;
         } catch (error) {
             if (error instanceof PersonalBillReadError && error.retry) throw error;
