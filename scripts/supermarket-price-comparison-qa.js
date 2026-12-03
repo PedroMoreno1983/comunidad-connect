@@ -7,6 +7,7 @@ loadEnvFile();
 
 const root = path.resolve(__dirname, '..');
 // 20-11-2026: Tottus vuelve a la búsqueda y la comparación, sin carro (Cloudflare).
+// 03-12-2026: Tottus recupera el carro asistido desde el worker del VPS.
 const visibleStores = ['Jumbo', 'Santa Isabel', 'Lider', 'Unimarc', 'Tottus', 'aCuenta'];
 const hiddenStores = ['Irurzun'];
 const sampleTerms = ['arroz', 'leche', 'aceite', 'huevos', 'papel', 'fideos'];
@@ -56,8 +57,13 @@ function assertReplacementIntegrity() {
   }
   assert(basket.includes("export const SUPERMARKET_STORES = ['Jumbo', 'Santa Isabel', 'Lider', 'Unimarc', 'Tottus', 'aCuenta']"), 'Las cadenas visibles incluyen Tottus y no Irurzun.');
   assert(basket.includes("export const HIDDEN_SUPERMARKET_STORES = ['Irurzun']"), 'Irurzun queda fuera de la compra.');
-  assert(basket.includes("NO_CART_SUPERMARKET_STORES = new Set<string>(['Tottus'])"), 'Tottus compara, pero su carro no se carga desde Convive.');
-  assert(handoffRoute.includes('NO_CART_SUPERMARKET_STORES'), 'El traspaso del carro rechaza Tottus con su motivo.');
+  assert(!basket.includes('NO_CART_SUPERMARKET_STORES'), 'Ninguna cadena visible queda sin carro: Tottus también se carga desde Convive.');
+  assert(!handoffRoute.includes('NO_CART_SUPERMARKET_STORES'), 'El traspaso del carro ya no rechaza Tottus de antemano.');
+  assert(remoteCart.includes("store === 'Tottus' && !await workerSupportsTottus("), 'El carro de Tottus pasa por el worker solo si este lo anuncia.');
+  assert(remoteCart.includes("payload.features.includes('tottus-assisted-cart-v1')"), 'El servidor exige la capacidad tottus-assisted-cart-v1 del worker.');
+  assert(remoteCart.includes('El carro asistido de Tottus no está disponible ahora.'), 'Sin worker compatible, Tottus responde con su motivo en vez de fallar.');
+  assert(worker.includes("features: ['tottus-assisted-cart-v1']"), 'El worker anuncia el carro asistido de Tottus en /health.');
+  assert(read('services/supermarket-cart-worker/src/stores.mjs').includes('Tottus: {'), 'El worker sabe operar la tienda de Tottus.');
   assert(prompt.includes('Irurzun no se ofrece'), 'CoCo tiene prohibido ofrecer Irurzun.');
   assert(!prompt.includes('aCuenta e Irurzun'), 'CoCo ya no lista Irurzun entre las cadenas de compra.');
   assert(handoffRoute.includes('SUPERMARKET_STORES'), 'El traspaso del carro solo acepta cadenas visibles.');
