@@ -14,13 +14,12 @@ import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 import { ModuleHeader } from "@/components/ui/ModuleHeader";
 import { Tag } from "@/components/cc/Tag";
 import { Button } from "@/components/cc/Button";
-import { providersService } from "@/lib/services/providersService";
 import { INTERNAL_SERVICE_PROVIDER_IDS } from "@/lib/config";
 import { DirectoryNeighbor, ServiceProvider } from "@/lib/types";
 import { ProviderCard } from "@/components/services/ProviderCard";
 import { providerListingGridClass } from "@/components/services/providerPresentation";
 import { getInitials } from "@/lib/utils/avatar";
-import { DirectoryService } from "@/lib/api";
+import { DirectoryService, providersService } from "@/lib/api";
 
 const ROLE_LABELS: Record<string, string> = {
     admin: 'Administración',

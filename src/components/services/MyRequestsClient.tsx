@@ -17,7 +17,7 @@ import {
     XCircle,
 } from "lucide-react";
 import { useAuth } from "@/lib/authContext";
-import { serviceRequestsService } from "@/lib/services/providersService";
+import { serviceRequestsService } from "@/lib/api";
 import { SkeletonList } from "@/components/ui/Skeleton";
 import { DisplayHeading } from "@/components/cc/Eyebrow";
 
