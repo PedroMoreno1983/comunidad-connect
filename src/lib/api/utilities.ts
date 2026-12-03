@@ -16,10 +16,16 @@ async function readJson<T>(response: Response): Promise<T> {
 const BASE = '/api/resident/utility-accounts';
 
 export const UtilityAccountsService = {
-    async readBill(file: File): Promise<PersonalBillExtract> {
+    async readBill(file: File, allowVision = false): Promise<PersonalBillExtract | null> {
         const body = new FormData();
         body.set('file', file);
-        return readJson<PersonalBillExtract>(await fetch(`${BASE}/read-bill`, { method: 'POST', body }));
+        if (allowVision) body.set('allowVision', 'true');
+        const result = await fetch(`${BASE}/read-bill`, { method: 'POST', body });
+        if (result.status === 422) {
+            const data = await result.clone().json().catch(() => null) as { code?: string } | null;
+            if (data?.code === 'vision_permission_required') return null;
+        }
+        return readJson<PersonalBillExtract>(result);
     },
     async list(): Promise<ResidentUtilityAccount[]> {
         const data = await readJson<{ accounts: ResidentUtilityAccount[] }>(await fetch(BASE, { cache: 'no-store' }));

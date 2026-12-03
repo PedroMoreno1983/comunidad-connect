@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { NextRequest } from 'next/server';
-import { enforceAiBudget } from '@/lib/ai/budget';
+import { enforceAiBudget, recordAiUsage } from '@/lib/ai/budget';
 import { hasBillData, parsePersonalBill, pdfUsesTextPath, visionToPersonalBill } from '@/lib/utilities/personalBill';
 import { classifyBillFile, sniffBillBytes } from '@/lib/utilities/personalBillRead';
 
@@ -60,6 +60,14 @@ describe('boletas personales', () => {
         }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
         const body = new FormData();
         body.set('file', new Blob([png], { type: 'image/png' }), 'boleta.png');
+        const unapproved = new FormData();
+        unapproved.set('file', body.get('file')!);
+        const denied = await POST(new NextRequest('http://localhost/api/resident/utility-accounts/read-bill', { method: 'POST', body: unapproved }));
+        expect(denied.status).toBe(422);
+        expect(await denied.json()).toMatchObject({ code: 'vision_permission_required' });
+        expect(denied.headers.get('cache-control')).toContain('no-store');
+        expect(fetchSpy).not.toHaveBeenCalled();
+        body.set('allowVision', 'true');
         const result = await POST(new NextRequest('http://localhost/api/resident/utility-accounts/read-bill', { method: 'POST', body }));
         expect(result.status).toBe(200);
         expect(await result.json()).toMatchObject({
@@ -68,6 +76,7 @@ describe('boletas personales', () => {
         expect(fetchSpy).toHaveBeenCalledOnce();
         const sent = JSON.parse(String(fetchSpy.mock.calls[0][1]?.body));
         expect(sent.contents[0].parts[1].inlineData.mimeType).toBe('image/jpeg');
+        expect(vi.mocked(recordAiUsage).mock.calls.at(-1)?.[0]?.metadata).toEqual({ mime: 'image/jpeg' });
 
         const rejected = new FormData();
         rejected.set('file', new Blob([Uint8Array.from([1, 2, 3])], { type: 'image/gif' }), 'no.gif');
@@ -86,6 +95,14 @@ describe('boletas personales', () => {
         }), { status: 200 }));
         const body = new FormData();
         body.set('file', new Blob([Uint8Array.from(await pdf.save())], { type: 'application/pdf' }), 'escaneo.pdf');
+        const unapproved = new FormData();
+        unapproved.set('file', body.get('file')!);
+        const denied = await POST(new NextRequest('http://localhost/api/resident/utility-accounts/read-bill', { method: 'POST', body: unapproved }));
+        expect(denied.status).toBe(422);
+        expect(await denied.json()).toMatchObject({ code: 'vision_permission_required' });
+        expect(denied.headers.get('cache-control')).toContain('no-store');
+        expect(fetchSpy).not.toHaveBeenCalled();
+        body.set('allowVision', 'true');
         const result = await POST(new NextRequest('http://localhost/api/resident/utility-accounts/read-bill', { method: 'POST', body }));
         expect(result.status).toBe(200);
         expect(await result.json()).toMatchObject({ customerNumber: '555', provider: 'metrogas', source: 'vision' });

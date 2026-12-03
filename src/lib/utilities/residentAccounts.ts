@@ -143,7 +143,7 @@ export async function createResidentAccount(userId: string, input: Partial<Resid
             bill_due_date: billDueDate, bill_amount: parseBillAmount(input.billAmount), bill_period: parseBillPeriod(input.billPeriod),
         }).select(COLUMNS).single();
     if (error) {
-        if (error.code === '23505') throw new UtilityAccountError('Esa cuenta ya está registrada.', 409);
+        if (error.code === '23505') throw new UtilityAccountError('Esa cuenta ya está registrada. Abre la cuenta existente para cargar una nueva boleta.', 409);
         throw error;
     }
     return mapRow(data as Row);
@@ -192,14 +192,17 @@ export async function updateResidentAccount(userId: string, id: string, input: R
         if (input.paidPeriod !== null && !/^\d{4}-(0[1-9]|1[0-2])$/.test(input.paidPeriod)) throw new UtilityAccountError('Mes no válido.');
         const target = input.paidPeriod ?? row.last_paid_period;
         changes.last_paid_period = input.paidPeriod;
-        if (target) history = nextPaymentHistory(history, { period: target, paid: input.paidPeriod !== null, dueDate: null, amount: null });
+        if (target) history = nextPaymentHistory(history, {
+            period: target, paid: input.paidPeriod !== null, dueDate: null,
+            amount: !row.bill_due_date && row.bill_period === target ? row.bill_amount : null,
+        });
     }
     if (input.paidBillDueDate !== undefined || input.paidPeriod !== undefined) changes.paid_history = history;
 
     const { data, error } = await admin.from('resident_utility_accounts')
         .update(changes).eq('id', id).eq('user_id', userId).select(COLUMNS).maybeSingle();
     if (error) {
-        if (error.code === '23505') throw new UtilityAccountError('Esa cuenta ya está registrada.', 409);
+        if (error.code === '23505') throw new UtilityAccountError('Esa cuenta ya está registrada. Abre la cuenta existente para cargar una nueva boleta.', 409);
         throw error;
     }
     if (!data) throw new UtilityAccountError('No encontramos esa cuenta.', 404);

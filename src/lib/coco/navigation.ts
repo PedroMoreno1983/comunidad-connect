@@ -26,6 +26,7 @@ const COCO_NAV_LABELS: Record<string, string> = {
     "/resident/finances": "Mis Gastos",
     "/resident/consumo": "Mi Consumo de Agua",
     "/resident/servicios": "Cuentas",
+    "/resident/salud": "Mi plan de salud",
     "/embarcaciones": "Embarcaciones",
     "/concierge/visitors": "Registro de Visitas",
     "/concierge/packages": "Encomiendas",

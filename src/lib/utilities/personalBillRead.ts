@@ -14,6 +14,7 @@ import type { PersonalBillExtract } from '@/lib/types';
 
 export const PDF_LIMIT = 3 * 1024 * 1024;
 export const IMAGE_LIMIT = 4 * 1024 * 1024;
+export const VISION_PERMISSION_REQUIRED = 'vision_permission_required';
 
 const PROMPT = `Eres un lector de boletas chilenas de servicios del hogar (luz, agua, gas, internet, celular o autopistas).
 Devuelve solo JSON:
@@ -26,7 +27,7 @@ servicePeriod es el mes consumido o facturado en AAAA-MM. Si el período cruza d
 No inventes. Si hay dos boletas o dos montos que se contradicen, deja ese campo vacío.`;
 
 export class PersonalBillReadError extends Error {
-    constructor(message: string, public status = 422, public retry = false) {
+    constructor(message: string, public status = 422, public retry = false, public code?: string) {
         super(message);
         this.name = 'PersonalBillReadError';
     }
@@ -62,9 +63,9 @@ export interface BillReadContext {
     role: string | null;
 }
 
-export async function readPersonalBillFile(file: File, context: BillReadContext, limits?: { pdf?: number; image?: number }): Promise<PersonalBillExtract> {
-    const pdfLimit = limits?.pdf ?? PDF_LIMIT;
-    const imageLimit = limits?.image ?? IMAGE_LIMIT;
+export async function readPersonalBillFile(file: File, context: BillReadContext, options?: { pdf?: number; image?: number; allowVision?: boolean }): Promise<PersonalBillExtract> {
+    const pdfLimit = options?.pdf ?? PDF_LIMIT;
+    const imageLimit = options?.image ?? IMAGE_LIMIT;
     const declared = classifyBillFile(file);
     if (!declared) throw new PersonalBillReadError('Sube un PDF o una foto JPG, PNG o HEIC.', 400);
     const bytes = Buffer.from(await file.arrayBuffer());
@@ -87,11 +88,17 @@ export async function readPersonalBillFile(file: File, context: BillReadContext,
             }
             return parsed;
         }
-        return readWithVision(bytes, 'application/pdf', file.name || 'boleta.pdf', context);
+        requireVisionPermission(options?.allowVision);
+        return readWithVision(bytes, 'application/pdf', context);
     }
     if (bytes.length > imageLimit) throw new PersonalBillReadError('La foto debe pesar hasta 4 MB.', 413);
+    requireVisionPermission(options?.allowVision);
     const image = await imageForVision(bytes, sniffed);
-    return readWithVision(image.bytes, image.mime, file.name || 'boleta.jpg', context);
+    return readWithVision(image.bytes, image.mime, context);
+}
+
+function requireVisionPermission(allowed: boolean | undefined) {
+    if (!allowed) throw new PersonalBillReadError('Este archivo necesita lectura asistida. Puedes autorizarla o ingresar los datos a mano.', 422, false, VISION_PERMISSION_REQUIRED);
 }
 
 /** Deja la foto en un JPG chico. Si el teléfono manda HEIC y no se puede convertir, Gemini lo recibe igual. */
@@ -114,7 +121,7 @@ async function imageForVision(bytes: Buffer, kind: Exclude<BillFileKind, 'pdf'>)
     return { bytes, mime: kind === 'png' ? 'image/png' : 'image/jpeg' };
 }
 
-async function readWithVision(bytes: Buffer, mime: string, fileName: string, context: BillReadContext): Promise<PersonalBillExtract> {
+async function readWithVision(bytes: Buffer, mime: string, context: BillReadContext): Promise<PersonalBillExtract> {
     const apiKey = process.env.GEMINI_API_KEY?.trim();
     if (!apiKey) {
         throw new PersonalBillReadError('La lectura de fotos y PDF escaneados no está disponible ahora. Si tienes el PDF original, súbelo, o completa los datos a mano.', 503);
@@ -163,7 +170,7 @@ async function readWithVision(bytes: Buffer, mime: string, fileName: string, con
     const recorded = {
         ...usage, promptTokens: inputTokens, completionTokens, totalTokens: inputTokens + completionTokens,
         estimatedCostCents: estimateAiCostCents({ provider: 'gemini', model, promptTokens: inputTokens, completionTokens }),
-        metadata: { fileName: fileName.slice(0, 80), mime },
+        metadata: { mime },
     };
     let parsed: PersonalBillExtract;
     try {

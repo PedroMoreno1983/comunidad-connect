@@ -7,6 +7,8 @@ import { UTILITY_SERVICE_LABELS, findUtilityProvider, isPersonalBillService } fr
 
 /** Días antes del vencimiento en que se avisa. 0: el mismo día. */
 const NOTICE_DAYS = [3, 0] as const;
+// Solo controla cuándo reanudar avisos estimados, no cuándo ocultar una boleta.
+const ESTIMATED_REMINDER_GRACE_DAYS = 20;
 
 export interface UtilityReminderAccount {
     id: string;
@@ -33,6 +35,7 @@ export interface UtilityReminder {
     days: number;
     amount: number | null;
     providerName: string;
+    estimated: boolean;
     title: string;
     body: string;
     /** "<vencimiento>:<días>": identifica el aviso para no repetirlo. */
@@ -40,13 +43,21 @@ export interface UtilityReminder {
 }
 
 /**
- * Qué avisos corresponden hoy. Usa el mismo ciclo que la pantalla: la boleta
- * vigente o, si ya pasó, el día habitual del mes. Una cuenta pagada no recibe
- * aviso.
+ * Avisa sobre la fecha registrada. Si la boleta no tiene fecha o quedó muy
+ * atrás, permite un recordatorio estimado sin sustituir la boleta en Cuentas.
  */
 export function planUtilityReminders(accounts: UtilityReminderAccount[], today: string): UtilityReminder[] {
     return accounts.flatMap(account => {
-        const cycle = currentBillCycle(account, today);
+        const actual = currentBillCycle(account, today);
+        const useEstimate = actual.source === 'bill' && !actual.paid
+            && (actual.days === null || actual.days < -ESTIMATED_REMINDER_GRACE_DAYS);
+        const cycle = useEstimate
+            ? currentBillCycle({
+                ...account,
+                dueDay: account.dueDay ?? (account.billDueDate ? Number(account.billDueDate.slice(8, 10)) : null),
+                billDueDate: null, billAmount: null,
+            }, today)
+            : actual;
         if (!cycle.dueDate || cycle.days === null || cycle.paid) return [];
         if (!(NOTICE_DAYS as readonly number[]).includes(cycle.days)) return [];
         const provider = findUtilityProvider(account.provider);
@@ -54,8 +65,13 @@ export function planUtilityReminders(accounts: UtilityReminderAccount[], today: 
         const providerName = provider?.name ?? account.provider;
         return [{
             account, dueDate: cycle.dueDate, days: cycle.days, amount: cycle.amount, providerName,
-            title: cycle.days === 0 ? `Hoy vence tu cuenta de ${service}` : `Tu cuenta de ${service} vence en ${cycle.days} días`,
-            body: `${providerName} · vence el ${formatFinanceDate(cycle.dueDate)}. Si ya pagaste, márcala como pagada en Cuentas.`,
+            estimated: cycle.source === 'day',
+            title: cycle.source === 'day'
+                ? 'Recordatorio estimado: cuenta de ' + service
+                : cycle.days === 0 ? 'Hoy vence tu cuenta de ' + service : 'Tu cuenta de ' + service + ' vence en ' + cycle.days + ' días',
+            body: cycle.source === 'day'
+                ? providerName + ' · fecha estimada: ' + formatFinanceDate(cycle.dueDate) + '. Consulta la boleta vigente en el portal.'
+                : providerName + ' · vence el ' + formatFinanceDate(cycle.dueDate) + '. Si ya pagaste, márcala como pagada en Cuentas.',
             key: `${cycle.dueDate}:${cycle.days}`,
         }];
     });
@@ -126,7 +142,7 @@ export async function sendUtilityReminders(now = new Date()) {
     for (const reminder of buildUtilityEmailReminders(accounts, today)) {
         const { error: sendError } = await sendUtilityDueEmail({
             to: String(reminder.account.email), name: reminder.account.name ?? '', title: reminder.title,
-            providerName: reminder.providerName, dueDate: reminder.dueDate, amount: reminder.amount,
+            providerName: reminder.providerName, dueDate: reminder.dueDate, amount: reminder.amount, estimated: reminder.estimated,
         });
         if (sendError) {
             console.warn('[utility-reminders] correo no enviado', { account: reminder.account.id, error: sendError.message });

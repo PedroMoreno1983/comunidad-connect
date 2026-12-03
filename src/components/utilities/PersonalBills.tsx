@@ -15,7 +15,7 @@ import { todayInChile, formatFinanceDate } from "@/lib/finance/chileDates";
 import { formatBillPeriod } from "@/lib/utilities/personalBill";
 import { prepareBillUpload } from "@/lib/utilities/prepareBillPhoto";
 import { handleExternalLinkClick } from "@/lib/native/externalBrowser";
-import { compareBillCycles, currentBillCycle, type BillCycle } from "@/lib/utilities/billCycle";
+import { compareBillCycles, currentBillCycle, summarizeBillCycles, type BillCycle } from "@/lib/utilities/billCycle";
 import {
     UTILITY_PROVIDERS, UTILITY_SERVICES, UTILITY_SERVICE_LABELS, findUtilityProvider, normalizeCustomerNumber,
 } from "@/lib/utilities/providers";
@@ -24,13 +24,18 @@ import type { PersonalBillExtract, PersonalBillService, ResidentUtilityAccount }
 const SERVICE_ICONS: Record<PersonalBillService, typeof Zap> = {
     electricity: Zap, water: Droplets, gas: Flame, internet: Wifi, highway: Route, mobile: Smartphone,
 };
-const field = "w-full rounded-lg border px-3 py-2 text-sm";
+const field = "w-full min-w-0 rounded-lg border px-3 py-2 text-base sm:text-sm";
 const fieldStyle = { borderColor: "var(--cc-line)", background: "var(--cc-paper-warm)" };
 const money = (value: number) => `$${value.toLocaleString("es-CL")}`;
 
+function acceptsCustomerId(label = "") {
+    return /^(n°|código)/i.test(label) || label.toLowerCase().includes("código de cliente");
+}
+
 function statusText(cycle: BillCycle): string {
-    if (cycle.paid) return cycle.dueDate ? `Pagada · vencía el ${formatFinanceDate(cycle.dueDate)}` : "Pagada este mes";
+    if (cycle.paid) return "Pago registrado por ti";
     if (!cycle.dueDate || cycle.days === null) return "Sin fecha de vencimiento";
+    if (cycle.source === "day") return "Vencimiento estimado: " + formatFinanceDate(cycle.dueDate);
     if (cycle.days === 0) return "Vence hoy";
     if (cycle.days < 0) return `Venció el ${formatFinanceDate(cycle.dueDate)}`;
     return `Vence el ${formatFinanceDate(cycle.dueDate)} · en ${cycle.days} ${cycle.days === 1 ? "día" : "días"}`;
@@ -55,7 +60,7 @@ interface Draft {
     billPeriod: string;
 }
 
-const EMPTY_DRAFT: Draft = { service: "electricity", provider: "enel", customerNumber: "", alias: "", dueDay: "", billDueDate: "", billAmount: "", billPeriod: "" };
+const EMPTY_DRAFT: Draft = { service: "electricity", provider: "", customerNumber: "", alias: "", dueDay: "", billDueDate: "", billAmount: "", billPeriod: "" };
 
 function draftOf(account: ResidentUtilityAccount): Draft {
     return {
@@ -75,7 +80,9 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
     const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
     const [readingBill, setReadingBill] = useState(false);
     const [billMessage, setBillMessage] = useState("");
-    const [mismatch, setMismatch] = useState<PersonalBillExtract | null>(null);
+    const [candidate, setCandidate] = useState<PersonalBillExtract | null>(null);
+    const [visionFile, setVisionFile] = useState<File | null>(null);
+    const [remindersEnabled, setRemindersEnabled] = useState(false);
     const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
     const [historyId, setHistoryId] = useState<string | null>(null);
     const [paymentOutId, setPaymentOutId] = useState<string | null>(null);
@@ -115,18 +122,7 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
         .map(account => ({ account, cycle: currentBillCycle(account, today) }))
         .sort((a, b) => compareBillCycles(a.cycle, b.cycle)), [accounts, today]);
 
-    const summary = useMemo(() => {
-        const pending = rows.filter(row => !row.cycle.paid && row.cycle.dueDate);
-        const known = pending.filter(row => row.cycle.amount !== null);
-        return {
-            pending: pending.length,
-            total: known.reduce((sum, row) => sum + (row.cycle.amount ?? 0), 0),
-            withoutAmount: pending.length - known.length,
-            overdue: pending.filter(row => row.cycle.state === "overdue").length,
-            next: pending.find(row => row.cycle.state !== "overdue"),
-            paid: rows.filter(row => row.cycle.paid).length,
-        };
-    }, [rows]);
+    const summary = useMemo(() => summarizeBillCycles(rows), [rows]);
 
     const providersForService = useMemo(() => UTILITY_PROVIDERS.filter(item => item.service === draft.service)
         .sort((a, b) => a.name.localeCompare(b.name, "es-CL")), [draft.service]);
@@ -137,8 +133,7 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
     const patch = (changes: Partial<Draft>) => setDraft(current => ({ ...current, ...changes }));
 
     function chooseService(next: PersonalBillService) {
-        const first = UTILITY_PROVIDERS.filter(item => item.service === next).sort((a, b) => a.name.localeCompare(b.name, "es-CL"))[0];
-        patch({ service: next, provider: first?.id ?? "", customerNumber: "" });
+        if (next !== draft.service) patch({ service: next, provider: "", customerNumber: "" });
     }
 
     function chooseProvider(next: string) {
@@ -148,69 +143,54 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
 
     function openForm(account: ResidentUtilityAccount | null = null) {
         setEditing(account);
+        setRemindersEnabled(account?.remindersEnabled ?? false);
         setDraft(account ? draftOf(account) : EMPTY_DRAFT);
         setBillMessage("");
-        setMismatch(null);
+        setCandidate(null);
+        setVisionFile(null);
         setShowForm(true);
     }
 
     function closeForm() {
         setShowForm(false);
         setEditing(null);
-        setMismatch(null);
+        setCandidate(null);
+        setVisionFile(null);
     }
 
-    /** Aplica lo leído de la boleta. keepNumber: la persona prefirió conservar su número. */
-    function applyBill(bill: PersonalBillExtract, keepNumber = false) {
+    function applyBill(bill: PersonalBillExtract, account = editing) {
+        const detected = bill.provider ? findUtilityProvider(bill.provider) : undefined;
+        setEditing(account);
         setDraft(current => {
-            const detected = bill.provider ? findUtilityProvider(bill.provider) : undefined;
-            // La empresa detectada solo cambia el formulario al agregar: al editar manda la cuenta.
-            const provider = !editing && detected ? detected : findUtilityProvider(current.provider);
-            const changedProvider = provider?.id !== current.provider;
-            const acceptsNumber = /^(n°|código)/i.test(provider?.customerNumberLabel ?? "") || Boolean(provider?.customerNumberLabel.includes("código de cliente"));
-            const customerNumber = keepNumber ? current.customerNumber
-                : acceptsNumber && bill.customerNumber ? bill.customerNumber
-                    : changedProvider ? "" : current.customerNumber;
+            const provider = account ? findUtilityProvider(account.provider) : detected;
             return {
-                ...current,
+                ...(account ? draftOf(account) : current),
                 service: provider?.service ?? current.service,
-                provider: provider?.id ?? current.provider,
-                customerNumber,
-                billDueDate: bill.dueDate ?? current.billDueDate,
-                billAmount: bill.amount != null ? String(bill.amount) : current.billAmount,
-                billPeriod: bill.servicePeriod ?? current.billPeriod,
-                dueDay: current.dueDay || (bill.dueDate ? String(Number(bill.dueDate.slice(8, 10))) : ""),
+                provider: provider?.id ?? "",
+                customerNumber: account?.customerNumber ?? (acceptsCustomerId(provider?.customerNumberLabel) ? bill.customerNumber ?? "" : ""),
+                billDueDate: bill.dueDate ?? "",
+                billAmount: bill.amount != null ? String(bill.amount) : "",
+                billPeriod: bill.servicePeriod ?? "",
             };
         });
-        setMismatch(null);
-        const missing = [!bill.dueDate && "vencimiento", bill.amount == null && "monto", !bill.customerNumber && "número"].filter(Boolean);
-        const how = bill.source === "vision" ? "Leímos la foto o el escaneo." : "Leímos el PDF.";
-        const period = formatBillPeriod(bill.servicePeriod);
-        const unknownCompany = !bill.provider && bill.company ? ` La empresa leída («${bill.company}») no está en la lista: elígela a mano.` : "";
-        const check = missing.length ? `Falta completar: ${missing.join(", ")}.` : "Revisa los datos antes de guardar.";
-        setBillMessage(`${how}${period ? ` Boleta de ${period}.` : ""} ${check}${unknownCompany}`);
+        setCandidate(null);
+        setBillMessage("Datos copiados al formulario. Puedes corregirlos antes de guardar.");
     }
 
-    async function readBill(file: File) {
+    async function readBill(file: File, allowVision = false) {
         setReadingBill(true);
         setBillMessage("");
-        setMismatch(null);
+        setCandidate(null);
+        setVisionFile(null);
         try {
-            const bill = await UtilityAccountsService.readBill(await prepareBillUpload(file));
-            const detected = bill.provider ? findUtilityProvider(bill.provider) : undefined;
-            if (editing && detected && detected.id !== editing.provider) {
-                setBillMessage(`Esta boleta parece de ${detected.name} y esta cuenta es de ${findUtilityProvider(editing.provider)?.name ?? "otra empresa"}. Verifica el archivo.`);
+            const prepared = await prepareBillUpload(file);
+            const bill = await UtilityAccountsService.readBill(prepared, allowVision);
+            if (!bill) {
+                if (!allowVision) setVisionFile(prepared);
+                else setBillMessage("No pudimos leer el archivo. Puedes ingresar los datos a mano.");
                 return;
             }
-            const provider = findUtilityProvider(draft.provider);
-            const usesNumber = /^(n°|código)/i.test(provider?.customerNumberLabel ?? "");
-            const sameProvider = !bill.provider || bill.provider === draft.provider;
-            if (usesNumber && sameProvider && bill.customerNumber && draft.customerNumber
-                && normalizeCustomerNumber(draft.customerNumber) !== bill.customerNumber) {
-                setMismatch(bill);
-                return;
-            }
-            applyBill(bill);
+            setCandidate(bill);
         } catch (error) {
             setBillMessage(error instanceof Error ? error.message : "No pudimos leer la boleta.");
         } finally {
@@ -218,9 +198,27 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
         }
     }
 
+    const detectedProvider = candidate?.provider ? findUtilityProvider(candidate.provider) : undefined;
+    const otherAccount = candidate && editing && (
+        (detectedProvider && detectedProvider.id !== editing.provider)
+        || (/^(n°|código)/i.test(findUtilityProvider(editing.provider)?.customerNumberLabel ?? "") && candidate.customerNumber
+            && normalizeCustomerNumber(editing.customerNumber) !== normalizeCustomerNumber(candidate.customerNumber))
+    );
+
+    const matchCandidate = candidate && !editing && acceptsCustomerId(detectedProvider?.customerNumberLabel)
+        ? findExisting(detectedProvider?.id, candidate.customerNumber) : undefined;
+    const duplicateDraft = !editing ? findExisting(draft.provider, draft.customerNumber) : undefined;
+
+    function findExisting(provider: string | undefined, customer: string | null) {
+        const normalized = normalizeCustomerNumber(customer);
+        return provider && normalized
+            ? accounts.find(account => account.provider === provider && normalizeCustomerNumber(account.customerNumber) === normalized)
+            : undefined;
+    }
+
     async function save(event: React.FormEvent) {
         event.preventDefault();
-        if (dueDayError) return;
+        if (duplicateDraft || dueDayError || !draft.provider || candidate || visionFile || readingBill || saving) return;
         setSaving(true);
         try {
             const values = {
@@ -231,7 +229,7 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
             };
             const account = editing
                 ? await UtilityAccountsService.update(editing.id, values)
-                : await UtilityAccountsService.create({ ...values, remindersEnabled: true });
+                : await UtilityAccountsService.create({ ...values, remindersEnabled });
             setAccounts(current => editing ? current.map(item => item.id === account.id ? account : item) : [...current, account]);
             closeForm();
             const cycle = currentBillCycle(account, today);
@@ -260,10 +258,11 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
 
     function togglePaid(account: ResidentUtilityAccount, cycle: BillCycle) {
         setReturnPromptId(null);
-        const changes = cycle.source === "bill"
+        if (!cycle.dueDate && !cycle.period) return;
+        const changes = cycle.source === "bill" && cycle.dueDate
             ? { paidBillDueDate: cycle.paid ? null : cycle.dueDate }
             : { paidPeriod: cycle.paid ? null : cycle.period };
-        void update(account, changes, cycle.paid ? "Pago desmarcado" : "Marcada como pagada");
+        void update(account, changes, cycle.paid ? "Pago desmarcado" : "Pago registrado por ti");
     }
 
     async function remove(account: ResidentUtilityAccount) {
@@ -303,9 +302,9 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
         setPaymentOutId(native ? null : account.id);
     }
 
-    const reminderNote = reminderChannel === "email"
-        ? "Te avisamos por correo 3 días antes y el día del vencimiento."
-        : "Te avisamos en la app 3 días antes y el día del vencimiento.";
+    const reminderNote = accounts.some(account => account.remindersEnabled)
+        ? `Para las cuentas con avisos activos, te avisamos ${reminderChannel === "email" ? "por correo" : "en la app"} 3 días antes y el día del vencimiento.`
+        : "Los avisos están apagados. Puedes activarlos por cuenta.";
 
     return (
         <div className="w-full space-y-8">
@@ -321,7 +320,15 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
                 </p>
             </div>
 
-            <PersonalBillInbox onAccountsChanged={() => void load()} />
+            {!showForm && (
+                <div className="flex flex-wrap gap-2">
+                    <Button type="button" onClick={() => openForm()} leadingIcon={<FileUp className="h-4 w-4" />}>Cargar boleta</Button>
+                    <Button type="button" variant="outline" onClick={() => {
+                        openForm();
+                        requestAnimationFrame(() => formRef.current?.querySelector<HTMLSelectElement>("select")?.focus());
+                    }} leadingIcon={<Plus className="h-4 w-4" />}>Ingresar a mano</Button>
+                </div>
+            )}
 
             {loading ? (
                 <div className="space-y-3" aria-busy="true" aria-label="Cargando cuentas">
@@ -331,8 +338,7 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
                 <EmptyState
                     icon={<Zap className="h-6 w-6" />}
                     title="Aún no registras cuentas"
-                    description="Sube la boleta en PDF o una foto y completamos los datos. Te avisamos antes de cada vencimiento."
-                    action={<Button type="button" onClick={() => openForm()} leadingIcon={<Plus className="h-4 w-4" />}>Agregar cuenta</Button>}
+                    description="Sube tu primera boleta o agrega una cuenta a mano. Puedes activar avisos de vencimiento."
                 />
             ) : (
                 <div className="space-y-3">
@@ -344,6 +350,7 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
                         const busy = busyId === account.id;
                         const alert = cycle.state === "overdue" || cycle.state === "today" || cycle.state === "soon";
                         const history = account.paymentHistory ?? [];
+                        const canRecordPayment = Boolean(cycle.dueDate || cycle.period);
                         return (
                             <article key={account.id} className="rounded-2xl border p-4 sm:p-5"
                                 style={{ borderColor: alert ? statusColor(cycle) : "var(--cc-line)", background: "var(--cc-paper)" }}>
@@ -352,7 +359,9 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
                                         style={{ background: "var(--cc-paper-warm)" }}>
                                         <span className="font-semibold cc-text-primary">¿Pudiste pagar en {target?.name ?? "el portal"}?</span>
                                         <span className="flex gap-2">
-                                            <Button type="button" size="sm" disabled={busy} onClick={() => togglePaid(account, cycle)} leadingIcon={<Check className="h-3.5 w-3.5" />}>Sí, ya pagué</Button>
+                                            {canRecordPayment
+                                                ? <Button type="button" size="sm" disabled={busy} onClick={() => togglePaid(account, cycle)} leadingIcon={<Check className="h-3.5 w-3.5" />}>Sí, ya pagué</Button>
+                                                : <Button type="button" size="sm" onClick={() => { setReturnPromptId(null); openForm(account); }}>Completar datos</Button>}
                                             <Button type="button" size="sm" variant="ghost" onClick={() => setReturnPromptId(null)}>Todavía no</Button>
                                         </span>
                                     </div>
@@ -394,13 +403,13 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
                                                 <a href={target.payUrl} target="_blank" rel="noopener noreferrer" onClick={event => goPay(event, account, target.payUrl)}
                                                     className="inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-[13px] font-medium text-white"
                                                     style={{ backgroundColor: "var(--cc-brand-500)" }}>
-                                                    Pagar en {target.name} <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                                                    Ir a pagar en {target.name} <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                                                 </a>
                                             )}
                                             <Button type="button" size="sm" variant={cycle.paid ? "ghost" : "outline"} disabled={busy}
-                                                onClick={() => togglePaid(account, cycle)}
+                                                onClick={() => canRecordPayment ? togglePaid(account, cycle) : openForm(account)}
                                                 leadingIcon={cycle.paid ? undefined : <Check className="h-3.5 w-3.5" />}>
-                                                {cycle.paid ? "Deshacer" : "Ya pagué"}
+                                                {cycle.paid ? "Deshacer marca" : canRecordPayment ? "Registrar pago" : "Completar fecha o período"}
                                             </Button>
                                         </div>
                                     </div>
@@ -428,7 +437,7 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
                                     {target?.billUrl && (
                                         <a href={target.billUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 hover:underline"
                                             onClick={event => target.billUrl && handleExternalLinkClick(event, target.billUrl)}>
-                                            <ExternalLink className="h-3.5 w-3.5" /> Copia de boleta
+                                            <ExternalLink className="h-3.5 w-3.5" /> Ver boleta en {target.name}
                                         </a>
                                     )}
                                     {confirmDeleteId === account.id ? (
@@ -451,7 +460,7 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
                                             <li key={`${item.period}-${item.paidAt}`} className="flex flex-wrap justify-between gap-2">
                                                 <span className="capitalize cc-text-primary">{formatBillPeriod(item.period) ?? item.period}</span>
                                                 <span>
-                                                    {item.amount != null && `${money(item.amount)} · `}marcada el {formatFinanceDate(item.paidAt)}
+                                                    {item.amount != null && `${money(item.amount)} · `}registrada por ti el {formatFinanceDate(item.paidAt)}
                                                 </span>
                                             </li>
                                         ))}
@@ -461,23 +470,20 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
                         );
                     })}
 
-                    {!showForm && accounts.length > 0 && (
-                        <Button type="button" variant="outline" onClick={() => openForm()} leadingIcon={<Plus className="h-4 w-4" />}>Agregar cuenta</Button>
-                    )}
                 </div>
             )}
 
             {showForm && (
-                <form ref={formRef} onSubmit={save} className="space-y-4 rounded-2xl border p-5" style={{ borderColor: "var(--cc-line)", background: "var(--cc-paper)" }}>
+                <form ref={formRef} onSubmit={save} className="space-y-4 rounded-2xl border p-4 sm:p-5" style={{ borderColor: "var(--cc-line)", background: "var(--cc-paper)" }}>
                     <h2 className="font-semibold cc-text-primary">{editing ? `Editar ${selectedProvider?.name ?? "cuenta"}` : "Agregar cuenta"}</h2>
 
                     <div className="rounded-xl border border-dashed p-4" style={{ borderColor: "var(--cc-line)", background: "var(--cc-paper-warm)" }}>
                         <p className="text-sm font-semibold cc-text-primary">
-                            {editing ? "¿Llegó una boleta nueva? Súbela y actualizamos vencimiento y monto." : "¿Tienes la boleta a mano? Súbela y completamos los datos."}
+                            {editing ? "¿Llegó una boleta nueva? Cárgala para revisar vencimiento y monto." : "1. Carga una boleta"}
                         </p>
-                        <p className="mt-0.5 text-xs cc-text-secondary">PDF de la empresa (hasta 3 MB) o una foto de la boleta en papel (hasta 4 MB). Se guardan solo los datos que confirmes, no el archivo.</p>
+                        <p className="mt-0.5 text-xs cc-text-secondary">PDF de hasta 3 MB o foto de hasta 4 MB. Convive no guarda el archivo; tú decides qué datos guardar.</p>
                         <div className="mt-3 flex flex-wrap gap-2">
-                            <label className={`inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-[13px] font-medium ${readingBill || saving ? "pointer-events-none opacity-50" : ""}`}
+                            <label className={`inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-[13px] font-medium focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 ${readingBill || saving ? "pointer-events-none opacity-50" : ""}`}
                                 style={{ borderColor: "var(--cc-border-default)", background: "var(--cc-bg-elevated)" }}>
                                 <FileUp className="h-3.5 w-3.5" /> Subir PDF o foto
                                 <input type="file" className="sr-only" accept=".pdf,.jpg,.jpeg,.png,.heic,.heif,application/pdf,image/jpeg,image/png,image/heic,image/heif" disabled={readingBill || saving}
@@ -487,7 +493,7 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
                                         if (file) void readBill(file);
                                     }} />
                             </label>
-                            <label className={`inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-[13px] font-medium sm:hidden ${readingBill || saving ? "pointer-events-none opacity-50" : ""}`}
+                            <label className={`inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-[13px] font-medium focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 sm:hidden ${readingBill || saving ? "pointer-events-none opacity-50" : ""}`}
                                 style={{ borderColor: "var(--cc-border-default)", background: "var(--cc-bg-elevated)" }}>
                                 <Camera className="h-3.5 w-3.5" /> Tomar foto
                                 <input type="file" className="sr-only" accept="image/*" capture="environment" disabled={readingBill || saving}
@@ -500,20 +506,46 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
                         </div>
                         {readingBill && <p role="status" className="mt-2 flex items-center gap-1.5 text-sm cc-text-secondary"><Loader2 className="h-4 w-4 animate-spin" /> Leyendo boleta…</p>}
                         {billMessage && <p role="status" className="mt-2 text-sm cc-text-secondary">{billMessage}</p>}
-                        {mismatch && (
-                            <div role="alert" className="mt-2 space-y-2 text-sm">
-                                <p className="cc-text-primary">
-                                    La boleta dice <span className="font-mono font-semibold">{mismatch.customerNumber}</span> y la cuenta tiene <span className="font-mono font-semibold">{normalizeCustomerNumber(draft.customerNumber)}</span>.
-                                </p>
+                        {visionFile && (
+                            <div className="mt-3 space-y-2 text-sm" role="group" aria-label="Autorizar lectura asistida">
+                                <p className="cc-text-primary">Para leer una foto o un PDF sin texto, se enviará el archivo a Google Gemini. Puedes seguir sin enviarlo.</p>
                                 <div className="flex flex-wrap gap-2">
-                                    <Button type="button" size="sm" onClick={() => applyBill(mismatch)}>Usar el de la boleta</Button>
-                                    <Button type="button" size="sm" variant="outline" onClick={() => applyBill(mismatch, true)}>Mantener el mío</Button>
-                                    <Button type="button" size="sm" variant="ghost" onClick={() => setMismatch(null)}>Era otra boleta</Button>
+                                    <Button type="button" size="sm" onClick={() => void readBill(visionFile, true)}>Autorizar y leer</Button>
+                                    <Button type="button" size="sm" variant="outline" onClick={() => setVisionFile(null)}>Ingresar a mano</Button>
                                 </div>
                             </div>
                         )}
+                        {candidate && (
+                            <section className="mt-4 space-y-3 rounded-lg border p-3" aria-label="Datos detectados" style={{ borderColor: "var(--cc-line)", background: "var(--cc-paper)" }}>
+                                <h3 className="text-sm font-semibold cc-text-primary">2. Revisa lo que encontramos</h3>
+                                <dl className="grid grid-cols-2 gap-2 text-sm">
+                                    {[
+                                        ["Empresa", detectedProvider?.name ?? candidate.company],
+                                        ["N° de cliente", candidate.customerNumber],
+                                        ["Total", candidate.amount != null ? money(candidate.amount) : null],
+                                        ["Vencimiento", candidate.dueDate ? formatFinanceDate(candidate.dueDate) : null],
+                                        ["Período", formatBillPeriod(candidate.servicePeriod)],
+                                    ].map(([label, value]) => (
+                                        <div key={label} className="min-w-0">
+                                            <dt className="text-xs cc-text-secondary">{label}</dt>
+                                            <dd className="break-words font-medium cc-text-primary">{value || "No detectado"}</dd>
+                                        </div>
+                                    ))}
+                                </dl>
+                                {otherAccount
+                                    ? <p role="alert" className="text-sm cc-text-primary">La empresa o el número no coincide con esta cuenta. No usaremos esta boleta para reemplazar sus datos.</p>
+                                    : <p className="text-xs cc-text-secondary">{!detectedProvider ? "No pudimos vincular la empresa. Selecciónala en el formulario. " : ""}La lectura no es una verificación del proveedor.</p>}
+                                <div className="flex flex-wrap gap-2">
+                                    {!otherAccount && <Button type="button" size="sm" onClick={() => applyBill(candidate, matchCandidate ?? editing)}>
+                                        {matchCandidate ? "Usar en la cuenta existente" : "Usar estos datos"}
+                                    </Button>}
+                                    <Button type="button" variant="outline" size="sm" onClick={() => setCandidate(null)}>Descartar lectura</Button>
+                                </div>
+                            </section>
+                        )}
                     </div>
 
+                    <h3 className="text-sm font-semibold cc-text-primary">Datos de la cuenta</h3>
                     <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Servicio">
                         {UTILITY_SERVICES.map(option => {
                             const Icon = SERVICE_ICONS[option];
@@ -530,6 +562,7 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
                     <div className="grid gap-3 sm:grid-cols-2">
                         <label className="space-y-1 text-xs cc-text-secondary">Empresa
                             <select value={draft.provider} disabled={readingBill} onChange={event => chooseProvider(event.target.value)} className={field} style={fieldStyle}>
+                                <option value="" disabled>Selecciona la empresa</option>
                                 {providersForService.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
                             </select>
                         </label>
@@ -575,13 +608,28 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
                                 </a>
                                 {selectedProvider.billUrl && (
                                     <a href={selectedProvider.billUrl} target="_blank" rel="noopener noreferrer" className="font-semibold underline"
-                                        onClick={event => selectedProvider.billUrl && handleExternalLinkClick(event, selectedProvider.billUrl)}>Pedir copia de la boleta</a>
+                                        onClick={event => selectedProvider.billUrl && handleExternalLinkClick(event, selectedProvider.billUrl)}>Consultar boleta en {selectedProvider.name}</a>
                                 )}
                             </span>
                         </details>
                     )}
+                    {!editing && (
+                        <label className="flex items-start gap-2 text-sm cc-text-primary">
+                            <input type="checkbox" className="mt-1" checked={remindersEnabled} onChange={event => setRemindersEnabled(event.target.checked)} />
+                            Activar avisos de vencimiento {reminderChannel === "email" ? "por correo" : "en la app"}
+                        </label>
+                    )}
+                    {duplicateDraft && !candidate && !visionFile && (
+                        <div role="status" className="flex flex-wrap items-center gap-2 text-sm cc-text-secondary">
+                            Esta cuenta ya está registrada.
+                            <Button type="button" size="sm" variant="outline" onClick={() => {
+                                openForm(duplicateDraft);
+                                setBillMessage("Abrimos la cuenta existente. Si tienes una boleta nueva, cárgala aquí para revisarla.");
+                            }}>Editar la cuenta existente</Button>
+                        </div>
+                    )}
                     <div className="flex gap-2">
-                        <Button type="submit" disabled={saving || readingBill || !draft.customerNumber.trim() || Boolean(dueDayError)}>
+                        <Button type="submit" disabled={saving || readingBill || Boolean(duplicateDraft) || Boolean(candidate || visionFile) || !draft.provider || !draft.customerNumber.trim() || Boolean(dueDayError)}>
                             {saving ? "Guardando…" : editing ? "Guardar cambios" : "Guardar cuenta"}
                         </Button>
                         <Button type="button" variant="ghost" disabled={readingBill || saving} onClick={closeForm}>Cancelar</Button>
@@ -589,44 +637,44 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
                 </form>
             )}
 
+            <PersonalBillInbox onAccountsChanged={() => void load()} />
             <p className="text-xs cc-text-tertiary">
-                El pago se hace en el portal de cada empresa. Al volver te preguntamos si pagaste, para llevar tu registro.
+                Pagas fuera de Convive, en el portal de cada empresa. Convive no consulta tu saldo ni confirma el pago; puedes registrarlo al volver.
             </p>
         </div>
     );
 }
 
 function Summary({ summary, reminderNote }: {
-    summary: { pending: number; total: number; withoutAmount: number; overdue: number; next?: { account: ResidentUtilityAccount; cycle: BillCycle }; paid: number };
+    summary: ReturnType<typeof summarizeBillCycles<{ account: ResidentUtilityAccount; cycle: BillCycle }>>;
     reminderNote: string;
 }) {
-    const nextProvider = summary.next ? findUtilityProvider(summary.next.account.provider)?.name ?? summary.next.account.provider : null;
+    const next = summary.next;
+    const nextProvider = next ? findUtilityProvider(next.account.provider)?.name ?? next.account.provider : null;
     return (
         <section aria-label="Resumen" className="rounded-2xl border p-4 sm:p-5" style={{ borderColor: "var(--cc-line)", background: "var(--cc-paper-warm)" }}>
             {summary.pending === 0 ? (
-                <p className="font-semibold cc-text-primary">Estás al día{summary.paid ? ` · ${summary.paid} ${summary.paid === 1 ? "cuenta pagada" : "cuentas pagadas"}` : ""}.</p>
+                <p className="font-semibold cc-text-primary">No hay boletas pendientes registradas.</p>
             ) : (
                 <div className="flex flex-wrap items-end justify-between gap-3">
                     <div>
-                        <p className="text-xs font-semibold uppercase tracking-wide cc-text-tertiary">Por pagar</p>
-                        <p className="font-serif text-3xl leading-tight cc-text-primary">{summary.total > 0 ? money(summary.total) : `${summary.pending} ${summary.pending === 1 ? "cuenta" : "cuentas"}`}</p>
+                        <p className="text-xs font-semibold uppercase tracking-wide cc-text-tertiary">Boletas pendientes registradas</p>
+                        {summary.total > 0 && <p className="font-serif text-3xl leading-tight cc-text-primary">{money(summary.total)}</p>}
                         <p className="text-sm cc-text-secondary">
-                            {summary.total > 0 && `${summary.pending} ${summary.pending === 1 ? "cuenta" : "cuentas"}`}
-                            {summary.total > 0 && summary.withoutAmount > 0 && ` · ${summary.withoutAmount} sin monto`}
+                            {summary.pending} {summary.pending === 1 ? "boleta" : "boletas"}
+                            {summary.withoutAmount > 0 && " · " + summary.withoutAmount + " sin monto"}
+                            {summary.undated > 0 && " · " + summary.undated + " sin vencimiento"}
                         </p>
                     </div>
-                    <div className="text-sm sm:text-right">
-                        {summary.overdue > 0 && (
-                            <p className="font-semibold" style={{ color: "var(--cc-danger-fg)" }}>{summary.overdue} {summary.overdue === 1 ? "vencida" : "vencidas"}</p>
-                        )}
-                        {summary.next?.cycle.dueDate && (
-                            <p className="cc-text-secondary">
-                                Próxima: <span className="font-semibold cc-text-primary">{nextProvider}</span>{" "}
-                                {summary.next.cycle.days === 0 ? "vence hoy" : `en ${summary.next.cycle.days} ${summary.next.cycle.days === 1 ? "día" : "días"}`}
-                            </p>
-                        )}
-                    </div>
+                    {summary.overdue > 0 && (
+                        <p className="text-sm font-semibold" style={{ color: "var(--cc-danger-fg)" }}>{summary.overdue} {summary.overdue === 1 ? "vencida" : "vencidas"}</p>
+                    )}
                 </div>
+            )}
+            {next?.cycle.dueDate && (
+                <p className="mt-2 text-sm cc-text-secondary">
+                    {next.cycle.source === "day" ? "Próxima fecha estimada" : "Próximo vencimiento registrado"}: {nextProvider} · {formatFinanceDate(next.cycle.dueDate)}
+                </p>
             )}
             <p className="mt-2 flex items-center gap-1.5 text-xs cc-text-tertiary"><BellRing className="h-3.5 w-3.5" /> {reminderNote}</p>
         </section>
