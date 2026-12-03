@@ -101,6 +101,8 @@ export const AGENT_COVERAGE: Record<string, AgentCoverage> = {
     'serviceRequestsService.reschedule': { tool: 'update_service_request_status' },
     'POST /api/polls': { tool: 'create_poll' },
     'POST /api/service-requests': { tool: 'request_service' },
+    'POST /api/personal-technician-jobs': { gap: 'Falta que CoCo pida un técnico para una cuenta personal (fuera de una comunidad); request_service solo cubre la red del condominio.' },
+    'PATCH /api/personal-technician-jobs': { gap: 'Falta que CoCo acepte la cotización o cancele el pedido de un técnico personal.' },
     'PATCH /api/service-requests/[id]/status': { tool: 'update_service_request_status' },
     'POST /api/reviews': { tool: 'rate_provider' },
     'CocoCasesService.updateStatus': { tool: 'update_case_status' },
@@ -230,6 +232,7 @@ export const AGENT_COVERAGE: Record<string, AgentCoverage> = {
 
     'POST /api/provider-portal/[token]/media': PORTAL,
     'PATCH /api/provider-portal/[token]/requests/[requestId]': PORTAL,
+    'PATCH /api/provider-portal/[token]/personal-jobs': PORTAL,
 
     // ── Conserjería ─────────────────────────────────────────────────────────
     'POST /api/concierge/visit-notify': { tool: 'register_visitor' },
