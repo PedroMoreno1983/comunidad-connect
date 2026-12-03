@@ -28,6 +28,7 @@ export * from './api/auth-providers';
 export * from './api/push';
 export * from './api/documents';
 export * from './api/utilities';
+export * from './api/health';
 export * from './api/boats';
 export * from './api/bills-inbox';
 export * from './api/personal-technician-jobs';

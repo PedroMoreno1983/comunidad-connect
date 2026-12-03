@@ -8,6 +8,7 @@
 export * from './types/amenities';
 export * from './types/coco';
 export * from './types/finance';
+export * from './types/health';
 export * from './types/maintenance';
 export * from './types/marketing';
 export * from './types/platform';

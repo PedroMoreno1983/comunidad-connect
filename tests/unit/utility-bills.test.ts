@@ -12,7 +12,7 @@ import {
     UTILITY_PROVIDERS, UTILITY_SERVICES, daysBetween, matchUtilityProvider, nextDueDate, normalizeCustomerNumber, utilityAmountWarning,
 } from '@/lib/utilities/providers';
 import { buildUtilityEmailReminders, buildUtilityReminders, type UtilityReminderAccount } from '@/lib/utilities/reminders';
-import { compareBillCycles, currentBillCycle } from '@/lib/utilities/billCycle';
+import { compareBillCycles, currentBillCycle, summarizeBillCycles } from '@/lib/utilities/billCycle';
 import { nextPaymentHistory, validateAccountInput } from '@/lib/utilities/residentAccounts';
 import { parseUtilityFields } from '@/lib/finance/expenseDocumentExtractor';
 
@@ -66,7 +66,7 @@ describe('avisos de vencimiento', () => {
 
     it('avisa 3 días antes y el mismo día, y no otros días', () => {
         expect(buildUtilityReminders([account], '2026-11-18')).toHaveLength(1);
-        expect(buildUtilityReminders([account], '2026-11-21')[0].title).toBe('Hoy vence tu cuenta de luz');
+        expect(buildUtilityReminders([account], '2026-11-21')[0].title).toBe('Recordatorio estimado: cuenta de luz');
         expect(buildUtilityReminders([account], '2026-11-19')).toHaveLength(0);
     });
 
@@ -75,12 +75,12 @@ describe('avisos de vencimiento', () => {
         expect(buildUtilityReminders([{ ...account, lastPaidPeriod: '2026-10' }], '2026-11-18')).toHaveLength(1);
     });
 
-    it('usa la fecha de la boleta mientras está vigente y después vuelve al día habitual', () => {
+    it('usa la fecha de la boleta y separa los avisos estimados de los vencimientos registrados', () => {
         const dated = { ...account, billDueDate: '2026-11-25', dueDay: 21 };
         expect(buildUtilityReminders([dated], '2026-11-22')).toHaveLength(1);
         expect(buildUtilityReminders([{ ...dated, lastPaidBillDueDate: '2026-11-25' }], '2026-11-25')).toHaveLength(0);
         // Boleta impaga de hace más de 20 días: avisa el ciclo siguiente (21-dic), no se queda pegada.
-        expect(buildUtilityReminders([dated], '2026-12-18')[0].body).toContain('21');
+        expect(buildUtilityReminders([dated], '2026-12-18')[0].body).toContain('fecha estimada: 21');
         // Boleta pagada: el mes siguiente vuelve a avisar.
         expect(buildUtilityReminders([{ ...dated, lastPaidBillDueDate: '2026-11-25' }], '2026-12-18')).toHaveLength(1);
     });
@@ -127,6 +127,28 @@ describe('ciclo de la cuenta', () => {
     it('pagada y vencida, pasa al mes siguiente usando el día de la boleta', () => {
         const cycle = currentBillCycle({ ...base, billDueDate: '2026-12-10', billAmount: 30_000, lastPaidBillDueDate: '2026-12-10' }, '2026-12-11');
         expect(cycle).toMatchObject({ source: 'day', dueDate: '2027-01-10', paid: false, amount: null, lastAmount: 30_000 });
+    });
+
+    it('mantiene el monto y el vencimiento registrado después de 20 días impaga', () => {
+        const cycle = currentBillCycle({ ...base, dueDay: 12, billDueDate: '2026-11-12', billAmount: 12_000 }, '2026-12-03');
+        expect(cycle).toMatchObject({ source: 'bill', state: 'overdue', dueDate: '2026-11-12', amount: 12_000, paid: false });
+        expect(summarizeBillCycles([{ cycle }])).toMatchObject({ pending: 1, total: 12_000, overdue: 1, undated: 0 });
+    });
+
+    it('cuenta la boleta sin fecha y no confunde una estimación con otra deuda', () => {
+        const bill = currentBillCycle({ ...base, dueDay: 10, billAmount: 12_000 }, '2026-12-03');
+        const estimate = currentBillCycle({ ...base, dueDay: 15 }, '2026-12-03');
+        expect(bill).toMatchObject({ source: 'bill', dueDate: null, state: 'undated', amount: 12_000, period: null, paid: false });
+        expect(summarizeBillCycles([{ cycle: bill }, { cycle: estimate }])).toMatchObject({
+            pending: 1, total: 12_000, undated: 1, overdue: 0, next: { cycle: { source: 'day' } },
+        });
+        expect(summarizeBillCycles([{ cycle: estimate }])).toMatchObject({ pending: 0, total: 0 });
+    });
+
+    it('identifica una boleta sin vencimiento marcada por su período registrado', () => {
+        const cycle = currentBillCycle({ ...base, billAmount: 12_000, billPeriod: '2026-11', lastPaidPeriod: '2026-11' }, '2026-12-03');
+        expect(cycle).toMatchObject({ source: 'bill', dueDate: null, state: 'paid', period: '2026-11' });
+        expect(summarizeBillCycles([{ cycle }])).toMatchObject({ pending: 0, total: 0 });
     });
 
     it('ordena vencidas primero y pagadas al final', () => {

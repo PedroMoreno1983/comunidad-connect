@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { ArrowRight, Store, Users, Wrench, Zap } from "lucide-react";
+import { ArrowRight, HeartPulse, Store, Users, Wrench, Zap } from "lucide-react";
 import { DisplayHeading, Eyebrow } from "@/components/cc/Eyebrow";
 
 const features = [
+    { href: "/resident/salud", name: "Mi plan de salud", icon: HeartPulse, description: "Compara estimaciones de isapre, Fonasa y seguros.", action: "Comparar planes" },
     { href: "/resident/supermercado", name: "Supermercado", icon: Store, description: "Arma tu lista y compara precios antes de comprar.", action: "Comparar mi lista" },
     { href: "/resident/servicios", name: "Cuentas", icon: Zap, description: "Organiza tus cuentas de luz, agua, gas, internet, TAG y celular.", action: "Ver mis cuentas" },
     { href: "/services", name: "Técnicos", icon: Wrench, description: "Explora la red Convive de electricidad, gasfitería y otros oficios.", action: "Encontrar un técnico" },
@@ -20,7 +21,7 @@ export function PersonalHome({ name }: { name?: string }) {
                     ¿Qué quieres resolver hoy? Organiza tu hogar desde Convive, incluso si tu edificio aún no está vinculado.
                 </p>
             </header>
-            <div className="grid gap-4 md:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-2">
                 {features.map(({ href, name: featureName, icon: Icon, description, action }) => (
                     <Link key={href} href={href} className="group flex flex-col rounded-2xl border bg-[var(--cc-paper)] p-5 transition-colors hover:bg-paper-warm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--cc-copper)]" style={{ borderColor: "var(--cc-line)" }}>
                         <Icon size={22} style={{ color: "var(--cc-copper)" }} aria-hidden="true" />

@@ -15,7 +15,7 @@ import { todayInChile, formatFinanceDate } from "@/lib/finance/chileDates";
 import { formatBillPeriod } from "@/lib/utilities/personalBill";
 import { prepareBillUpload } from "@/lib/utilities/prepareBillPhoto";
 import { handleExternalLinkClick } from "@/lib/native/externalBrowser";
-import { compareBillCycles, currentBillCycle, type BillCycle } from "@/lib/utilities/billCycle";
+import { compareBillCycles, currentBillCycle, summarizeBillCycles, type BillCycle } from "@/lib/utilities/billCycle";
 import {
     UTILITY_PROVIDERS, UTILITY_SERVICES, UTILITY_SERVICE_LABELS, findUtilityProvider, normalizeCustomerNumber,
 } from "@/lib/utilities/providers";
@@ -29,8 +29,9 @@ const fieldStyle = { borderColor: "var(--cc-line)", background: "var(--cc-paper-
 const money = (value: number) => `$${value.toLocaleString("es-CL")}`;
 
 function statusText(cycle: BillCycle): string {
-    if (cycle.paid) return cycle.dueDate ? `Pagada · vencía el ${formatFinanceDate(cycle.dueDate)}` : "Pagada este mes";
+    if (cycle.paid) return "Marcada como pagada";
     if (!cycle.dueDate || cycle.days === null) return "Sin fecha de vencimiento";
+    if (cycle.source === "day") return "Vencimiento estimado: " + formatFinanceDate(cycle.dueDate);
     if (cycle.days === 0) return "Vence hoy";
     if (cycle.days < 0) return `Venció el ${formatFinanceDate(cycle.dueDate)}`;
     return `Vence el ${formatFinanceDate(cycle.dueDate)} · en ${cycle.days} ${cycle.days === 1 ? "día" : "días"}`;
@@ -115,18 +116,7 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
         .map(account => ({ account, cycle: currentBillCycle(account, today) }))
         .sort((a, b) => compareBillCycles(a.cycle, b.cycle)), [accounts, today]);
 
-    const summary = useMemo(() => {
-        const pending = rows.filter(row => !row.cycle.paid && row.cycle.dueDate);
-        const known = pending.filter(row => row.cycle.amount !== null);
-        return {
-            pending: pending.length,
-            total: known.reduce((sum, row) => sum + (row.cycle.amount ?? 0), 0),
-            withoutAmount: pending.length - known.length,
-            overdue: pending.filter(row => row.cycle.state === "overdue").length,
-            next: pending.find(row => row.cycle.state !== "overdue"),
-            paid: rows.filter(row => row.cycle.paid).length,
-        };
-    }, [rows]);
+    const summary = useMemo(() => summarizeBillCycles(rows), [rows]);
 
     const providersForService = useMemo(() => UTILITY_PROVIDERS.filter(item => item.service === draft.service)
         .sort((a, b) => a.name.localeCompare(b.name, "es-CL")), [draft.service]);
@@ -260,7 +250,8 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
 
     function togglePaid(account: ResidentUtilityAccount, cycle: BillCycle) {
         setReturnPromptId(null);
-        const changes = cycle.source === "bill"
+        if (!cycle.dueDate && !cycle.period) return;
+        const changes = cycle.source === "bill" && cycle.dueDate
             ? { paidBillDueDate: cycle.paid ? null : cycle.dueDate }
             : { paidPeriod: cycle.paid ? null : cycle.period };
         void update(account, changes, cycle.paid ? "Pago desmarcado" : "Marcada como pagada");
@@ -344,6 +335,7 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
                         const busy = busyId === account.id;
                         const alert = cycle.state === "overdue" || cycle.state === "today" || cycle.state === "soon";
                         const history = account.paymentHistory ?? [];
+                        const canRecordPayment = Boolean(cycle.dueDate || cycle.period);
                         return (
                             <article key={account.id} className="rounded-2xl border p-4 sm:p-5"
                                 style={{ borderColor: alert ? statusColor(cycle) : "var(--cc-line)", background: "var(--cc-paper)" }}>
@@ -352,7 +344,9 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
                                         style={{ background: "var(--cc-paper-warm)" }}>
                                         <span className="font-semibold cc-text-primary">¿Pudiste pagar en {target?.name ?? "el portal"}?</span>
                                         <span className="flex gap-2">
-                                            <Button type="button" size="sm" disabled={busy} onClick={() => togglePaid(account, cycle)} leadingIcon={<Check className="h-3.5 w-3.5" />}>Sí, ya pagué</Button>
+                                            {canRecordPayment
+                                                ? <Button type="button" size="sm" disabled={busy} onClick={() => togglePaid(account, cycle)} leadingIcon={<Check className="h-3.5 w-3.5" />}>Sí, ya pagué</Button>
+                                                : <Button type="button" size="sm" onClick={() => { setReturnPromptId(null); openForm(account); }}>Completar datos</Button>}
                                             <Button type="button" size="sm" variant="ghost" onClick={() => setReturnPromptId(null)}>Todavía no</Button>
                                         </span>
                                     </div>
@@ -394,13 +388,13 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
                                                 <a href={target.payUrl} target="_blank" rel="noopener noreferrer" onClick={event => goPay(event, account, target.payUrl)}
                                                     className="inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-[13px] font-medium text-white"
                                                     style={{ backgroundColor: "var(--cc-brand-500)" }}>
-                                                    Pagar en {target.name} <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                                                    Ir a pagar en {target.name} <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                                                 </a>
                                             )}
                                             <Button type="button" size="sm" variant={cycle.paid ? "ghost" : "outline"} disabled={busy}
-                                                onClick={() => togglePaid(account, cycle)}
+                                                onClick={() => canRecordPayment ? togglePaid(account, cycle) : openForm(account)}
                                                 leadingIcon={cycle.paid ? undefined : <Check className="h-3.5 w-3.5" />}>
-                                                {cycle.paid ? "Deshacer" : "Ya pagué"}
+                                                {cycle.paid ? "Deshacer marca" : canRecordPayment ? "Registrar pago" : "Completar fecha o período"}
                                             </Button>
                                         </div>
                                     </div>
@@ -428,7 +422,7 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
                                     {target?.billUrl && (
                                         <a href={target.billUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 hover:underline"
                                             onClick={event => target.billUrl && handleExternalLinkClick(event, target.billUrl)}>
-                                            <ExternalLink className="h-3.5 w-3.5" /> Copia de boleta
+                                            <ExternalLink className="h-3.5 w-3.5" /> Ver boleta en {target.name}
                                         </a>
                                     )}
                                     {confirmDeleteId === account.id ? (
@@ -575,7 +569,7 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
                                 </a>
                                 {selectedProvider.billUrl && (
                                     <a href={selectedProvider.billUrl} target="_blank" rel="noopener noreferrer" className="font-semibold underline"
-                                        onClick={event => selectedProvider.billUrl && handleExternalLinkClick(event, selectedProvider.billUrl)}>Pedir copia de la boleta</a>
+                                        onClick={event => selectedProvider.billUrl && handleExternalLinkClick(event, selectedProvider.billUrl)}>Consultar boleta en {selectedProvider.name}</a>
                                 )}
                             </span>
                         </details>
@@ -590,43 +584,42 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
             )}
 
             <p className="text-xs cc-text-tertiary">
-                El pago se hace en el portal de cada empresa. Al volver te preguntamos si pagaste, para llevar tu registro.
+                Pagas fuera de Convive, en el portal de cada empresa. Convive no consulta tu saldo ni confirma el pago; puedes registrarlo al volver.
             </p>
         </div>
     );
 }
 
 function Summary({ summary, reminderNote }: {
-    summary: { pending: number; total: number; withoutAmount: number; overdue: number; next?: { account: ResidentUtilityAccount; cycle: BillCycle }; paid: number };
+    summary: ReturnType<typeof summarizeBillCycles<{ account: ResidentUtilityAccount; cycle: BillCycle }>>;
     reminderNote: string;
 }) {
-    const nextProvider = summary.next ? findUtilityProvider(summary.next.account.provider)?.name ?? summary.next.account.provider : null;
+    const next = summary.next;
+    const nextProvider = next ? findUtilityProvider(next.account.provider)?.name ?? next.account.provider : null;
     return (
         <section aria-label="Resumen" className="rounded-2xl border p-4 sm:p-5" style={{ borderColor: "var(--cc-line)", background: "var(--cc-paper-warm)" }}>
             {summary.pending === 0 ? (
-                <p className="font-semibold cc-text-primary">Estás al día{summary.paid ? ` · ${summary.paid} ${summary.paid === 1 ? "cuenta pagada" : "cuentas pagadas"}` : ""}.</p>
+                <p className="font-semibold cc-text-primary">No hay boletas pendientes registradas.</p>
             ) : (
                 <div className="flex flex-wrap items-end justify-between gap-3">
                     <div>
-                        <p className="text-xs font-semibold uppercase tracking-wide cc-text-tertiary">Por pagar</p>
-                        <p className="font-serif text-3xl leading-tight cc-text-primary">{summary.total > 0 ? money(summary.total) : `${summary.pending} ${summary.pending === 1 ? "cuenta" : "cuentas"}`}</p>
+                        <p className="text-xs font-semibold uppercase tracking-wide cc-text-tertiary">Boletas pendientes registradas</p>
+                        {summary.total > 0 && <p className="font-serif text-3xl leading-tight cc-text-primary">{money(summary.total)}</p>}
                         <p className="text-sm cc-text-secondary">
-                            {summary.total > 0 && `${summary.pending} ${summary.pending === 1 ? "cuenta" : "cuentas"}`}
-                            {summary.total > 0 && summary.withoutAmount > 0 && ` · ${summary.withoutAmount} sin monto`}
+                            {summary.pending} {summary.pending === 1 ? "boleta" : "boletas"}
+                            {summary.withoutAmount > 0 && " · " + summary.withoutAmount + " sin monto"}
+                            {summary.undated > 0 && " · " + summary.undated + " sin vencimiento"}
                         </p>
                     </div>
-                    <div className="text-sm sm:text-right">
-                        {summary.overdue > 0 && (
-                            <p className="font-semibold" style={{ color: "var(--cc-danger-fg)" }}>{summary.overdue} {summary.overdue === 1 ? "vencida" : "vencidas"}</p>
-                        )}
-                        {summary.next?.cycle.dueDate && (
-                            <p className="cc-text-secondary">
-                                Próxima: <span className="font-semibold cc-text-primary">{nextProvider}</span>{" "}
-                                {summary.next.cycle.days === 0 ? "vence hoy" : `en ${summary.next.cycle.days} ${summary.next.cycle.days === 1 ? "día" : "días"}`}
-                            </p>
-                        )}
-                    </div>
+                    {summary.overdue > 0 && (
+                        <p className="text-sm font-semibold" style={{ color: "var(--cc-danger-fg)" }}>{summary.overdue} {summary.overdue === 1 ? "vencida" : "vencidas"}</p>
+                    )}
                 </div>
+            )}
+            {next?.cycle.dueDate && (
+                <p className="mt-2 text-sm cc-text-secondary">
+                    {next.cycle.source === "day" ? "Próxima fecha estimada" : "Próximo vencimiento registrado"}: {nextProvider} · {formatFinanceDate(next.cycle.dueDate)}
+                </p>
             )}
             <p className="mt-2 flex items-center gap-1.5 text-xs cc-text-tertiary"><BellRing className="h-3.5 w-3.5" /> {reminderNote}</p>
         </section>

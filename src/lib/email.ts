@@ -450,13 +450,14 @@ export async function sendWelcomeEmail({
  * ve el aviso en la app: sin comunidad o sin push. No incluye el número
  * de cliente: el correo no debe llevar datos de la cuenta.
  */
-export async function sendUtilityDueEmail({ to, name, title, providerName, dueDate, amount }: {
+export async function sendUtilityDueEmail({ to, name, title, providerName, dueDate, amount, estimated = false }: {
     to: string;
     name: string;
     title: string;
     providerName: string;
     dueDate: string;
     amount: number | null;
+    estimated?: boolean;
 }) {
     const safeName = escapeEmailHtml(name.trim().split(/\s+/)[0] || '');
     const safeTitle = escapeEmailHtml(title);
@@ -471,7 +472,7 @@ export async function sendUtilityDueEmail({ to, name, title, providerName, dueDa
       <tr><td style="padding:22px 24px;">
         <div style="font-size:15px;font-weight:600;color:${BRAND.ink};">${safeProvider}</div>
         ${amount != null ? `<div style="font-family:${BRAND.serif};font-size:32px;line-height:1.1;color:${BRAND.ink};margin:8px 0 4px;">${formatCLP(amount)}</div>` : ''}
-        <div style="font-size:14px;font-weight:600;color:${BRAND.copperDeep};margin-top:6px;">Vence el ${formattedDue}</div>
+        <div style="font-size:14px;font-weight:600;color:${BRAND.copperDeep};margin-top:6px;">${estimated ? 'Fecha estimada:' : 'Vence el'} ${formattedDue}</div>
       </td></tr>
     </table>
     <table cellpadding="0" cellspacing="0" role="presentation">
