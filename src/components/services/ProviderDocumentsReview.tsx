@@ -17,7 +17,7 @@ const VERDICT = {
  * Revisión de documentos de un maestro: la administración de su comunidad, o
  * Convive para la Red. El chequeo automático orienta; la decisión es humana.
  */
-export function ProviderDocumentsReview({ providerId, scope }: ProviderDocumentsReviewProps) {
+export function ProviderDocumentsReview({ providerId, scope, onReviewed }: ProviderDocumentsReviewProps) {
     const [documents, setDocuments] = useState<ProviderDocument[] | null>(null);
     const [error, setError] = useState("");
     const [busy, setBusy] = useState<string | null>(null);
@@ -39,6 +39,7 @@ export function ProviderDocumentsReview({ providerId, scope }: ProviderDocuments
         try {
             await ProviderMediaService.reviewDocument(providerId, scope, documentId, approve, notes[documentId]);
             await load();
+            onReviewed?.();
         } catch (reviewError) {
             setError(reviewError instanceof Error ? reviewError.message : "No se pudo guardar la revisión.");
         } finally {

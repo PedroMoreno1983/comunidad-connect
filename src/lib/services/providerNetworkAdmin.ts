@@ -69,8 +69,32 @@ export async function listProviderNetwork(search?: string | null): Promise<Super
     const networkResult = networkRows;
     if (networkResult.error || community.error || communities.error) throw new ProviderNetworkError('No se pudo cargar la red de maestros.', 500);
     const names = new Map((communities.data || []).map(row => [String(row.id), String(row.name || 'Comunidad')]));
+    const networkProviders = (networkResult.data || []).map(row => ({ row, provider: toRow(row, names) }));
+    const externalIds = networkProviders.filter(({ row, provider }) => !provider.hasAccount && !isInternalProvider(row)).map(({ provider }) => provider.id);
+    const activation = new Map(externalIds.map(id => [id, { approvedDocuments: 0, pendingDocuments: 0, hasActiveLink: false, optedIn: false }]));
+    if (externalIds.length) {
+        const [approved, pending, links, enrollments] = await Promise.all([
+            admin.from('service_provider_documents').select('provider_id').in('provider_id', externalIds).eq('status', 'approved'),
+            admin.from('service_provider_documents').select('provider_id').in('provider_id', externalIds).eq('status', 'pending'),
+            admin.from('service_provider_links').select('provider_id').in('provider_id', externalIds).is('community_id', null)
+                .is('revoked_at', null).gt('expires_at', new Date().toISOString()),
+            admin.from('personal_technician_enrollments').select('provider_id').in('provider_id', externalIds),
+        ]);
+        if ([approved, pending, links, enrollments].some(result => result.error)) {
+            // The network can still be administered if the activation data is unavailable.
+            activation.clear();
+        } else {
+            for (const item of approved.data ?? []) activation.get(String(item.provider_id))!.approvedDocuments++;
+            for (const item of pending.data ?? []) activation.get(String(item.provider_id))!.pendingDocuments++;
+            for (const item of links.data ?? []) activation.get(String(item.provider_id))!.hasActiveLink = true;
+            for (const item of enrollments.data ?? []) activation.get(String(item.provider_id))!.optedIn = true;
+        }
+    }
     return {
-        network: (networkResult.data || []).map(row => toRow(row, names)),
+        network: networkProviders.map(({ provider }) => ({
+            ...provider,
+            personalActivation: externalIds.includes(provider.id) ? activation.get(provider.id) ?? null : undefined,
+        })),
         community: (community.data || []).filter(row => !isInternalProvider(row)).map(row => toRow(row, names)),
         communities: (communities.data || []).map(row => ({ id: String(row.id), name: String(row.name || 'Comunidad') })),
     };

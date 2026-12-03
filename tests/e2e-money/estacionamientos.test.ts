@@ -44,7 +44,7 @@ import { getReconciliation } from '@/lib/finance/reconciliationService';
 import { getFinancialStatements } from '@/lib/finance/financialStatements';
 import { getReserveFund } from '@/lib/finance/reportingService';
 import { processParkingCharge, type ParkingChargesDb } from '@/lib/payments/parkingCharges';
-import { ParkingPayoutService } from '@/lib/services/parkingPayoutService';
+import { ParkingPayoutService } from '@/lib/api';
 import { splitParkingPayout } from '@/lib/parkingPayouts/payouts';
 import { signHaulmerParams } from '@/lib/services/haulmer';
 import { POST as haulmerWebhook } from '@/app/api/webhooks/haulmer/route';

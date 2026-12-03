@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { Button } from "@/components/cc/Button";
 import { Tag } from "@/components/cc/Tag";
-import { AssemblyService } from "@/lib/services/assemblyService";
+import { AssemblyService } from "@/lib/api";
 import { MY_STATUS_COPY, STATEMENT_LINK } from "@/lib/assemblies/eligibilityCopy";
 import type { AssemblySummary, AssemblyView, AttendanceMode, VoteChoice } from "@/lib/assemblies/types";
 import {

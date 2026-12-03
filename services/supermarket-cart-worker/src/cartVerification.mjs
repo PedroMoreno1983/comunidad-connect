@@ -94,7 +94,11 @@ export function officialProductKey(store, value, hosts) {
     }
     if (store === 'Irurzun' && /^\/products\/[^/]+$/.test(path)) return 'irurzun:' + path;
     if (store === 'Unimarc' && /^\/product\/[^/]+$/.test(path)) return 'unimarc:' + path;
-    if (store === 'aCuenta' && /^\/p\/[^/]+$/.test(path)) return 'acuenta:' + path;
+    if (store === 'aCuenta' && /^\/p\/[^/]+$/.test(path)) {
+      // The public PDP slug ends with the product ID also rendered in the drawer.
+      const id = path.match(/-(\d+)$/)?.[1];
+      return id ? 'acuenta:' + id : 'acuenta:' + path;
+    }
     if ((store === 'Jumbo' || store === 'Santa Isabel' || store === 'Unimarc') && /^\/[^/]+\/p$/.test(path)) return 'vtex:' + path;
   } catch { /* An invalid or non-product URL can't be verified. */ }
   return '';
@@ -135,6 +139,10 @@ export function verifyCartRows(store, hosts, expected, rows) {
   }
   for (const row of Array.isArray(rows) ? rows : []) {
     const keys = [...new Set((Array.isArray(row.links) ? row.links : []).map(href => officialProductKey(store, href, hosts)).filter(Boolean))];
+    if (store === 'aCuenta' && typeof row.productId === 'string' && /^\d+$/.test(row.productId)) {
+      const cartKey = 'acuenta:' + row.productId;
+      if (!keys.includes(cartKey)) keys.push(cartKey);
+    }
     if (keys.length !== 1 || !Number.isInteger(row.quantity) || row.quantity < 1) {
       ambiguous = true;
       continue;
@@ -165,6 +173,20 @@ export const CART_ROWS_SCRIPT = `
     }).filter(value => value > 0))];
     return quantities.length === 1 ? quantities[0] : 0;
   };
+  if (config.acuentaDrawerRows) {
+    const drawers = query(document, ['[role="dialog"]']).filter(drawer =>
+      query(drawer, ['h1']).some(el => el.innerText.trim() === 'Carrito de compras'));
+    if (drawers.length !== 1) return null;
+    // Each actual row has a generated line ID; the enclosing public test ID
+    // exposes the same exact product ID as the PDP slug, not the display name.
+    return query(drawers[0], ['[data-testid^="product-cart-"]']).map(row => {
+      const wrapper = row.closest('[data-testid^="product-context-provider-"][data-testid$="-productInCart"]');
+      const id = wrapper && drawers[0].contains(wrapper)
+        ? wrapper.getAttribute('data-testid')?.match(/^product-context-provider-(\\d+)-productInCart$/)?.[1]
+        : null;
+      return { links: [], productId: id, quantity: quantityOf(row) };
+    });
+  }
   if (config.semanticSellerRows) {
     const seller = el => /vendido por/i.test(el.innerText || el.getAttribute('aria-label') || '');
     const productLinks = root => query(root, ['a[href]']).filter(a => {
@@ -209,3 +231,30 @@ export const CART_ROWS_SCRIPT = `
     quantity: quantityOf(row),
   }));
 `;
+
+
+/** Only increment an exactly measured PDP quantity, and stop on an unconfirmed click. */
+export async function increaseMeasuredQuantity({ target, read, click, wait, attempts = 24, waitForFirst = false }) {
+  let current = await read();
+  // The aCuenta header can update before the product spinner mounts.
+  // While its first quantity is unknown, wait without clicking again.
+  for (let i = 1; waitForFirst && current === null && i < attempts; i += 1) {
+    await wait();
+    current = await read();
+  }
+  if (!Number.isSafeInteger(current) || current < 1 || current > target) return false;
+  while (current < target) {
+    if (await read() !== current || !await click()) return false;
+    const next = current + 1;
+    let confirmed = false;
+    for (let i = 0; i < attempts; i += 1) {
+      const actual = await read();
+      if (actual === next) { confirmed = true; break; }
+      if (actual !== null && actual !== current) return false;
+      if (i < attempts - 1) await wait();
+    }
+    if (!confirmed) return false;
+    current = next;
+  }
+  return true;
+}

@@ -182,6 +182,9 @@ planificarlos aparte, no en un sprint de seguridad):**
 - Unificar la capa de acceso a datos: hoy conviven `lib/api.ts` (2024
   líneas), `lib/services/supabaseServices.ts` (1042 líneas) y 57 rutas API,
   con servicios duplicados casi nombre a nombre.
+  *(03-12-2026: `supabaseServices.ts` retirado y la interfaz pasa solo por
+  `@/lib/api`, vigilado por `qa:architecture-boundaries`. Quedan las rutas API
+  con `supabaseAdmin`.)*
 - Fragmentar los 6 archivos >1000 líneas (`lib/api.ts`,
   `reelWorkflow.ts`, `agent-center/route.ts`, `coco/tools.ts`,
   `solidaridad/page.tsx`, `supabaseServices.ts`).

@@ -141,16 +141,15 @@ Carpetas principales, agrupadas por dominio:
 - `lib/api.ts` (2000+ líneas) — capa de Services (`XxxService.metodo()`)
 - `lib/types.ts` — todos los tipos TypeScript centralizados
 
-**⚠️ Importante para entender el código:** `CLAUDE.md` dice "las páginas NO
-hacen llamadas directas a Supabase, todo pasa por `lib/api.ts`" — en la
-práctica **eso ya no es cierto en todo el código**. Existe una segunda capa
-paralela, `lib/services/supabaseServices.ts` (1000+ líneas), con servicios
-que se solapan casi nombre a nombre con los de `api.ts`
-(`AmenitiesService`/`AmenityService`, `PollsService`/`PollService`, etc.), y
-además 57 rutas en `app/api/` acceden a Supabase directamente con
-`supabaseAdmin`. Antes de agregar una función nueva, busca si ya existe en
-ambas capas para no triplicarla otra vez. Este es un ítem P2 pendiente en
-`SECURITY_AUDIT_STATUS.md`.
+**Capa de datos:** desde el 03-12-2026 la interfaz llega a los datos solo por
+`@/lib/api` (los Services viven en `src/lib/api/<dominio>.ts`). La capa
+paralela `lib/services/supabaseServices.ts` se retiró: sus services sin uso se
+borraron y los vivos pasaron a `api/concierge.ts`, `api/social.ts`,
+`api/finance.ts` y `api/polls.ts`. Lo que queda en `src/lib/services/` es
+código de servidor (rutas API y componentes de servidor), y
+`qa:architecture-boundaries` falla si una pantalla importa de ahí un módulo
+que no declare `import "server-only"`. Las rutas de `app/api/` siguen
+accediendo a Supabase con `supabaseAdmin`.
 
 Subcarpetas:
 
@@ -267,8 +266,8 @@ removidos del tracking.
 
 Cuando busques dónde vive algo, en este orden:
 1. `src/app/(dashboard)/<módulo>/page.tsx` — la UI de esa pantalla.
-2. `src/lib/api.ts` **y** `src/lib/services/supabaseServices.ts` — busca en
-   ambos, la función que necesitas puede estar en cualquiera de los dos.
+2. `src/lib/api/<dominio>.ts` — el Service de ese dominio (se importa
+   siempre desde `@/lib/api`).
 3. `src/app/api/<módulo>/route.ts` — si la página llama a un endpoint
    propio en vez de a un Service directamente.
 4. `supabase/migrations/` (grep por nombre de tabla) — para entender el

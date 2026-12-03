@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, Loader2, PencilLine, Sparkles } from "lucide-react";
 import { Button } from "@/components/cc/Button";
-import { CommitteeDigestService } from "@/lib/services/committeeDigestService";
+import { CommitteeDigestService } from "@/lib/api";
 import type { CommitteeDigestRecord } from "@/lib/committeeDigest/types";
 import { periodLabel } from "@/lib/committeeDigest/week";
 import { DigestMarkdown } from "./DigestMarkdown";

@@ -286,6 +286,7 @@ export interface ProviderDocumentsReviewProps {
   providerId: string;
   /** 'superadmin' para maestros de la Red Convive. */
   scope: 'admin' | 'superadmin';
+  onReviewed?: () => void;
 }
 
 /** Quién cambia fotos o documentos de un maestro: un usuario (id) o el maestro con su enlace (id null). */
@@ -316,6 +317,12 @@ export interface NetworkProviderRow {
   communityId: string | null;
   communityName: string | null;
   hasAccount: boolean;
+  personalActivation?: {
+    approvedDocuments: number;
+    pendingDocuments: number;
+    hasActiveLink: boolean;
+    optedIn: boolean;
+  } | null;
 }
 
 export interface NetworkProviderInput {

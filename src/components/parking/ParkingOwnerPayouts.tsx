@@ -8,7 +8,7 @@ import { useToast } from "@/components/ui/Toast";
 import { SkeletonList } from "@/components/ui/Skeleton";
 import { formatCurrency } from "@/lib/utils";
 import { parkingErrorMessage } from "@/lib/parking";
-import { ParkingPayoutService } from "@/lib/services/parkingPayoutService";
+import { ParkingPayoutService } from "@/lib/api";
 import {
   CHILEAN_BANKS,
   PARKING_BANK_ACCOUNT_TYPE_LABELS,
