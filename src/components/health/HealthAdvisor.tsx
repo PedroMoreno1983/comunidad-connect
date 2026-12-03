@@ -368,7 +368,6 @@ function QuoteCard({ quote, title, highlight }: { quote: HealthPlanQuote; title:
             </div>
             <p className="text-sm cc-text-secondary">
                 {quote.outOfPocketClp > 0 ? `${money(quote.outOfPocketClp)} sobre el 7% referencial` : `Sin monto adicional sobre el 7% referencial en esta estimación`}
-                {quote.coverageScore !== null && ` · índice orientativo ${quote.coverageScore}/100`}
             </p>
             {quote.reasons.map(reason => <p key={reason} className="text-sm font-medium cc-text-primary">{reason}</p>)}
             {quote.warnings.map(warning => (

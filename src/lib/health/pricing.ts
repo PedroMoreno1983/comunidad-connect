@@ -1,6 +1,7 @@
 import type {
     HealthAdvisorInput, HealthBeneficiary, HealthFonasaInsuranceScenario, HealthFonasaQuote, HealthPlan, HealthPlanQuote, HealthUsageProfile,
 } from '@/lib/types';
+import { hasSamePublishedCoverageBasis, publishedPercentage } from './coverageComparison';
 import { LEGAL_RATE, MINIMUM_WAGE_CLP, SUPPLEMENTARY_REFERENCE, TAXABLE_CAP_UF, TFU_BRACKETS, isapreInfo } from './rules';
 
 /**
@@ -137,9 +138,9 @@ type CoverageInputs = Pick<HealthPlan, 'coverage' | 'ambulatoryPct' | 'hospitalP
 function coverageDimensions(source: CoverageInputs): [number | null, number | null, number | null] {
     const c = !source.careMode || source.careMode === 'libre_eleccion' ? source.coverage : null;
     return [
-        c?.consultas ?? source.ambulatoryPct,
-        mean(c?.laboratorio, c?.imagenes) ?? source.ambulatoryPct,
-        mean(c?.hospitalizacion, c?.cirugia) ?? source.hospitalPct,
+        publishedPercentage(c?.consultas) ?? publishedPercentage(source.ambulatoryPct),
+        mean(publishedPercentage(c?.laboratorio), publishedPercentage(c?.imagenes)) ?? publishedPercentage(source.ambulatoryPct),
+        mean(publishedPercentage(c?.hospitalizacion), publishedPercentage(c?.cirugia)) ?? publishedPercentage(source.hospitalPct),
     ];
 }
 
@@ -161,7 +162,7 @@ export function coverageScore(source: CoverageInputs, usage: HealthUsageProfile 
 
 /** Compares published percentages, not individual benefits, caps or provider networks. */
 export function hasComparableCoverage(candidate: HealthPlanQuote, current: HealthPlanQuote, usage: HealthUsageProfile = DEFAULT_USAGE): boolean {
-    if (candidate.plan.careMode !== current.plan.careMode) return false;
+    if (!hasSamePublishedCoverageBasis(current.plan, candidate.plan)) return false;
     const candidateCoverage = coverageDimensions(candidate.plan);
     const currentCoverage = coverageDimensions(current.plan);
     const weights = [usage.consultas, usage.examenes, usage.hospitalizacion];
@@ -211,7 +212,7 @@ const money = (value: number) => `$${Math.round(value).toLocaleString('es-CL')}`
 
 /**
  * Hasta tres alternativas distintas, cada una con su razón:
- * - ahorro: la más barata con cobertura parecida o mejor que la actual;
+ * - ahorro: la de menor precio con indicadores publicados en la misma modalidad y período;
  * - equilibrio: la mejor cobertura por peso pagado;
  * - más cobertura: la que más cubre sin subir más de 30% (o de 2 UF sin plan actual).
  * Sin plan actual, la referencia es el 7% legal.
@@ -233,21 +234,21 @@ export function pickAlternatives(quotes: HealthPlanQuote[], current: HealthPlanQ
     if (cheapest && cheapest.monthlyClp < referencePrice) {
         const saving = referencePrice - cheapest.monthlyClp;
         take(cheapest, current
-            ? `En catálogo, ${money(saving)} menos al mes, con porcentajes publicados comparables. Confirma red, topes y precio final.`
+            ? `En catálogo, ${money(saving)} menos al mes, en la misma modalidad y período de catálogo. Eso no confirma la misma red, prestaciones ni copagos.`
             : 'El precio estimado de catálogo está bajo la referencia del 7%. La isapre confirma el mínimo contractual; no implica un excedente.');
     } else if (cheapest) {
-        take(cheapest, current ? 'El menor precio estimado con porcentajes publicados comparables.' : 'El menor precio estimado entre las opciones con datos de cobertura para tus filtros.');
+        take(cheapest, current ? 'El menor precio estimado entre las opciones de modalidad y período comparables que pasaron el filtro de porcentajes publicados.' : 'El menor precio estimado entre las opciones con datos de cobertura para tus filtros.');
     }
 
     const value = [...scored].sort((a, b) => (b.coverageScore ?? 0) / b.monthlyClp - (a.coverageScore ?? 0) / a.monthlyClp)[0];
-    take(value, `Relación entre precio estimado e índice orientativo de cobertura: ${value?.coverageScore ?? 0}/100.`);
+    take(value, 'Opción para explorar por precio y porcentajes publicados. No es una recomendación de cambio.');
 
     const ceiling = current ? current.monthlyClp * 1.3 : legalClp + 2 * ufValue;
     const best = scored.filter(quote => quote.monthlyClp <= ceiling)
         .sort((a, b) => (b.coverageScore ?? 0) - (a.coverageScore ?? 0) || a.monthlyClp - b.monthlyClp)[0];
     if (best && (referenceScore === null || (best.coverageScore ?? 0) > referenceScore)) {
         const diff = best.monthlyClp - referencePrice;
-        take(best, `Índice orientativo de cobertura: ${best.coverageScore}/100. Precio estimado: ${diff >= 0 ? `${money(diff)} más` : `${money(-diff)} menos`} al mes que la referencia.`);
+        take(best, `Porcentajes publicados altos para los usos seleccionados. Precio estimado: ${diff >= 0 ? `${money(diff)} más` : `${money(-diff)} menos`} al mes que la referencia.`);
     }
     return picked.slice(0, 3);
 }

@@ -1,7 +1,9 @@
 "use client";
 
+import { HealthCoverageChange } from "./HealthCoverageChange";
 import { useState } from "react";
 import { healthAnnualCost, parseAnnualCopaysClp } from "@/lib/health/annualCosts";
+import { publishedPercentage } from "@/lib/health/coverageComparison";
 import { isapreInfo } from "@/lib/health/rules";
 import type { HealthAdvice, HealthAnnualScenario, HealthCareMode, HealthCurrentSituation, HealthPlanQuote } from "@/lib/types/health";
 
@@ -36,7 +38,8 @@ function period(value: string | null | undefined) {
 }
 
 function percentage(value: number | null) {
-    return value == null || !Number.isFinite(value) ? missing : `${decimal.format(value)} %`;
+    const pct = publishedPercentage(value);
+    return pct === null ? missing : `${decimal.format(pct)} %`;
 }
 
 function planOption(quote: HealthPlanQuote, heading: string, reportedClp?: number | null) {
@@ -51,6 +54,7 @@ function planOption(quote: HealthPlanQuote, heading: string, reportedClp?: numbe
         heading,
         title: `${plan.isapreName} · ${plan.name}`,
         code: plan.code,
+        plan,
         monthlyClp: reportedClp ?? quote.monthlyClp,
         source: reportedClp == null ? "estimación de catálogo" : "informado por ti",
         website: isapreInfo(plan.isapreCode)?.website,
@@ -75,6 +79,7 @@ function comparisonOptions(advice: HealthAdvice, situation: HealthCurrentSituati
         heading: situation === "fonasa" ? "Tu cobertura actual" : "Fonasa",
         title: `Fonasa · tramo referencial ${advice.fonasa.tramo}`,
         code: "",
+        plan: null,
         monthlyClp: advice.fonasa.monthlyClp,
         source: "aporte calculado",
         website: "https://www.fonasa.gob.cl",
@@ -89,6 +94,7 @@ function comparisonOptions(advice: HealthAdvice, situation: HealthCurrentSituati
             heading: "Tu plan actual",
             title: "Plan sin identificar",
             code: "",
+            plan: null,
             monthlyClp: reported,
             source: "informado por ti",
             website: undefined,
@@ -152,6 +158,12 @@ export function HealthComparisonTable({ advice, situation }: { advice: HealthAdv
                         <article key={column.key} className="min-w-0 space-y-2 rounded-xl border p-3 sm:p-4" style={border}>
                             <p className="text-xs font-semibold uppercase cc-text-secondary">{column.heading}</p>
                             <h4 className="break-words font-semibold cc-text-primary">{column.title}</h4>
+                            {column.plan && situation === "isapre" && column.key !== baseline?.key && (
+                                <HealthCoverageChange current={advice.current?.plan ?? null} candidate={column.plan} />
+                            )}
+                            {baseline && column.key !== baseline.key && (situation === "fonasa" || column.key === "fonasa") && (
+                                <p className="text-sm cc-text-secondary">Fonasa e isapre no se comparan por porcentajes. Revisa la modalidad de atención y confirma dónde te puedes atender.</p>
+                            )}
                             <p className="text-sm cc-text-secondary">
                                 {fixedClp === null ? "Falta el valor mensual" : `${clp.format(fixedClp)} al año sin copagos · ${column.source}`}
                             </p>

@@ -84,6 +84,6 @@ describe('Health comparison verdict', () => {
         const candidate = { ...current, plan: { ...plan, careMode: 'cerrado' as const }, monthlyClp: 100_000 };
         const verdict = verdictFor(current, null, [candidate], 70_000, undefined);
         expect(verdict).not.toContain('menor al mes');
-        expect(verdict).toContain('No identificamos un ahorro claro');
+        expect(verdict).toContain('no garantiza menor gasto ni la misma cobertura');
     });
 });

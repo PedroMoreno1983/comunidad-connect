@@ -10,6 +10,7 @@ import { SkeletonCard } from "@/components/ui/Skeleton";
 import { Eyebrow, DisplayHeading } from "@/components/cc/Eyebrow";
 import { useToast } from "@/components/ui/Toast";
 import { PersonalBillInbox } from "@/components/utilities/PersonalBillInbox";
+import { UtilityPaymentHistory } from "@/components/utilities/UtilityPaymentHistory";
 import { UtilityPaymentHandoff } from "@/components/utilities/UtilityPaymentHandoff";
 import { UtilityAccountsService } from "@/lib/api";
 import { todayInChile, formatFinanceDate } from "@/lib/finance/chileDates";
@@ -85,7 +86,6 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
     const [visionFile, setVisionFile] = useState<File | null>(null);
     const [remindersEnabled, setRemindersEnabled] = useState(false);
     const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-    const [historyId, setHistoryId] = useState<string | null>(null);
     const [paymentOutId, setPaymentOutId] = useState<string | null>(null);
     const [returnPromptId, setReturnPromptId] = useState<string | null>(null);
     const formRef = useRef<HTMLFormElement>(null);
@@ -327,6 +327,11 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
                         openForm();
                         requestAnimationFrame(() => formRef.current?.querySelector<HTMLSelectElement>("select")?.focus());
                     }} leadingIcon={<Plus className="h-4 w-4" />}>Ingresar a mano</Button>
+                    {accounts.length > 0 && (
+                        <a href="#historial-pagos" className="inline-flex min-h-10 items-center gap-2 rounded-md px-3 text-sm font-medium cc-text-secondary hover:underline">
+                            <History className="h-4 w-4" aria-hidden="true" /> Ver historial de pagos
+                        </a>
+                    )}
                 </div>
             )}
 
@@ -349,7 +354,6 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
                         const Icon = SERVICE_ICONS[account.service];
                         const busy = busyId === account.id;
                         const alert = cycle.state === "overdue" || cycle.state === "today" || cycle.state === "soon";
-                        const history = account.paymentHistory ?? [];
                         const canRecordPayment = Boolean(cycle.dueDate || cycle.period);
                         return (
                             <article key={account.id} className="rounded-2xl border p-4 sm:p-5"
@@ -425,12 +429,6 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
                                         {account.remindersEnabled ? <BellRing className="h-3.5 w-3.5" /> : <BellOff className="h-3.5 w-3.5" />}
                                         {account.remindersEnabled ? "Avisos activados" : "Avisos apagados"}
                                     </button>
-                                    {history.length > 0 && (
-                                        <button type="button" className="flex items-center gap-1 hover:underline" aria-expanded={historyId === account.id}
-                                            onClick={() => setHistoryId(current => current === account.id ? null : account.id)}>
-                                            <History className="h-3.5 w-3.5" /> Pagos ({history.length})
-                                        </button>
-                                    )}
                                     {target?.billUrl && (
                                         <a href={target.billUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 hover:underline"
                                             onClick={event => target.billUrl && handleExternalLinkClick(event, target.billUrl)}>
@@ -439,7 +437,7 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
                                     )}
                                     {confirmDeleteId === account.id ? (
                                         <span className="ml-auto flex items-center gap-2">
-                                            <span className="cc-text-primary">¿Quitar esta cuenta?</span>
+                                            <span className="cc-text-primary">¿Quitar esta cuenta y su historial?</span>
                                             <button type="button" className="font-semibold hover:underline" style={{ color: "var(--cc-danger-fg)" }} disabled={busy} onClick={() => void remove(account)}>Sí, quitar</button>
                                             <button type="button" className="hover:underline" onClick={() => setConfirmDeleteId(null)}>No</button>
                                         </span>
@@ -451,18 +449,6 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
                                     )}
                                 </div>
 
-                                {historyId === account.id && history.length > 0 && (
-                                    <ul className="mt-3 space-y-1 text-sm cc-text-secondary">
-                                        {history.map(item => (
-                                            <li key={`${item.period}-${item.paidAt}`} className="flex flex-wrap justify-between gap-2">
-                                                <span className="capitalize cc-text-primary">{formatBillPeriod(item.period) ?? item.period}</span>
-                                                <span>
-                                                    {item.amount != null && `${money(item.amount)} · `}registrada por ti el {formatFinanceDate(item.paidAt)}
-                                                </span>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                )}
                             </article>
                         );
                     })}
@@ -634,6 +620,7 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
                 </form>
             )}
 
+            {!loading && accounts.length > 0 && <UtilityPaymentHistory accounts={accounts} />}
             <PersonalBillInbox onAccountsChanged={() => void load()} />
             <p className="text-xs cc-text-tertiary">
                 Pagas fuera de Convive, en el portal de cada empresa. Convive no consulta tu saldo ni confirma el pago; puedes registrarlo al volver.

@@ -1,3 +1,4 @@
+import { normalizeHealthPlanName } from './catalogText';
 import type { HealthCareMode, HealthCoverageSummary } from '../types/health';
 
 /**
@@ -88,7 +89,7 @@ export function parsePlanLine(line: string): HealthPlanRow | null {
     return {
         isapre_code: isapre,
         plan_code: c[2].trim().slice(0, 100),
-        name: c[3].trim().slice(0, 100),
+        name: normalizeHealthPlanName(c[3].trim()).slice(0, 100),
         period: c[0].trim(),
         selling,
         care_mode: careMode(c[11]),

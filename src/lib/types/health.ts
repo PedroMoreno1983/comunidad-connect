@@ -144,3 +144,15 @@ export interface HealthPlanSearchResult {
 
 export type HealthCurrentSituation = 'isapre' | 'fonasa' | 'none';
 export type HealthAnnualScenario = 'low' | 'higher';
+
+export type HealthCoverageComparisonBlock = 'unidentified' | 'different_mode' | 'different_period';
+
+export interface HealthPublishedCoverageDelta {
+    current: number;
+    candidate: number;
+    points: number;
+}
+
+export type HealthPublishedCoverageComparison =
+    | { status: HealthCoverageComparisonBlock }
+    | { status: 'same_basis'; ambulatory: HealthPublishedCoverageDelta | null; hospital: HealthPublishedCoverageDelta | null };

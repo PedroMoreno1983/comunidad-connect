@@ -10,6 +10,7 @@ import {
     eligiblePlans, fonasaInsuranceScenarios, fonasaQuote, hasComparableCoverage, legalContributionClp, networkHospitalPct, pickAlternatives, quotePlan,
 } from './pricing';
 import { FALLBACK_UF, HEALTH_DISCLAIMER, HEALTH_SOURCES, ISAPRES, isapreInfo } from './rules';
+import { normalizeHealthPlanName } from './catalogText';
 
 /**
  * Asesor de salud del lado del servidor: lee los planes que carga
@@ -35,7 +36,7 @@ function mapPlan(row: PlanRow): HealthPlan {
         isapreCode: row.isapre_code,
         isapreName: isapreInfo(row.isapre_code)?.name ?? `Isapre ${row.isapre_code}`,
         code: row.plan_code,
-        name: row.name,
+        name: normalizeHealthPlanName(row.name),
         selling: row.selling,
         careMode: (['libre_eleccion', 'preferente', 'cerrado'].includes(row.care_mode) ? row.care_mode : 'libre_eleccion') as HealthCareMode,
         regions: row.regions ?? [],
@@ -109,7 +110,7 @@ export async function searchHealthPlans(query: string, isapreCode?: number): Pro
     if (error) throw error;
     return (data ?? []).map(row => ({
         isapreCode: row.isapre_code, isapreName: isapreInfo(row.isapre_code)?.name ?? `Isapre ${row.isapre_code}`,
-        code: row.plan_code, name: row.name, selling: row.selling, basePrice: Number(row.base_price), priceUnit: row.price_unit,
+        code: row.plan_code, name: normalizeHealthPlanName(row.name), selling: row.selling, basePrice: Number(row.base_price), priceUnit: row.price_unit,
     }));
 }
 
@@ -173,9 +174,9 @@ export function verdictFor(current: HealthPlanQuote | null, reportedClp: number 
         const comparable = alternatives.find(item => current.monthlyClp - item.monthlyClp >= 5000 && hasComparableCoverage(item, current, usage));
         const parts = [`${label} ${money(current.monthlyClp)} al mes.`];
         if (comparable) {
-            parts.push(`${comparable.plan.isapreName} «${comparable.plan.name}» tiene una estimación ${money(current.monthlyClp - comparable.monthlyClp)} menor al mes y porcentajes publicados comparables. Confirma prestadores y topes antes de decidir.`);
+            parts.push(`${comparable.plan.isapreName} «${comparable.plan.name}» tiene una estimación ${money(current.monthlyClp - comparable.monthlyClp)} menor al mes en la misma modalidad y período de catálogo. Eso no significa que la red, los topes o los copagos sean iguales.`);
         } else {
-            parts.push('No identificamos un ahorro claro con porcentajes de cobertura comparables en las alternativas mostradas.');
+            parts.push('Revisa el costo y las condiciones por separado: un menor precio publicado no garantiza menor gasto ni la misma cobertura.');
         }
         return parts.join(' ');
     }
