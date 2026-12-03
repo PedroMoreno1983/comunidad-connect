@@ -3,7 +3,7 @@ import { createServerClient } from "@supabase/ssr";
 import { isAuthenticatedPanelPath, isPublicAnalyticsPath } from "@/lib/analytics/publicSite";
 import { isSuperAdminEmail } from "@/lib/security/superadmin";
 import { resolveProductCapabilities } from "@/lib/productCapabilities";
-import { homePathForRole, isDashboardPathAllowedForRole, isPersonalDashboardPath } from "@/lib/roleAccess";
+import { choseWithoutCommunity, homePathForRole, isDashboardPathAllowedForRole, isPersonalDashboardPath } from "@/lib/roleAccess";
 import { SUPERMARKET_DIRECT_IMAGE_HOSTS } from "@/lib/supermarketImageSources";
 
 const SUPERMARKET_DIRECT_IMAGE_CSP = SUPERMARKET_DIRECT_IMAGE_HOSTS
@@ -135,7 +135,9 @@ export async function proxy(req: NextRequest) {
 
   const role = typeof profile?.role === "string" ? profile.role : "resident";
   if (profile && !profile.community_id) {
-    if (role !== "resident") {
+    // Sin comunidad: primero se le pide vincularla. Solo si eligió seguir sin
+    // comunidad (o se registró como cuenta personal) entra al modo personal.
+    if (role !== "resident" || !choseWithoutCommunity(user.app_metadata)) {
       return secureResponse(NextResponse.redirect(new URL("/bienvenida", req.url)), nonce);
     }
     if (!isPersonalDashboardPath(pathname)) {

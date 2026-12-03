@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { homePathForRole, isDashboardPathAllowedForRole, isPersonalDashboardPath, postLoginPath } from "@/lib/roleAccess";
+import { choseWithoutCommunity, homePathForRole, isDashboardPathAllowedForRole, isPersonalDashboardPath, postLoginPath } from "@/lib/roleAccess";
 
 describe("roleAccess", () => {
     it.each([
@@ -18,13 +18,29 @@ describe("roleAccess", () => {
         expect(homePathForRole("resident")).toBe("/home");
     });
 
-    it("limits accounts without a community to home, personal tools and profile", () => {
-        for (const path of ["/home", "/resident/servicios", "/resident/supermercado", "/resident/supermercado/comparador", "/profile", "/privacy-center"]) {
+    it("limits accounts without a community to home, personal tools, CoCo, Maestros and profile", () => {
+        for (const path of [
+            "/home", "/resident/servicios", "/resident/supermercado", "/resident/supermercado/comparador", "/profile", "/privacy-center",
+            "/chat", "/resident/salud", "/services", "/services/gasfiteria", "/services/provider/abc",
+        ]) {
             expect(isPersonalDashboardPath(path)).toBe(true);
         }
-        for (const path of ["/expenses", "/resident/consumo", "/resident/services-other", "/admin", "/agent-center", "/chat"]) {
+        for (const path of [
+            "/expenses", "/resident/consumo", "/resident/services-other", "/admin", "/agent-center", "/marketplace", "/estacionamientos",
+            // Pedir un servicio y el panel del maestro necesitan comunidad.
+            "/services/my-requests", "/services/register", "/services/provider-dashboard",
+            "/resident/supermercadox", "/servicesx",
+        ]) {
             expect(isPersonalDashboardPath(path)).toBe(false);
         }
+    });
+
+    it("only treats the account as personal once the person chose to continue without a community", () => {
+        expect(choseWithoutCommunity({ personal_signup: true })).toBe(true);
+        // Entró con Google y aún no eligió: va a /bienvenida.
+        expect(choseWithoutCommunity({ provider: "google" })).toBe(false);
+        expect(choseWithoutCommunity(null)).toBe(false);
+        expect(choseWithoutCommunity({ personal_signup: "true" })).toBe(false);
     });
 
     it("blocks concierge from resident finance routes", () => {

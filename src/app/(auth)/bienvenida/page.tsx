@@ -75,6 +75,29 @@ export default function WelcomePage() {
         }
     };
 
+    const continuePersonal = async () => {
+        setMessage("");
+        if (!acceptTerms || !acceptPrivacy) {
+            setMessage("Para seguir, acepta los términos y confirma que leíste la política de privacidad.");
+            return;
+        }
+        setLoading(true);
+        try {
+            const { ok, error } = await AuthProvidersService.continueWithoutCommunity({ acceptTerms, acceptPrivacy });
+            if (!ok && error !== "Tu cuenta ya tiene un edificio.") {
+                setMessage(error || "No se pudo completar.");
+                return;
+            }
+            // Recarga completa: el proxy vuelve a leer la cuenta, ya con la elección guardada.
+            // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+            window.location.assign("/home");
+        } catch {
+            toast({ title: "Error", description: "No se pudo completar. Intenta de nuevo.", variant: "destructive" });
+        } finally {
+            setLoading(false);
+        }
+    };
+
     return (
         <main className="min-h-screen flex items-center justify-center p-6" style={{ background: "var(--cc-ivory)" }}>
             <form onSubmit={submit} className="w-full max-w-[400px] space-y-5">
@@ -85,6 +108,7 @@ export default function WelcomePage() {
                         <em style={{ color: "var(--cc-copper)", fontStyle: "italic" }}>edificio?</em>
                     </DisplayHeading>
                     {email && <p className="mt-2 text-xs text-slate-600">Entraste como {email}.</p>}
+                    <p className="mt-2 text-sm text-slate-600">Vincula tu comunidad para ver gastos comunes, reservas, avisos y más. Si no vives en un condominio, puedes seguir con una cuenta personal (abajo).</p>
                 </div>
 
                 {mode === "invite" && invite && (
@@ -157,7 +181,18 @@ export default function WelcomePage() {
                     {loading ? <Loader2 size={16} className="animate-spin" /> : null}
                     Entrar a mi edificio <ArrowRight size={15} />
                 </button>
-                <Link href="/home" className="block text-center text-sm font-semibold underline">Volver a Inicio</Link>
+                <div className="space-y-2 rounded-xl border p-4" style={{ borderColor: "var(--cc-line-strong)", background: "var(--cc-paper)" }}>
+                    <p className="text-sm font-semibold" style={{ color: "var(--cc-ink)" }}>¿No vives en un condominio o prefieres vincularlo después?</p>
+                    <p className="text-xs text-slate-600">
+                        Con una cuenta personal tienes Cuentas (luz, agua, gas y más), Supermercado, Maestros de confianza y CoCo.
+                        Puedes sumar tu comunidad cuando quieras.
+                    </p>
+                    <button type="button" disabled={loading} onClick={() => void continuePersonal()}
+                        className="inline-flex w-full items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold disabled:opacity-50"
+                        style={{ borderColor: "var(--cc-ink)", color: "var(--cc-ink)" }}>
+                        Seguir sin comunidad
+                    </button>
+                </div>
             </form>
         </main>
     );

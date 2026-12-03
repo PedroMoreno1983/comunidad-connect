@@ -212,6 +212,8 @@ export interface PrivacyConsentsResponse {
 export interface ResidentNavigationContext {
   hasMarketplaceListings: boolean;
   isServiceProvider: boolean;
+  /** Hay otro residente en la comunidad: sin eso no hay con quién arrendar estacionamientos. */
+  hasOtherResidents?: boolean;
 }
 
 /** Saldo de una unidad: cuanto se le cobro, cuanto pago y cuanto debe. */

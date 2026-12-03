@@ -7,7 +7,7 @@ export const NavigationService = {
     async getResidentContext(userId: string): Promise<ResidentNavigationContext> {
         if (!userId) return { hasMarketplaceListings: false, isServiceProvider: false };
 
-        const [listingsResult, providerResult] = await Promise.all([
+        const [listingsResult, providerResult, residentsResult] = await Promise.all([
             supabase
                 .from('marketplace_items')
                 .select('id', { count: 'exact', head: true })
@@ -16,14 +16,21 @@ export const NavigationService = {
                 .from('service_providers')
                 .select('id', { count: 'exact', head: true })
                 .eq('user_id', userId),
+            // Se cuenta en el servidor: un residente no puede leer los perfiles de sus vecinos.
+            fetch('/api/resident/community-residents', { cache: 'no-store' })
+                .then(async response => response.ok ? { data: await response.json() as { hasOtherResidents?: boolean }, error: null } : { data: null, error: new Error(`HTTP ${response.status}`) })
+                .catch((error: Error) => ({ data: null, error })),
         ]);
 
         if (listingsResult.error) console.warn('[Navigation] listings context unavailable:', listingsResult.error.message);
         if (providerResult.error) console.warn('[Navigation] provider context unavailable:', providerResult.error.message);
+        if (residentsResult.error) console.warn('[Navigation] residents context unavailable:', residentsResult.error.message);
 
         return {
             hasMarketplaceListings: !listingsResult.error && (listingsResult.count || 0) > 0,
             isServiceProvider: !providerResult.error && (providerResult.count || 0) > 0,
+            // Si no se pudo contar, no se esconde: mejor mostrar de más que perder la función.
+            hasOtherResidents: residentsResult.error || !residentsResult.data ? true : residentsResult.data.hasOtherResidents !== false,
         };
     },
 };

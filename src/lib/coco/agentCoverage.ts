@@ -118,6 +118,7 @@ export const AGENT_COVERAGE: Record<string, AgentCoverage> = {
     'ProfileService.sendPasswordReset': { ui: 'Recuperar la clave: pasa por el correo, fuera de la sesión.' },
     'POST /api/profile/ensure-resident-unit': { system: 'La app asocia la unidad al cargar el perfil.' },
     'AuthProvidersService.joinCommunity': { ui: 'Elegir edificio al registrarse, antes de tener sesión con CoCo.' },
+    'AuthProvidersService.continueWithoutCommunity': { ui: 'Elegir cuenta personal (sin comunidad) al registrarse, con consentimientos explícitos, antes de usar CoCo.' },
     'AuthProvidersService.settings': { read: 'Lee qué proveedores de inicio de sesión están activos.' },
     'NeighborModeService.summary': { read: 'Resumen del modo vecino para la pantalla de inicio.' },
     'PushService.registerDevice': { system: 'La app nativa registra el dispositivo para notificaciones.' },
