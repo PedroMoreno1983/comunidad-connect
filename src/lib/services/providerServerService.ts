@@ -2,6 +2,7 @@ import "server-only";
 
 import { createClient } from "@/lib/supabase/server";
 import type { Review, ServiceProvider, ServiceProviderDatabaseRow } from "@/lib/types";
+import { bookablePersonalTechnicianIds } from "@/lib/services/personalTechnicianJobs";
 import { realPhotoUrl } from "@/lib/utils/stockPhoto";
 
 function mapProvider(provider: ServiceProviderDatabaseRow): ServiceProvider {
@@ -52,8 +53,12 @@ export const providerServerService = {
             return [];
         }
 
-        return ((data ?? []) as ServiceProviderDatabaseRow[]).map(row =>
-            mapProvider(networkOnly ? { ...row, contact_phone: "", email: undefined } : row));
+        const rows = (data ?? []) as ServiceProviderDatabaseRow[];
+        const bookable = networkOnly ? await bookablePersonalTechnicianIds(rows.filter(row => row.verified && row.user_id === null).map(row => row.id)) : null;
+        return rows.map(row => ({
+            ...mapProvider(networkOnly ? { ...row, contact_phone: "", email: undefined } : row),
+            ...(bookable && { acceptsPersonalJobs: bookable.has(row.id) }),
+        }));
     },
 
     async getByCategory(category: string): Promise<ServiceProvider[]> {
@@ -87,6 +92,8 @@ export const providerServerService = {
         if (!data) return null;
         const row = data as ServiceProviderDatabaseRow;
         const visibleRow = networkOnly && !row.verified ? { ...row, contact_phone: "", email: undefined } : row;
+        const bookable = networkOnly && row.verified && row.user_id === null
+            ? (await bookablePersonalTechnicianIds([id])).has(id) : false;
         const { data: photos } = await supabase
             .from("service_provider_photos")
             .select("id, url, caption, created_at")
@@ -95,6 +102,7 @@ export const providerServerService = {
             .limit(24);
         return {
             ...mapProvider(visibleRow),
+            acceptsPersonalJobs: bookable,
             workPhotos: (photos ?? []).map(photo => ({
                 id: String(photo.id), url: String(photo.url), caption: photo.caption ? String(photo.caption) : null, createdAt: String(photo.created_at),
             })),

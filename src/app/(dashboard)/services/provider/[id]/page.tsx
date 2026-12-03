@@ -3,6 +3,7 @@ import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { INTERNAL_SERVICE_PROVIDER_IDS } from "@/lib/config";
+import { PersonalTechnicianRequest } from "@/components/services/PersonalTechnicianRequest";
 import { ProviderProfileClient } from "@/components/services/ProviderProfileClient";
 
 export const dynamic = 'force-dynamic';
@@ -34,6 +35,7 @@ export default async function ProviderProfilePage({
                 {personal ? "Volver a Técnicos" : "Volver a Servicios"}
             </Link>
 
+            {personal && <PersonalTechnicianRequest provider={provider} />}
             <ProviderProfileClient provider={provider} reviews={providerReviews} personal={personal} openContact={!personal && contact === "1"} openReview={!personal && review === "1"} />
         </div>
     );

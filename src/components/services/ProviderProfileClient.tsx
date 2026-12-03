@@ -405,7 +405,7 @@ export function ProviderProfileClient({ provider, reviews, openContact = false, 
                             ) : null}
                         </ul>
                         <p className="mt-3 max-w-xl text-sm italic cc-text-tertiary" style={{ fontFamily: "var(--cc-font-display)" }}>
-                            No hay una grilla semanal publicada. Al reservar puedes proponer el día y la hora.
+                            {personal ? "No hay una agenda publicada. El horario se coordina con el técnico." : "No hay una grilla semanal publicada. Al reservar puedes proponer el día y la hora."}
                         </p>
                     </section>
 

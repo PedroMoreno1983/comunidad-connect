@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { BadgeCheck, CalendarClock, Check, Loader2, Pencil, X } from "lucide-react";
 import { ProviderPortalService } from "@/lib/api";
+import { PersonalTechnicianInboxClient } from "@/components/services/PersonalTechnicianInboxClient";
 import { ProviderProfileForm } from "@/components/services/ProviderProfileForm";
 import { ProviderMediaManager } from "@/components/services/ProviderMediaManager";
 import type { ProviderPortalClientProps, ProviderPortalData, ProviderPortalRequest, ServiceRequestStatus } from "@/lib/types";
@@ -121,6 +122,8 @@ export function ProviderPortalClient({ token }: ProviderPortalClientProps) {
                     documents={data.documents}
                     onChanged={() => void load()}
                 />
+
+                {data.network && <PersonalTechnicianInboxClient token={token} />}
 
                 <section className="space-y-3">
                     <h2 className="text-lg font-semibold cc-text-primary">Solicitudes abiertas ({open.length})</h2>

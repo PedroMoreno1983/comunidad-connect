@@ -40,7 +40,7 @@ function normalize(value: string) {
 export function ServicesCatalogClient({ categories, providers, personal = false }: ServicesCatalogClientProps) {
     const [query, setQuery] = useState("");
     const [category, setCategory] = useState<ServiceProvider["category"] | "all">("all");
-    const [availability, setAvailability] = useState<"all" | "available" | "verified">("all");
+    const [availability, setAvailability] = useState<"all" | "available" | "verified" | "bookable">("all");
 
     const filteredProviders = useMemo(() => {
         const normalizedQuery = normalize(query.trim());
@@ -48,7 +48,8 @@ export function ServicesCatalogClient({ categories, providers, personal = false 
             const matchesCategory = category === "all" || provider.category === category;
             const matchesAvailability = availability === "all"
                 || (availability === "available" && provider.availability === "available")
-                || (availability === "verified" && provider.verified);
+                || (availability === "verified" && provider.verified)
+                || (availability === "bookable" && provider.acceptsPersonalJobs === true);
             const searchable = normalize([
                 provider.name,
                 CATEGORY_LABELS[provider.category],
@@ -62,6 +63,7 @@ export function ServicesCatalogClient({ categories, providers, personal = false 
 
     const availableCount = providers.filter(provider => provider.availability === "available").length;
     const verifiedCount = providers.filter(provider => provider.verified).length;
+    const bookableCount = providers.filter(provider => provider.acceptsPersonalJobs).length;
     const hasFilters = Boolean(query || category !== "all" || availability !== "all");
     const clearFilters = () => {
         setQuery("");
@@ -82,7 +84,7 @@ export function ServicesCatalogClient({ categories, providers, personal = false 
                             {personal ? "Explora especialidades, disponibilidad y perfiles de la red general de Convive." : "Profesionales con reputación, especialidades y disponibilidad visibles antes de solicitar una cotización."}
                         </p>
                     </div>
-                    {!personal && <div className="flex flex-wrap gap-3">
+                    {personal ? <Link className="text-sm font-semibold text-copper" href="/services/my-requests/personal">Mis solicitudes personales</Link> : <div className="flex flex-wrap gap-3">
                         <Link href="/services?view=requests"><Button variant="ghost">Mis solicitudes</Button></Link>
                         <Link href="/services/register"><Button variant="copper">Crear perfil proveedor</Button></Link>
                     </div>}
@@ -92,7 +94,9 @@ export function ServicesCatalogClient({ categories, providers, personal = false 
                     <span><strong className="font-mono text-lg cc-text-primary">{providers.length}</strong> profesionales</span>
                     <span><strong className="font-mono text-lg cc-text-primary">{availableCount}</strong> disponibles hoy</span>
                     <span><strong className="font-mono text-lg cc-text-primary">{verifiedCount}</strong> verificados</span>
+                    {personal && <span><strong className="font-mono text-lg cc-text-primary">{bookableCount}</strong> reciben cotizaciones</span>}
                 </div>
+                {personal && bookableCount === 0 && <p className="mt-3 text-sm cc-text-secondary">Todavía no hay técnicos verificados que reciban cotizaciones personales. Puedes explorar las fichas mientras se suman.</p>}
             </header>
 
             <section className="py-7 sm:py-9">
@@ -123,11 +127,12 @@ export function ServicesCatalogClient({ categories, providers, personal = false 
                 </div>
 
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
                         {[
                             { key: "all", label: "Toda la red" },
                             { key: "available", label: "Disponibles" },
                             { key: "verified", label: "Verificados" },
+                            ...(personal ? [{ key: "bookable", label: "Reciben cotizaciones" }] : []),
                         ].map(option => (
                             <button key={option.key} type="button" onClick={() => setAvailability(option.key as typeof availability)} className={`rounded-full border px-3 py-1.5 text-xs transition ${availability === option.key ? "border-ink bg-ink text-paper" : "cc-text-secondary"}`} style={availability === option.key ? undefined : { borderColor: "var(--cc-line)" }}>
                                 {option.label}
@@ -154,7 +159,7 @@ export function ServicesCatalogClient({ categories, providers, personal = false 
             )}
 
             <footer className="mt-10 flex flex-col gap-4 border-t pt-6 sm:flex-row sm:items-center sm:justify-between" style={{ borderColor: "var(--cc-line-strong)" }}>
-                <p className="inline-flex items-center gap-2 text-sm cc-text-secondary"><Clock3 className="h-4 w-4 text-copper" /> {personal ? "Consulta el contacto publicado en la ficha de cada técnico verificado." : "Solicitudes y respuestas quedan trazadas en tu comunidad."}</p>
+                <p className="inline-flex items-center gap-2 text-sm cc-text-secondary"><Clock3 className="h-4 w-4 text-copper" /> {personal ? "La cotización y la contratación quedan en Mis solicitudes personales." : "Solicitudes y respuestas quedan trazadas en tu comunidad."}</p>
                 {hasFilters && <button type="button" onClick={clearFilters} className="text-left text-sm font-semibold text-copper">Restablecer directorio</button>}
             </footer>
         </div>

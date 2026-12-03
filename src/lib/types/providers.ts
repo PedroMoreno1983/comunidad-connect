@@ -29,6 +29,7 @@ export interface ServiceProvider {
   verified: boolean;
   /** De la Red Convive: lo ven todas las comunidades y lo gestiona Convive. */
   network?: boolean;
+  acceptsPersonalJobs?: boolean;
   /** Certificado de antecedentes aprobado por la administración o Convive. */
   backgroundCheckedAt?: string | null;
   /** Cédula de identidad aprobada. */
@@ -37,6 +38,7 @@ export interface ServiceProvider {
 }
 
 export interface ServiceProviderDatabaseRow {
+  user_id?: string | null;
   id: string;
   name: string;
   category: ServiceProvider['category'];
@@ -356,4 +358,45 @@ export interface UtilityProvider {
     customerNumberLabel: string;
     lookupUrl?: string;
     billUrl?: string;
+}
+
+export type PersonalTechnicianJobStatus = 'requested' | 'quoted' | 'hired' | 'declined' | 'cancelled';
+
+export interface PersonalTechnicianJob {
+    id: string;
+    providerId: string;
+    providerName: string;
+    commune: string;
+    description: string;
+    preferredDate: string;
+    preferredTime: string;
+    status: PersonalTechnicianJobStatus;
+    quoteAmountClp: number | null;
+    quoteDetails: string | null;
+    quoteDate: string | null;
+    quoteTime: string | null;
+    requesterPhone: string | null;
+}
+
+export interface PersonalTechnicianRequestInput {
+    providerId: string;
+    commune: string;
+    description: string;
+    phone: string;
+    preferredDate: string;
+    preferredTime: string;
+    sharePhoneOnHire: boolean;
+}
+
+export interface PersonalTechnicianQuoteInput {
+    amountClp: number;
+    details: string;
+    date: string;
+    time: string;
+}
+
+export interface PersonalTechnicianInbox {
+    verified: boolean;
+    optedIn: boolean;
+    jobs: PersonalTechnicianJob[];
 }

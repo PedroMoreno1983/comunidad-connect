@@ -74,6 +74,7 @@ export function ProviderCard({ provider, personal = false }: ProviderCardProps) 
                         </span>
                     ) : null}
                 </p>
+                {personal && provider.acceptsPersonalJobs && <p className="mt-2 text-xs font-semibold text-copper">Recibe cotizaciones</p>}
                 <div className="mt-auto grid gap-1 pt-4">
                     <Link
                         href={providerProfileHref(provider.id, !personal)}

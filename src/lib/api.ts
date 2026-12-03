@@ -28,3 +28,4 @@ export * from './api/documents';
 export * from './api/utilities';
 export * from './api/boats';
 export * from './api/bills-inbox';
+export * from './api/personal-technician-jobs';
