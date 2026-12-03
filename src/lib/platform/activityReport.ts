@@ -11,7 +11,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { getSupabaseAdmin } from '@/lib/supabase/supabaseAdmin';
 import { anthropicModelFor } from '@/lib/ai/modelRouter';
-import { chileDayStart, personCostLimits } from '@/lib/ai/budget';
+import { aiBudgetMonthStart, chileDayStart, communityMonthlyLimits, personCostLimits } from '@/lib/ai/budget';
 import { recheckUnreadProviderDocuments } from '@/lib/services/providerMedia';
 import { SUPERMARKET_STORES } from '@/lib/supermarket/basket';
 import { BRAND, emailWrapper, escapeEmailHtml, FROM_EMAIL, resend, SUPERADMIN_EMAIL } from '@/lib/email';
@@ -97,6 +97,40 @@ export function staleCatalogs(rows: ReportCatalogRow[], now: Date): Array<Report
     });
 }
 
+/** Uso del mes de una comunidad frente a sus topes mensuales de IA. 0 = sin tope. */
+export interface ReportMonthlyBudget {
+    communityId: string;
+    tokens: number;
+    tokenLimit: number;
+    costCents: number;
+    costLimitCents: number;
+}
+
+/** Desde este % del tope mensual, la comunidad sale en el reporte (03-12-2026). */
+export const MONTHLY_LIMIT_WARN_PCT = 80;
+
+export interface ReportNearMonthlyLimit {
+    community: string;
+    /** El mayor entre el % de tokens y el % de costo: el que corta primero. */
+    usedPct: number;
+    tokensPct: number | null;
+    costPct: number | null;
+    costCents: number;
+    costLimitCents: number;
+}
+
+export function communitiesNearMonthlyLimit(rows: ReportMonthlyBudget[], communityName: (id: string) => string): ReportNearMonthlyLimit[] {
+    const pct = (used: number, limit: number) => (limit > 0 ? Math.round((used / limit) * 100) : null);
+    return rows.flatMap(row => {
+        const tokensPct = pct(row.tokens, row.tokenLimit);
+        const costPct = pct(row.costCents, row.costLimitCents);
+        const usedPct = Math.max(tokensPct ?? 0, costPct ?? 0);
+        return usedPct >= MONTHLY_LIMIT_WARN_PCT
+            ? [{ community: communityName(row.communityId), usedPct, tokensPct, costPct, costCents: row.costCents, costLimitCents: row.costLimitCents }]
+            : [];
+    }).sort((a, b) => b.usedPct - a.usedPct || a.community.localeCompare(b.community, 'es'));
+}
+
 export interface ReportInput {
     period: ReportPeriod;
     windowStart: string;
@@ -112,6 +146,8 @@ export interface ReportInput {
     catalogs?: ReportCatalogRow[];
     /** Opcional: sin datos de técnicos, el reporte sale sin esa sección. */
     providers?: ReportProviderData;
+    /** Opcional: uso del mes por comunidad frente a su tope de IA. */
+    monthlyBudgets?: ReportMonthlyBudget[];
 }
 
 export interface ReportProblem {
@@ -139,6 +175,8 @@ export interface ActivityReport {
     problems: ReportProblem[];
     blocked: Array<{ name: string; community: string; reason: string; times: number }>;
     nearLimit: Array<{ name: string; community: string; leftPct: number }>;
+    /** Comunidades que van en el 80 % o más de su tope mensual de IA. */
+    nearMonthlyLimit: ReportNearMonthlyLimit[];
     pendingBills: Array<{ community: string; count: number }>;
     failedBills: Array<{ community: string; file: string; error: string }>;
     byCommunity: Array<{ community: string; active: number; turns: number; costCents: number }>;
@@ -325,6 +363,7 @@ export function buildActivityReport(input: ReportInput): ActivityReport {
         problems,
         blocked,
         nearLimit,
+        nearMonthlyLimit: communitiesNearMonthlyLimit(input.monthlyBudgets ?? [], id => communityName(id)),
         pendingBills: [...pendingByCommunity.entries()].map(([id, count]) => ({ community: communityName(id), count })),
         failedBills,
         byCommunity: [...communityStats.values()].sort((a, b) => b.turns - a.turns),
@@ -375,6 +414,16 @@ export function renderActivityReportHtml(report: ActivityReport, windowLabel: st
         : para('Nadie se quedó trabado con CoCo en este turno.')));
     if (report.blocked.length) {
         parts.push(section('Bloqueos por cupo', table(['Quién', 'Comunidad', 'Motivo', 'Veces'], report.blocked.map(b => [b.name, b.community, b.reason, String(b.times)]))));
+    }
+    if (report.nearMonthlyLimit.length) {
+        parts.push(section(`Comunidades sobre el ${MONTHLY_LIMIT_WARN_PCT} % del tope mensual de IA`, table(['Comunidad', 'Usado', 'Costo del mes', 'Tokens del mes'],
+            report.nearMonthlyLimit.map(n => [
+                n.community,
+                `${n.usedPct} %`,
+                n.costPct === null ? `${usd(n.costCents)} (sin tope)` : `${usd(n.costCents)} de ${usd(n.costLimitCents)} (${n.costPct} %)`,
+                n.tokensPct === null ? 'sin tope' : `${n.tokensPct} %`,
+            ]))
+            + para('Al llegar al 100 %, CoCo deja de responder en esa comunidad hasta el próximo mes. Si conviene, amplía su tope en ai_budgets.')));
     }
     if (report.nearLimit.length) {
         parts.push(section('Cerca del tope diario', table(['Quién', 'Comunidad', 'Le queda'], report.nearLimit.map(n => [n.name, n.community, `${n.leftPct} %`]))));
@@ -470,6 +519,41 @@ async function loadCatalogHealth(): Promise<ReportCatalogRow[]> {
     }));
 }
 
+/** Uso del mes de cada comunidad con IA encendida, frente a sus topes. */
+async function loadMonthlyBudgets(communityIds: string[]): Promise<ReportMonthlyBudget[]> {
+    const admin = getSupabaseAdmin();
+    const { data: budgetRows, error } = await admin.from('ai_budgets').select('community_id, is_enabled, monthly_token_limit, monthly_cost_limit_cents');
+    if (error) throw error;
+    const rowOf = new Map((budgetRows ?? []).map(row => [String(row.community_id), row]));
+
+    // Paginado: un mes de uso pasa de las 1.000 filas que entrega cada consulta.
+    const used = new Map<string, { tokens: number; costCents: number }>();
+    const since = aiBudgetMonthStart();
+    const PAGE = 1000;
+    for (let from = 0; from < 500_000; from += PAGE) {
+        const { data, error: usageError } = await admin.from('ai_usage_events')
+            .select('community_id, total_tokens, estimated_cost_cents')
+            .gte('created_at', since).neq('status', 'blocked').not('community_id', 'is', null)
+            .order('created_at', { ascending: true }).range(from, from + PAGE - 1);
+        if (usageError) throw usageError;
+        for (const row of data ?? []) {
+            const id = String(row.community_id);
+            const entry = used.get(id) ?? { tokens: 0, costCents: 0 };
+            entry.tokens += Number(row.total_tokens ?? 0);
+            entry.costCents += Number(row.estimated_cost_cents ?? 0);
+            used.set(id, entry);
+        }
+        if ((data ?? []).length < PAGE) break;
+    }
+
+    return communityIds.flatMap(id => {
+        const limits = communityMonthlyLimits(rowOf.get(id));
+        if (!limits.is_enabled) return [];
+        const usage = used.get(id) ?? { tokens: 0, costCents: 0 };
+        return [{ communityId: id, tokens: usage.tokens, tokenLimit: limits.monthly_token_limit, costCents: usage.costCents, costLimitCents: limits.monthly_cost_limit_cents }];
+    });
+}
+
 async function loadProviderData(): Promise<ReportProviderData> {
     const admin = getSupabaseAdmin();
     const [providers, links, documents, photos] = await Promise.all([
@@ -534,6 +618,10 @@ export async function runActivityReport(now = new Date(), options: { dryRun?: bo
         console.warn('[activity-report] sin datos de catálogos', error instanceof Error ? error.message : error);
         return undefined;
     });
+    const monthlyBudgets = await loadMonthlyBudgets((communitiesRes.data ?? []).map(row => String(row.id))).catch(error => {
+        console.warn('[activity-report] sin datos del tope mensual', error instanceof Error ? error.message : error);
+        return undefined;
+    });
     const providerData = await loadProviderData().catch(error => {
         console.warn('[activity-report] sin datos de técnicos', error instanceof Error ? error.message : error);
         return undefined;
@@ -584,6 +672,7 @@ export async function runActivityReport(now = new Date(), options: { dryRun?: bo
         bills: (billsRes.data ?? []) as ReportBill[],
         providers: providerData,
         catalogs,
+        monthlyBudgets,
     });
     const highlights = await summarize(report);
     const html = renderActivityReportHtml(report, windowLabel(start, end), highlights);
