@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { savedListKey, savedListTitle } from '../../src/lib/supermarketSavedLists';
+import { savedListKey, savedListTitle } from '../../src/lib/supermarket/savedLists';
 
 describe('saved shopping lists', () => {
   it('treats spacing and accents as the same list', () => {

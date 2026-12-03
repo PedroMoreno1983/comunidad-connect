@@ -26,7 +26,7 @@ import {
   resetVocabularyCache,
   reviewShoppingTerms,
   suggestShoppingTerms,
-} from '@/lib/supermarketSuggestions';
+} from '@/lib/supermarket/suggestions';
 
 const CATALOGO = [
   { term: 'leche', products: 1487 },

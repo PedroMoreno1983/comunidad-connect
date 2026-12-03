@@ -1,4 +1,4 @@
-import { SUPERMARKET_IMAGE_SOURCES } from '@/lib/supermarketImageSources';
+import { SUPERMARKET_IMAGE_SOURCES } from '@/lib/supermarket/imageSources';
 
 const LIDER_TRANSFORM_SEARCH = /^\?source=url\[file:\/productos\/[A-Za-z0-9._-]+\](?:&scale=size\[180x180\])?&sink2?$/;
 

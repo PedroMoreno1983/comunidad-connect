@@ -1,5 +1,5 @@
 import { getSupabaseAdmin } from '@/lib/supabase/supabaseAdmin';
-import type { ScrapedItem } from '@/lib/supermarketLive';
+import type { ScrapedItem } from '@/lib/supermarket/live';
 
 export async function rememberLiveProducts(store: string, query: string, items: ScrapedItem[]) {
   const admin = getSupabaseAdmin();

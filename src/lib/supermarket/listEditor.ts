@@ -1,4 +1,4 @@
-import type { GroupItemInput } from '@/lib/supermarketGroupDomain';
+import type { GroupItemInput } from '@/lib/supermarket/groupDomain';
 
 /**
  * Escritura de la lista de compras desde lo que se entendio.

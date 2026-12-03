@@ -27,7 +27,7 @@ const rows = vi.hoisted(() => Array.from({ length: 30 }, (_, index) => ({
   last_seen_at: new Date(Date.now() - 60_000).toISOString(),
 }))));
 
-vi.mock('@/lib/supermarketLive', () => ({
+vi.mock('@/lib/supermarket/live', () => ({
   searchAllRetailerProducts: async () => liveItems.current,
 }));
 vi.mock('@/lib/security/rateLimit', () => ({ enforceDistributedRateLimit: async () => null }));

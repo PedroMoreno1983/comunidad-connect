@@ -7,7 +7,7 @@ const state = vi.hoisted(() => ({
 
 vi.mock('server-only', () => ({}));
 
-vi.mock('@/lib/supermarketLive', () => ({
+vi.mock('@/lib/supermarket/live', () => ({
   searchAllRetailerProducts: async () => [],
 }));
 
@@ -94,7 +94,7 @@ vi.mock('@/lib/supabase/supabaseAdmin', () => ({
   }),
 }));
 
-import { comparePersistedSupermarkets } from '@/lib/supermarketCatalog';
+import { comparePersistedSupermarkets } from '@/lib/supermarket/catalog';
 
 describe('comparePersistedSupermarkets', () => {
   beforeEach(() => {

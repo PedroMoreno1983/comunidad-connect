@@ -4,7 +4,7 @@ import {
   groupItemsForCart,
   groupOrderStillActive,
   scaleAllocationToTotal,
-} from '@/lib/supermarketGroupDomain';
+} from '@/lib/supermarket/groupDomain';
 import type { SupermarketGroupComparisonItem } from '@/lib/types';
 
 describe('compra comunitaria: del carro a la boleta', () => {

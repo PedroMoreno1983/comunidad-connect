@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { prepareDirectCartHandoff } from '@/lib/supermarketDirectHandoff';
+import { prepareDirectCartHandoff } from '@/lib/supermarket/directHandoff';
 import type {
   SupermarketCartHandoff,
   SupermarketCartHandoffItem,

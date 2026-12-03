@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { ExternalLink, Loader2, ShoppingCart } from 'lucide-react';
 import { useToast } from '@/components/ui/Toast';
 import { SupermarketCartService } from '@/lib/api';
-import { storeSearchUrl } from '@/lib/supermarketText';
+import { storeSearchUrl } from '@/lib/supermarket/text';
 import type {
   SupermarketCartButtonProps,
   SupermarketCartHandoffItem,

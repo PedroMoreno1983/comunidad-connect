@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   prepareDirectCartHandoff,
   supportsDirectCartHandoff,
-} from '@/lib/supermarketDirectHandoff';
+} from '@/lib/supermarket/directHandoff';
 
 afterEach(() => {
   vi.unstubAllGlobals();

@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { foldAccents } from '@/lib/supermarketText';
+import { foldAccents } from '@/lib/supermarket/text';
 import type {
   SupermarketCartHandoff,
   SupermarketCartHandoffItem,

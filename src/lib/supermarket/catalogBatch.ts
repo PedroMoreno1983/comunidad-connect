@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { getSupabaseAdmin } from '@/lib/supabase/supabaseAdmin';
-import { isProductSuitableForRequest } from '@/lib/supermarketBasket';
+import { isProductSuitableForRequest } from '@/lib/supermarket/basket';
 import {
   canonicalCatalogTerm,
   foldedAccentVariants,
@@ -10,7 +10,7 @@ import {
   needsBroadCatalogCandidates,
   productIntent,
   productMatchScore,
-} from '@/lib/supermarketText';
+} from '@/lib/supermarket/text';
 import type { SupermarketMeasurementUnit } from '@/lib/types';
 
 const QUERY_CHUNK_SIZE = 25;

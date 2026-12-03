@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { suggestRepurchases, type PurchaseRecord } from '@/lib/supermarketRecurrence';
+import { suggestRepurchases, type PurchaseRecord } from '@/lib/supermarket/recurrence';
 
 const NOW = new Date('2026-09-05T12:00:00Z');
 

@@ -73,7 +73,7 @@ vi.mock('@/lib/supabase/supabaseAdmin', () => ({
   }),
 }));
 
-import { fetchBatchSupermarketRows } from '@/lib/supermarketCatalogBatch';
+import { fetchBatchSupermarketRows } from '@/lib/supermarket/catalogBatch';
 
 describe('fetchBatchSupermarketRows', () => {
   beforeEach(() => {

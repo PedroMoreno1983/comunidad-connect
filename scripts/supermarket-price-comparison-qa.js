@@ -37,12 +37,12 @@ function pathContainsFiles(relativePath) {
 function assertReplacementIntegrity() {
   const page = read('src/app/(dashboard)/resident/supermercado/page.tsx');
   const comparador = read('src/app/(dashboard)/resident/supermercado/comparador/page.tsx');
-  const basket = read('src/lib/supermarketBasket.ts');
+  const basket = read('src/lib/supermarket/basket.ts');
   const prompt = read('src/lib/coco/system-prompt.ts');
   const handoffRoute = read('src/app/api/supermarket/cart-handoff/route.ts');
   const cartButton = read('src/components/resident/supermarket/RemoteCartButton.tsx');
-  const directHandoff = read('src/lib/supermarketDirectHandoff.ts');
-  const remoteCart = read('src/lib/supermarketRemoteCart.ts');
+  const directHandoff = read('src/lib/supermarket/directHandoff.ts');
+  const remoteCart = read('src/lib/supermarket/remoteCart.ts');
   const worker = read('services/supermarket-cart-worker/src/server.mjs');
   const compose = read('services/supermarket-cart-worker/compose.yaml');
   const packageJson = read('package.json');
@@ -86,6 +86,7 @@ function assertReplacementIntegrity() {
     'src/components/resident/supermarket/ManagedCartButton.tsx',
     'src/hooks/useSupermarketCartLoader.ts',
     'src/lib/supermarketManagedCart.ts',
+    'src/lib/supermarket/managedCart.ts',
   ];
   for (const relativePath of removedPaths) {
     assert(!pathContainsFiles(relativePath), `Se eliminó ${relativePath}.`);

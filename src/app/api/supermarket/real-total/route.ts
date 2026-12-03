@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { apiErrorResponse } from '@/lib/observability/logger';
 import { enforceDistributedRateLimit } from '@/lib/security/rateLimit';
 import { getSupabaseUserClient } from '@/lib/server/agentIdentity';
-import { SUPERMARKET_STORES } from '@/lib/supermarketBasket';
-import { simulateBasketTotal, supportsSimulation, type SimulationItem } from '@/lib/supermarketSimulation';
+import { SUPERMARKET_STORES } from '@/lib/supermarket/basket';
+import { simulateBasketTotal, supportsSimulation, type SimulationItem } from '@/lib/supermarket/simulation';
 
 export const runtime = 'nodejs';
 export const maxDuration = 30;

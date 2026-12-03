@@ -3,7 +3,7 @@
  * lactosa" para "leche entera" y un paquete de 4 rollos para "12 rollos".
  */
 import { describe, expect, it } from 'vitest';
-import { isProductSuitableForRequest } from '@/lib/supermarketBasket';
+import { isProductSuitableForRequest } from '@/lib/supermarket/basket';
 
 const ok = (name: string, term: string, unit?: 'l' | 'kg') => isProductSuitableForRequest(name, term, unit);
 

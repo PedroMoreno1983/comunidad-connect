@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { VTEX_STORES } from '@/lib/supermarketDirectHandoff';
+import { VTEX_STORES } from '@/lib/supermarket/directHandoff';
 import type { SupermarketStore, SupermarketSimulationItem, SupermarketSimulationResult } from '@/lib/types';
 
 /**

@@ -6,8 +6,8 @@ import {
   isProductSuitableForRequest,
   normalizeRequestedQuantity,
   SUPERMARKET_STORES,
-} from '@/lib/supermarketBasket';
-import { fetchBatchSupermarketRows } from '@/lib/supermarketCatalogBatch';
+} from '@/lib/supermarket/basket';
+import { fetchBatchSupermarketRows } from '@/lib/supermarket/catalogBatch';
 import {
   FRESH_PRICE_AGE_MS,
   LIVE_GAP_STORES,
@@ -16,10 +16,10 @@ import {
   mergeMissingStoreRows,
   storesWithHits,
   termsMissingAnyStore,
-} from '@/lib/supermarketCatalogGaps';
-import { attachSameProductRows } from '@/lib/supermarketGtinMatch';
-import { searchAllRetailerProducts } from '@/lib/supermarketLive';
-import { foldedAccentVariants, matchAnchor, matchAnchors, productMatchScore } from '@/lib/supermarketText';
+} from '@/lib/supermarket/catalogGaps';
+import { attachSameProductRows } from '@/lib/supermarket/gtinMatch';
+import { searchAllRetailerProducts } from '@/lib/supermarket/live';
+import { foldedAccentVariants, matchAnchor, matchAnchors, productMatchScore } from '@/lib/supermarket/text';
 import { getSupabaseAdmin } from '@/lib/supabase/supabaseAdmin';
 import type { SupermarketMeasurementUnit, SupermarketStorePolicy } from '@/lib/types';
 

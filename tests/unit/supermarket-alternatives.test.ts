@@ -23,7 +23,7 @@ vi.mock('@/lib/supabase/supabaseAdmin', () => ({
   }),
 }));
 
-vi.mock('@/lib/supermarketSeals', () => ({
+vi.mock('@/lib/supermarket/seals', () => ({
   supportsSeals: (store: string) => store === 'Jumbo',
   fetchSealsBySku: async (_store: string, skus: string[]) => {
     mocks.sealCalls.push(skus);
@@ -34,7 +34,7 @@ vi.mock('@/lib/supermarketSeals', () => ({
   },
 }));
 
-import { findLowerSealAlternatives } from '@/lib/supermarketAlternatives';
+import { findLowerSealAlternatives } from '@/lib/supermarket/alternatives';
 
 const current = { requestedTerm: 'leche', sku: 'A', name: 'Leche Entera Colun 1 L', price: 1200 };
 

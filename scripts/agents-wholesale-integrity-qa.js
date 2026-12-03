@@ -17,7 +17,7 @@ const tools = [
 ].map(read).join(String.fromCharCode(10));
 const cocoAgent = read('src/lib/coco/agent.ts');
 const groupRoute = read('src/app/api/supermarket/group-orders/route.ts');
-const groupDomain = read('src/lib/supermarketGroupOrders.ts');
+const groupDomain = read('src/lib/supermarket/groupOrders.ts');
 const groupUi = read('src/components/convivencia/CommunitySupplyPanel.tsx');
 const migration = read('supabase/migrations/20260723120000_supermarket_group_wholesale.sql');
 const selectedBasketMigration = read('supabase/migrations/20260723143000_supermarket_group_selected_basket.sql');
@@ -27,7 +27,7 @@ const supermarketPage = read('src/app/(dashboard)/resident/supermercado/page.tsx
 // 22-11-2026: la comparación de listas vive en el comparador desde el rediseño "primero la tienda".
 const comparatorPage = read('src/app/(dashboard)/resident/supermercado/comparador/page.tsx');
 const supermarketApi = read('src/app/api/supermarket/route.ts');
-const supermarketLive = read('src/lib/supermarketLive.ts');
+const supermarketLive = read('src/lib/supermarket/live.ts');
 
 expect('CoCo exposes the supermarket route', navigation.includes('"/resident/supermercado": "Supermercado"') && !navigation.includes('new Set(["/resident/supermercado"'));
 expect('Only residents receive the personal supermarket route', sidebar.includes('{ href: "/resident/supermercado", label: "Supermercado"') && sidebar.includes('roles: ["resident"]'));

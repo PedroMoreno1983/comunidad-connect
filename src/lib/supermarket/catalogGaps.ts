@@ -1,4 +1,4 @@
-import { SUPERMARKET_STORES } from '@/lib/supermarketBasket';
+import { SUPERMARKET_STORES } from '@/lib/supermarket/basket';
 
 /** Same window the compare reads as "fresh". */
 export const FRESH_PRICE_AGE_MS = 96 * 60 * 60 * 1000;

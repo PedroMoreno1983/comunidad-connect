@@ -7,7 +7,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-vi.mock('@/lib/supermarketGroupOrders', () => ({
+vi.mock('@/lib/supermarket/groupOrders', () => ({
     reviewSupermarketGroupOrder: vi.fn(async () => ({ id: 'o1', title: 'Compra de agua' })),
 }));
 

@@ -1,6 +1,6 @@
 """GTIN canónico para cruzar el mismo producto entre supermercados.
 
-Misma regla que src/lib/supermarketGtin.ts y que la función SQL
+Misma regla que src/lib/supermarket/gtin.ts y que la función SQL
 supermarket_normalize_gtin (migración 20261017120000). Lider guarda 14 dígitos
 con ceros a la izquierda y sin dígito verificador; las demás cadenas traen el
 EAN-13/UPC-A completo.

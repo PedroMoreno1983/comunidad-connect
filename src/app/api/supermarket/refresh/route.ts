@@ -8,9 +8,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { cronAccess } from '@/lib/cronAuth';
 import { getSupabaseAdmin } from '@/lib/supabase/supabaseAdmin';
-import { normalizeGtin } from '@/lib/supermarketGtin';
-import { searchAllRetailerProducts } from '@/lib/supermarketLive';
-import type { ScrapedItem } from '@/lib/supermarketLive';
+import { normalizeGtin } from '@/lib/supermarket/gtin';
+import { searchAllRetailerProducts } from '@/lib/supermarket/live';
+import type { ScrapedItem } from '@/lib/supermarket/live';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;

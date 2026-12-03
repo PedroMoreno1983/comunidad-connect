@@ -1,5 +1,5 @@
-import { MAX_SHOPPING_LIST_CHARS, parseGroupShoppingList } from '@/lib/supermarketGroupDomain';
-import { foldAccents } from '@/lib/supermarketText';
+import { MAX_SHOPPING_LIST_CHARS, parseGroupShoppingList } from '@/lib/supermarket/groupDomain';
+import { foldAccents } from '@/lib/supermarket/text';
 
 /** Misma lista aunque cambien mayusculas, acentos o espacios de mas. */
 export function savedListKey(body: string): string {

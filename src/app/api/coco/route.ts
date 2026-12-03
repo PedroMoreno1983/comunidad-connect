@@ -22,7 +22,7 @@ import { runDeepSeekToolLoop } from '@/lib/ai/deepseek';
 import { fallbackToolsForRole, isFallbackReadOnlyTool, type AnthropicStyleTool } from '@/lib/ai/toolBridge';
 import { TOOL_DEFINITIONS, describePendingAction, executeTool, isToolAllowedForRole } from '@/lib/coco/tools';
 import { buildPlatformContext, describeScreen, searchPlatformMap } from '@/lib/coco/platformMap';
-import { parseGroupShoppingList } from '@/lib/supermarketGroupDomain';
+import { parseGroupShoppingList } from '@/lib/supermarket/groupDomain';
 import { shoppingListFromConversation } from '@/lib/coco/shoppingConversation';
 import { inferNavigation, isGoIntent, recentAssistantTexts } from '@/lib/coco/navigationIntent';
 import { SHOPPING_COMPARE_INTENT, latestShoppingListLink, recentSavedListId, supermarketListLink } from '@/lib/coco/shoppingTools';

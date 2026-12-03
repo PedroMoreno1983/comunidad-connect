@@ -1,8 +1,8 @@
 import 'server-only';
 
 import { getSupabaseAdmin } from '@/lib/supabase/supabaseAdmin';
-import { normalizeGtin } from '@/lib/supermarketGtin';
-import { significantWords } from '@/lib/supermarketText';
+import { normalizeGtin } from '@/lib/supermarket/gtin';
+import { significantWords } from '@/lib/supermarket/text';
 
 /**
  * "Mismo producto" por código de barras.

@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { apiErrorResponse } from '@/lib/observability/logger';
 import { enforceDistributedRateLimit } from '@/lib/security/rateLimit';
 import { getSupabaseUserClient } from '@/lib/server/agentIdentity';
-import { SUPERMARKET_STORES } from '@/lib/supermarketBasket';
-import { fetchSealsBySku, supportsSeals } from '@/lib/supermarketSeals';
+import { SUPERMARKET_STORES } from '@/lib/supermarket/basket';
+import { fetchSealsBySku, supportsSeals } from '@/lib/supermarket/seals';
 
 export const runtime = 'nodejs';
 export const maxDuration = 30;

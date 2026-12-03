@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { calculateProductQuantity, volumePromoLineTotal } from '@/lib/supermarketBasket';
-import { buildSelectionReason, storeSearchUrl } from '@/lib/supermarketText';
+import { calculateProductQuantity, volumePromoLineTotal } from '@/lib/supermarket/basket';
+import { buildSelectionReason, storeSearchUrl } from '@/lib/supermarket/text';
 import type { SupermarketMeasurementUnit, SupermarketShoppingItem, SupermarketVolumePromo } from '@/lib/types';
 
 export interface SupermarketRequestedTerm {

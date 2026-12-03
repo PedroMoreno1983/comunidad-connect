@@ -1,6 +1,6 @@
 // QA exploratorio: scraper en vivo de aCuenta (red real, tarda unos segundos).
 import { describe, it, expect } from "vitest";
-import { searchAllRetailerProducts, parseACuentaProducts } from "@/lib/supermarketLive";
+import { searchAllRetailerProducts, parseACuentaProducts } from "@/lib/supermarket/live";
 
 describe("aCuenta live scraper", () => {
     it("el parser extrae productos de HTML embebido escapado", () => {

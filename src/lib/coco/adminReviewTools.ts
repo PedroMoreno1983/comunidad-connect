@@ -2,7 +2,7 @@ import 'server-only';
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { changeCaseStatus } from '@/lib/cases/caseStatus';
-import { reviewSupermarketGroupOrder } from '@/lib/supermarketGroupOrders';
+import { reviewSupermarketGroupOrder } from '@/lib/supermarket/groupOrders';
 import type { UserRole } from '@/lib/types';
 
 /**

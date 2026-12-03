@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseGroupShoppingList } from '@/lib/supermarketGroupDomain';
+import { parseGroupShoppingList } from '@/lib/supermarket/groupDomain';
 import {
   lineAtCaret,
   lineBoundsAtCaret,
@@ -7,7 +7,7 @@ import {
   shoppingLine,
   shoppingListText,
   termBeingTyped,
-} from '@/lib/supermarketListEditor';
+} from '@/lib/supermarket/listEditor';
 
 const NEWLINE = String.fromCharCode(10);
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import ExcelJS from 'exceljs';
-import { extractShoppingListFromCsv, extractShoppingListFromWorkbook } from '@/lib/supermarketSpreadsheet';
-import { parseGroupShoppingList } from '@/lib/supermarketGroupDomain';
+import { extractShoppingListFromCsv, extractShoppingListFromWorkbook } from '@/lib/supermarket/spreadsheet';
+import { parseGroupShoppingList } from '@/lib/supermarket/groupDomain';
 
 describe('supermarket spreadsheet import', () => {
   it('reads displaced headers and preserves pack size and quantity', () => {

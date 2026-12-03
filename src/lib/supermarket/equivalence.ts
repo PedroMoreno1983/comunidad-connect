@@ -1,5 +1,5 @@
-import { foldAccents, matchAnchor, significantWords } from '@/lib/supermarketText';
-import { parseGroupShoppingList } from '@/lib/supermarketGroupDomain';
+import { foldAccents, matchAnchor, significantWords } from '@/lib/supermarket/text';
+import { parseGroupShoppingList } from '@/lib/supermarket/groupDomain';
 import type { SupermarketCatalogProduct, SupermarketSearchCandidate } from '@/lib/types';
 
 const OWN_BRANDS = new Set(['lider', 'jumbo', 'santa isabel', 'unimarc', 'acuenta']);

@@ -18,7 +18,7 @@ import {
   MAX_SHOPPING_LIST_ITEMS,
   groupItemsForCart,
   groupOrderStillActive,
-} from '@/lib/supermarketGroupDomain';
+} from '@/lib/supermarket/groupDomain';
 import type { SupermarketGroupComparison, SupermarketGroupOrder, SupermarketSimulationResult } from '@/lib/types';
 import { Button } from '@/components/ui/Button';
 import { RemoteCartButton } from '@/components/resident/supermarket/RemoteCartButton';

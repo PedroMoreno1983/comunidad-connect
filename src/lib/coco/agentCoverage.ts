@@ -199,6 +199,8 @@ export const AGENT_COVERAGE: Record<string, AgentCoverage> = {
 
     'POST /api/supermarket/history': { system: 'Guarda el historial de búsquedas del comparador.' },
     'POST /api/supermarket/revision': { system: 'Registra la revisión de una lista en el comparador.' },
+    'SupermarketComparatorService.recordPurchase': { system: 'Guarda el historial de búsquedas del comparador.' },
+    'SupermarketComparatorService.setHistoryEnabled': { system: 'Guarda el historial de búsquedas del comparador.' },
     'POST /api/supermarket/list-upload': { ui: 'Subir una foto o archivo de lista.' },
     'POST /api/supermarket/cart-handoff': { ui: 'Abre la compra en el sitio de la tienda, en el navegador del residente.' },
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { parseGroupShoppingList } from '@/lib/supermarketGroupDomain';
-import { isProductSuitableForRequest, matchesRequestedPackageSize } from '@/lib/supermarketBasket';
+import { parseGroupShoppingList } from '@/lib/supermarket/groupDomain';
+import { isProductSuitableForRequest, matchesRequestedPackageSize } from '@/lib/supermarket/basket';
 
 describe('catalog list package sizes', () => {
   it('keeps the item count separate from the requested package size', () => {
@@ -48,14 +48,14 @@ describe('catalog list package sizes', () => {
     expect(matchesRequestedPackageSize('Mantequilla Con Sal 500 g', 'mantequilla 500 g')).toBe(true);
   });
 });
-import { extractSupermarketTerms } from '@/lib/supermarketLive';
+import { extractSupermarketTerms } from '@/lib/supermarket/live';
 import {
   canonicalCatalogTerm,
   matchAnchor,
   matchAnchors,
   productMatchScore,
   termMatchesProductName,
-} from '@/lib/supermarketText';
+} from '@/lib/supermarket/text';
 
 /**
  * Lista real de Pedro (2026-08-28): faltaban yogurth, leces, ayuyitas, pampita,

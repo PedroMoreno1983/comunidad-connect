@@ -4,7 +4,7 @@ import {
   needsProduceQuantityReview,
   HIDDEN_SUPERMARKET_STORES,
   SUPERMARKET_STORES,
-} from '@/lib/supermarketBasket';
+} from '@/lib/supermarket/basket';
 
 function row(store: string, name: string, price: number) {
   return {

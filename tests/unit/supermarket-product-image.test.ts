@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   safeSupermarketProductImage,
   shouldOptimizeSupermarketProductImage,
-} from '@/lib/supermarketProductImage';
+} from '@/lib/supermarket/productImage';
 
 describe('safeSupermarketProductImage', () => {
   it.each([

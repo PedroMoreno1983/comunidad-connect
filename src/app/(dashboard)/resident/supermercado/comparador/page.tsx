@@ -25,31 +25,27 @@ import { useToast } from '@/components/ui/Toast';
 import { DisplayHeading } from '@/components/cc/Eyebrow';
 import { RemoteCartButton } from '@/components/resident/supermarket/RemoteCartButton';
 import { SupermarketProductThumbnail } from '@/components/resident/supermarket/SupermarketProductThumbnail';
-import { SUPERMARKET_STORES } from '@/lib/supermarketBasket';
-import { storeSearchUrl } from '@/lib/supermarketText';
-import { MAX_SHOPPING_LIST_CHARS, MAX_SHOPPING_LIST_ITEMS, parseGroupShoppingList, type GroupItemInput } from '@/lib/supermarketGroupDomain';
+import { SUPERMARKET_STORES } from '@/lib/supermarket/basket';
+import { storeSearchUrl } from '@/lib/supermarket/text';
+import { MAX_SHOPPING_LIST_CHARS, MAX_SHOPPING_LIST_ITEMS, parseGroupShoppingList, type GroupItemInput } from '@/lib/supermarket/groupDomain';
 import {
   lineAtCaret,
   lineBoundsAtCaret,
   replaceTermInLine,
   shoppingListText,
   termBeingTyped,
-} from '@/lib/supermarketListEditor';
-import { supermarketBasketIdentity } from '@/lib/supermarketBasketIdentity';
-import { publishesBasketTotal, rankPurchases } from '@/lib/supermarketPurchaseRank';
+} from '@/lib/supermarket/listEditor';
+import { supermarketBasketIdentity } from '@/lib/supermarket/basketIdentity';
+import { publishesBasketTotal, rankPurchases } from '@/lib/supermarket/purchaseRank';
+import { SupermarketCartService, SupermarketCatalogService, SupermarketComparatorService } from '@/lib/api';
 import type {
-  ShoppingReviewResponse,
-  ShoppingSuggestionsResponse,
   ShoppingTermReview,
   ShoppingTermSuggestion,
-  SupermarketAlternativesResponse,
   SupermarketBasketCandidate,
-  SupermarketComparisonSource,
   SupermarketHistoryResponse,
+  SupermarketComparisonSource,
   SupermarketRequestedItem,
   SupermarketSealAlternative,
-  SupermarketSealsResponse,
-  SupermarketSearchResponse,
   SupermarketSearchCandidate,
   SupermarketShoppingItem,
   SupermarketSimulationResult,
@@ -201,9 +197,8 @@ export default function SupermarketPage() {
     let alive = true;
     const timer = window.setTimeout(async () => {
       try {
-        const response = await fetch(`/api/supermarket/sugerencias?q=${encodeURIComponent(typedTerm)}`);
-        const data = await response.json() as ShoppingSuggestionsResponse;
-        if (alive && response.ok) setSuggestions(data.suggestions ?? []);
+        const next = await SupermarketComparatorService.getSuggestions(typedTerm);
+        if (alive) setSuggestions(next);
       } catch {
         // Sin sugerencias se escribe igual; no vale la pena interrumpir por esto.
       }
@@ -217,14 +212,9 @@ export default function SupermarketPage() {
     let alive = true;
     const timer = window.setTimeout(async () => {
       try {
-        const response = await fetch('/api/supermarket/revision', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ terms }),
-        });
-        const data = await response.json() as ShoppingReviewResponse;
-        if (!alive || !response.ok) return;
-        setReviews(Object.fromEntries((data.items ?? []).map(item => [item.term, item])));
+        const items = await SupermarketComparatorService.checkTerms(terms);
+        if (!alive) return;
+        setReviews(Object.fromEntries(items.map(item => [item.term, item])));
       } catch {
         // Que no se pueda revisar no invalida la lista: se compara igual.
       }
@@ -387,13 +377,7 @@ export default function SupermarketPage() {
     setLoading(true);
     setBasketRevision(value => value + 1);
     try {
-      const response = await fetch('/api/supermarket', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: shoppingInput }),
-      });
-      const data = await response.json() as SupermarketSearchResponse;
-      if (!response.ok) throw new Error(data.error || 'No fue posible comparar la lista.');
+      const data = await SupermarketCatalogService.compare(shoppingInput, undefined, 'No fue posible comparar la lista.');
 
       const nextRequested = data.requestedItems ?? data.items.map(item => ({
         term: item.requestedTerm,
@@ -429,9 +413,7 @@ export default function SupermarketPage() {
 
   const refreshHistory = async () => {
     try {
-      const response = await fetch('/api/supermarket/history');
-      if (!response.ok) return;
-      const data = await response.json() as SupermarketHistoryResponse;
+      const data = await SupermarketComparatorService.getHistory();
       setHistoryEnabled(data.enabled === true);
       setRepurchases(data.suggestions ?? []);
     } catch {
@@ -456,16 +438,11 @@ export default function SupermarketPage() {
     setQuotes({});
     void Promise.all(targets.map(async basket => {
       try {
-        const response = await fetch('/api/supermarket/real-total', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            store: basket.store,
-            items: basket.items.map(item => ({ sku: item.sku, quantity: item.quantity })),
-          }),
-        });
-        const data = await response.json() as SupermarketSimulationResult;
-        return [basket.store, response.ok ? data : { supported: true, complete: false, reason: data.error }] as const;
+        const data = await SupermarketCartService.quoteRealTotal(
+          basket.store,
+          basket.items.map(item => ({ sku: item.sku, quantity: item.quantity })),
+        );
+        return [basket.store, data] as const;
       } catch {
         return [basket.store, { supported: true, complete: false, reason: 'No se pudo contactar a la tienda.' }] as const;
       }
@@ -479,21 +456,14 @@ export default function SupermarketPage() {
     if (!selectedBasket || !historyEnabled || recordingPurchase) return;
     setRecordingPurchase(true);
     try {
-      const response = await fetch('/api/supermarket/history', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          confirmed: true,
-          store: selectedBasket.store,
-          terms: list.filter(item => item.available).map(item => ({
-            term: item.requestedTerm,
-            quantity: item.requestedQuantity,
-            unit: item.requestedUnit,
-          })),
-        }),
-      });
-      const data = await response.json() as SupermarketHistoryResponse;
-      if (!response.ok || !data.recorded) throw new Error(data.error || 'No se guardó la compra. Revisa que la memoria siga activa.');
+      await SupermarketComparatorService.recordPurchase(
+        selectedBasket.store,
+        list.filter(item => item.available).map(item => ({
+          term: item.requestedTerm,
+          quantity: item.requestedQuantity,
+          unit: item.requestedUnit,
+        })),
+      );
       setRecordedBasket(basketKey);
       toast({ title: 'Compra registrada', description: 'Se guardaron los productos disponibles de esta canasta que confirmaste haber comprado.', variant: 'success' });
       void refreshHistory();
@@ -506,12 +476,7 @@ export default function SupermarketPage() {
 
   const toggleHistory = async (enabled: boolean) => {
     try {
-      const response = await fetch('/api/supermarket/history', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ enabled }),
-      });
-      if (!response.ok) throw new Error('No se pudo cambiar la preferencia.');
+      await SupermarketComparatorService.setHistoryEnabled(enabled);
       setHistoryEnabled(enabled);
       if (!enabled) setRepurchases([]);
       else void refreshHistory();
@@ -540,16 +505,10 @@ export default function SupermarketPage() {
     }
     setRealTotalLoading(true);
     try {
-      const response = await fetch('/api/supermarket/real-total', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          store,
-          items: list.map(item => ({ sku: item.sku, quantity: item.quantity })),
-        }),
-      });
-      const data = await response.json() as SupermarketSimulationResult;
-      if (!response.ok) throw new Error(data.error || 'No se pudo consultar el total real.');
+      const data = await SupermarketComparatorService.quoteBasketTotal(
+        store,
+        list.map(item => ({ sku: item.sku, quantity: item.quantity })),
+      );
       setQuotes(current => ({ ...current, [store]: data }));
     } catch (error) {
       toast({
@@ -569,16 +528,7 @@ export default function SupermarketPage() {
     setSealsLoading(true);
     setSealsUnsupported(false);
     try {
-      const response = await fetch('/api/supermarket/seals', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          store,
-          skus: list.map(item => item.sku).filter(Boolean),
-        }),
-      });
-      const data = await response.json() as SupermarketSealsResponse;
-      if (!response.ok) throw new Error(data.error || 'No se pudieron consultar los sellos.');
+      const data = await SupermarketComparatorService.getSeals(store, list.map(item => item.sku).filter((sku): sku is string => Boolean(sku)));
       setSealsUnsupported(data.supported === false);
       setSeals(data.seals ?? {});
       setSealsStore(basketKey);
@@ -604,23 +554,17 @@ export default function SupermarketPage() {
     if (showingAlternatives) { setAlternatives(null); setAlternativesStore(null); return; }
     setAlternativesLoading(true);
     try {
-      const response = await fetch('/api/supermarket/alternatives', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          store,
-          items: list.filter(item => item.available && item.sku).map(item => ({
-            sku: item.sku,
-            requestedTerm: item.requestedTerm,
-            requestedUnit: item.requestedUnit,
-            name: item.name,
-            price: item.price,
-          })),
-        }),
-      });
-      const data = await response.json() as SupermarketAlternativesResponse;
-      if (!response.ok) throw new Error(data.error || 'No se pudieron buscar alternativas.');
-      setAlternatives(data.alternatives ?? []);
+      const found = await SupermarketComparatorService.getAlternatives(
+        store,
+        list.filter(item => item.available && item.sku).map(item => ({
+          sku: item.sku,
+          requestedTerm: item.requestedTerm,
+          requestedUnit: item.requestedUnit,
+          name: item.name,
+          price: item.price,
+        })),
+      );
+      setAlternatives(found);
       setAlternativesStore(basketKey);
     } catch (error) {
       toast({

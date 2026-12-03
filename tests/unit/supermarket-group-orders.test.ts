@@ -3,8 +3,8 @@ import {
   buildBasketComparison,
   buildSupermarketCandidate,
   isProductSuitableForRequest,
-} from '@/lib/supermarketBasket';
-import { allocateGroupCosts, parseGroupShoppingList } from '@/lib/supermarketGroupDomain';
+} from '@/lib/supermarket/basket';
+import { allocateGroupCosts, parseGroupShoppingList } from '@/lib/supermarket/groupDomain';
 
 describe('supermarket group orders', () => {
   it('parses and consolidates mixed quantity formats without dropping unquantified products', () => {

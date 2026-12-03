@@ -114,6 +114,7 @@ src/
 │   ├── api/             # ← Services de datos, un archivo por dominio (ver "Patrón de Services")
 │   ├── types.ts         # ← TODOS los tipos TypeScript centralizados
 │   ├── agentBrain.ts    # Lógica del agente de supermercado/recetas
+│   ├── supermarket/     # Dominio del supermercado: canasta, catálogo, GTIN, compra comunitaria, carro remoto
 │   ├── authContext.tsx  # Contexto global de autenticación
 │   ├── supabase.ts      # Cliente Supabase (cliente)
 │   └── config.ts        # Configuración global del proyecto
@@ -148,7 +149,7 @@ src/
 | `amenities.ts` | `AmenitiesService` |
 | `polls.ts` | `PollsService` |
 | `platform.ts` | `NavigationService`, `ProductCapabilitiesService`, `CommercialService`, `ApiKeysService`, `OversightLinksService` |
-| `supermarket.ts` | `SupermarketCartService`, `SupermarketCatalogService`, `SupermarketGroupService` |
+| `supermarket.ts` | `SupermarketCartService`, `SupermarketCatalogService`, `SupermarketComparatorService`, `SupermarketGroupService` |
 | `parking.ts` | `ParkingService` |
 | `storage.ts` | `StorageService` (bodegas: arriendo mensual entre vecinos, cobrado en gastos comunes) |
 | `deals.ts` | `CommunityDealsService` (convenios: feria en el edificio, servicios en bloque, ingresos por espacios) |

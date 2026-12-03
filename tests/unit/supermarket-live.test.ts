@@ -8,8 +8,8 @@ import {
   parseTottusProducts,
   parseUnimarcProducts,
   searchLiveSupermarkets,
-} from '@/lib/supermarketLive';
-import { safeSupermarketProductImage } from '@/lib/supermarketProductImage';
+} from '@/lib/supermarket/live';
+import { safeSupermarketProductImage } from '@/lib/supermarket/productImage';
 
 afterEach(() => {
   vi.restoreAllMocks();

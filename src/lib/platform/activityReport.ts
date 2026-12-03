@@ -13,7 +13,7 @@ import { getSupabaseAdmin } from '@/lib/supabase/supabaseAdmin';
 import { anthropicModelFor } from '@/lib/ai/modelRouter';
 import { chileDayStart, personCostLimits } from '@/lib/ai/budget';
 import { recheckUnreadProviderDocuments } from '@/lib/services/providerMedia';
-import { SUPERMARKET_STORES } from '@/lib/supermarketBasket';
+import { SUPERMARKET_STORES } from '@/lib/supermarket/basket';
 import { BRAND, emailWrapper, escapeEmailHtml, FROM_EMAIL, resend, SUPERADMIN_EMAIL } from '@/lib/email';
 
 export type ReportPeriod = 'am' | 'pm';

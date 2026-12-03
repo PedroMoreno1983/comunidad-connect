@@ -4,9 +4,9 @@ import {
   buildBasketComparison,
   readVolumePromo,
   volumePromoLineTotal,
-} from '@/lib/supermarketBasket';
-import { rankPurchases } from '@/lib/supermarketPurchaseRank';
-import { toSupermarketShoppingItem } from '@/lib/supermarketResultItem';
+} from '@/lib/supermarket/basket';
+import { rankPurchases } from '@/lib/supermarket/purchaseRank';
+import { toSupermarketShoppingItem } from '@/lib/supermarket/resultItem';
 
 const SEEN_AT = '2026-10-13T07:00:00.000Z';
 const CHECKED_AT = '2026-10-13T07:00:00.000Z';
