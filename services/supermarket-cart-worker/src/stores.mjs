@@ -40,9 +40,13 @@ export const STORE_CONFIGS = Object.freeze({
   Unimarc: {
     hosts: ['www.unimarc.cl', 'unimarc.cl'],
     directHosts: ['unimarc.vtexcommercestable.com.br'],
-    cartUrl: 'https://www.unimarc.cl/cart',
     cartMode: 'vtex',
-    openCartSelectors: ['button[aria-label="Carro de compras"]', 'button[aria-label="Carrito de compras"]'],
+    storefrontCartOnly: true,
+    openCartSelectors: [
+      'button[aria-label="Carro de compras" i]', 'button[aria-label="Carrito de compras" i]',
+      'header :is(button,a,[role="button"]):is([aria-label^="Carro" i],[aria-label^="Carrito" i],[title^="Carro" i],[title^="Carrito" i])',
+      'header :is(button,a,[role="button"]):has(svg:is([aria-label^="Carro" i],[aria-label^="Carrito" i]))',
+    ],
     cartRows: { roots: ['main'], lines: ['[data-testid="cart-item"]', '[data-testid^="cart-item-"]', '[class*="CartItem_"]'], quantities: ['input[type="number"]', '[data-quantity]', '[data-testid="quantity"]'] },
     addSelectors: ['[aria-label="Agregar"]', 'svg[aria-label="Agregar al carrito"]', '[class*="ShelfAddToCart_addToCart"]'],
     plusSelectors: ['button[aria-label="Agregar otro"]', '[aria-label*="Aumentar" i]', '[class*="ShelfAddToCart"] [aria-label="Agregar"]'],

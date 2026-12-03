@@ -7,7 +7,7 @@ const stores = ['Jumbo', 'Santa Isabel', 'Lider', 'Unimarc', 'Tottus', 'aCuenta'
 test('defines a browser adapter for every compared supermarket', () => {
   assert.deepEqual(Object.keys(STORE_CONFIGS), stores);
   for (const config of Object.values(STORE_CONFIGS)) {
-    assert.ok(config.cartUrl.startsWith('https://'));
+    assert.ok(config.cartUrl?.startsWith('https://') || (config.storefrontCartOnly && config.openCartSelectors?.length));
     assert.ok(config.addSelectors.length > 0);
     assert.ok(config.cartSelectors.length > 0);
   }

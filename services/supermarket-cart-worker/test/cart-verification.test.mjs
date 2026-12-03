@@ -1,6 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CART_ROWS_SCRIPT, officialProductKey, verifyCartRows, verifyDirectCart, verifyLiderCart, verifyVtexItems } from '../src/cartVerification.mjs';
+import { CART_ROWS_SCRIPT, officialProductKey, unimarcCartState, verifyCartRows, verifyDirectCart, verifyLiderCart, verifyVtexItems } from '../src/cartVerification.mjs';
+import { STORE_CONFIGS } from '../src/stores.mjs';
+
+test('Unimarc uses the storefront cart control and never the broken direct path', () => {
+  assert.equal(STORE_CONFIGS.Unimarc.cartUrl, undefined);
+  assert.equal(STORE_CONFIGS.Unimarc.storefrontCartOnly, true);
+  assert.ok(STORE_CONFIGS.Unimarc.openCartSelectors.length > 0);
+});
+
+test('Unimarc distinguishes a storefront error or guest prompt from its usual header', () => {
+  assert.equal(unimarcCartState('¡Hola! Inicia sesión · Ooops.. 404'), 'not-found');
+  assert.equal(unimarcCartState('Iniciar sesión o registrarse · Continuar como invitado'), 'guest-or-sign-in');
+  assert.equal(unimarcCartState('¡Hola! Inicia sesión · Arroz 404 g'), 'unobstructed');
+});
 
 const item = { name: 'Leche', productUrl: 'https://super.lider.cl/ip/leche/00123', quantity: 2 };
 test('verifies the actual product and quantity, deduplicating image/title links', () => {
@@ -86,4 +99,17 @@ test('accepts only exact available SKU quantities from a documented VTEX orderFo
   assert.equal(verifyVtexItems(wanted, { items: [{ ...exact, quantity: 1 }] }).complete, false);
   assert.equal(verifyVtexItems(wanted, { items: [{ ...exact, availability: 'unavailable' }] }).complete, false);
   assert.equal(verifyVtexItems(wanted, { items: [exact, { ...exact, id: 'other' }] }).complete, false);
+});
+
+test('verifies a grocery list with different quantities without relying on a cart badge', () => {
+  const wanted = [
+    { sku: '135', name: 'Leche', quantity: 2 },
+    { sku: '241', name: 'Arroz', quantity: 1 },
+    { sku: '392', name: 'Yogur', quantity: 3 },
+  ];
+  const items = wanted.map(({ sku: id, quantity }) => ({ id, quantity, availability: 'available' }));
+  assert.equal(verifyVtexItems(wanted, { items }).complete, true);
+  const swapped = [items[0], { ...items[1], quantity: 3 }, { ...items[2], quantity: 1 }];
+  assert.deepEqual(verifyVtexItems(wanted, { items: swapped }).missingItems, ['Arroz', 'Yogur']);
+  assert.equal(verifyVtexItems(wanted, { items: swapped }).complete, false);
 });

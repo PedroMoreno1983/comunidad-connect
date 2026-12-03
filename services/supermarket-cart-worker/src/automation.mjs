@@ -1,7 +1,7 @@
 import { Browser, Builder, By } from 'selenium-webdriver';
 import chrome from 'selenium-webdriver/chrome.js';
 import { normalize, parseCartTotal } from './cartTotal.mjs';
-import { CART_ROWS_SCRIPT, LIDER_CART_LINKS_SCRIPT, officialProductKey, verifyCartRows, verifyLiderCart, verifyDirectCart, verifyVtexItems } from './cartVerification.mjs';
+import { CART_ROWS_SCRIPT, LIDER_CART_LINKS_SCRIPT, officialProductKey, unimarcCartState, verifyCartRows, verifyLiderCart, verifyDirectCart, verifyVtexItems } from './cartVerification.mjs';
 
 const BLOCKED_TEXT = [
   'robot or human',
@@ -400,9 +400,12 @@ async function openCart(driver, config) {
     : null;
   if (button && await nativeClick(driver, button)) {
     await sleep(750);
-    return;
+    return true;
   }
-  await navigate(driver, config.cartUrl).catch(() => undefined);
+  // Unimarc opens the cart from its header with the current guest/session
+  // context. An invented direct URL lands on a 404 and hides the visible PDP.
+  if (!config.cartUrl) return false;
+  return navigate(driver, config.cartUrl).then(() => true, () => false);
 }
 
 async function expandCartSections(driver, config) {
@@ -476,16 +479,33 @@ export async function runCartAutomation(driver, session, hooks) {
   }
 
   hooks.assertOpen();
-  await openCart(driver, session.config);
-  let proof = await readManagedCart(driver, session).catch(() => null);
-  for (let attempt = 0; !proof?.complete && attempt < 4; attempt += 1) {
+  const storefrontCartOnly = session.config.storefrontCartOnly;
+  let opened = await openCart(driver, session.config);
+  let proof = null;
+  let storefrontState = '';
+  for (let attempt = 0; attempt < 5; attempt += 1) {
     hooks.assertOpen();
-    if (containsAny(await bodyText(driver), BLOCKED_TEXT)) {
+    const visible = await bodyText(driver);
+    storefrontState = storefrontCartOnly ? unimarcCartState(visible) : '';
+    if (storefrontState === 'not-found') break;
+    if (containsAny(visible, BLOCKED_TEXT)) {
       if (!await hooks.waitForUser('La tienda pide una verificación humana para mostrar el carro. Complétala si puedes y pulsa Continuar.')) hooks.assertOpen();
-    } else {
-      await sleep(650);
+      continue;
+    }
+    if (storefrontCartOnly && (!opened || storefrontState === 'guest-or-sign-in')) {
+      const detail = storefrontState === 'guest-or-sign-in'
+        ? 'Unimarc pide entrar o continuar como invitado. Elige esa opción en la tienda y pulsa Continuar cuando el carro esté visible.'
+        : 'Abre el carro con el ícono de la esquina superior derecha de Unimarc. Pulsa Continuar cuando veas los productos.';
+      if (!await hooks.waitForUser(detail)) {
+        hooks.assertOpen();
+        break;
+      }
+      opened = true;
+      continue;
     }
     proof = await readManagedCart(driver, session).catch(() => null);
+    if (proof?.complete) break;
+    if (attempt < 4) await sleep(650);
   }
   const previouslyMissing = session.missingItems;
   session.cartTotal = await readCartTotal(driver).catch(() => 0);
@@ -502,7 +522,9 @@ export async function runCartAutomation(driver, session, hooks) {
     current: session.total,
     itemName: '',
     cartTotal: session.cartTotal,
-    detail: verified
+    detail: storefrontState === 'not-found'
+      ? 'Unimarc devolvió un error 404 al abrir el carro. No volvimos a agregar productos. Revisa tu lista en Convive; no se hizo ninguna compra.'
+      : verified
       ? `Productos y cantidades verificados: ${session.added}. Confirma despacho y precio antes de pagar.`
       : 'Revisa el carro de la tienda: no pudimos comprobar todos los productos y cantidades. No se ha hecho ninguna compra.',
   });

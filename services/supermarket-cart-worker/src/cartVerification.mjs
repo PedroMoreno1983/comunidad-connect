@@ -1,3 +1,12 @@
+// Check storefront errors and the explicit sign-in sheet, not the header's
+// always-visible "Inicia sesión" text. A badge or an orderForm can survive a 404.
+export function unimarcCartState(text) {
+  const value = String(text ?? '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+  if (/\b404\b/.test(value) && /oo+ps|pagina no encontrada|page not found|no encontramos (?:esta|la) pagina/.test(value)) return 'not-found';
+  if (/iniciar sesion o registrarse|continuar como invitado/.test(value)) return 'guest-or-sign-in';
+  return 'unobstructed';
+}
+
 export const LIDER_CART_LINKS_SCRIPT = `
   return [...document.querySelectorAll('a[href]')]
     .filter(a => /en el carro/i.test(a.getAttribute('aria-label') || ''))
