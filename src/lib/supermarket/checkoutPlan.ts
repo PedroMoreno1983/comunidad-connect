@@ -1,5 +1,5 @@
-import { WHOLESALE_STORES } from '@/lib/supermarketBasket';
-import { storeSearchUrl } from '@/lib/supermarketText';
+import { WHOLESALE_STORES } from '@/lib/supermarket/basket';
+import { storeSearchUrl } from '@/lib/supermarket/text';
 import type {
   SupermarketPurchasePlan,
   SupermarketPurchasePlanBasket,

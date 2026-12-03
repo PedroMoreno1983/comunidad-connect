@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { apiErrorResponse } from '@/lib/observability/logger';
 import { enforceDistributedRateLimit } from '@/lib/security/rateLimit';
 import { getSupabaseUserClient } from '@/lib/server/agentIdentity';
-import { reviewShoppingTerms } from '@/lib/supermarketSuggestions';
+import { reviewShoppingTerms } from '@/lib/supermarket/suggestions';
 import type { ShoppingReviewResponse } from '@/lib/types';
 
 export const runtime = 'nodejs';

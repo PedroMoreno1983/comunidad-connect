@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
-import { SUPERMARKET_STORES } from '@/lib/supermarketBasket';
+import { SUPERMARKET_STORES } from '@/lib/supermarket/basket';
 import { getSupabaseAdmin } from '@/lib/supabase/supabaseAdmin';
 import { getSupabaseUserClient } from '@/lib/server/agentIdentity';
 import { enforceDistributedRateLimit } from '@/lib/security/rateLimit';

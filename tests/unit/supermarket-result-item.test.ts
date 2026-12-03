@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { catalogOfferId, toSupermarketShoppingItem } from '@/lib/supermarketResultItem';
+import { catalogOfferId, toSupermarketShoppingItem } from '@/lib/supermarket/resultItem';
 
 describe('catalogOfferId', () => {
   it('reads offerId from catalog candidates and offer_id from raw rows', () => {

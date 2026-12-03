@@ -1,6 +1,6 @@
 // QA en vivo: las ofertas deben llegar desde el scraper hasta la canasta.
 import { describe, it, expect } from "vitest";
-import { searchAllRetailerProducts, parseACuentaProducts } from "@/lib/supermarketLive";
+import { searchAllRetailerProducts, parseACuentaProducts } from "@/lib/supermarket/live";
 
 describe("ofertas de supermercado", () => {
     const liveIt = process.env.RUN_LIVE_RETAILER_TESTS === "true" ? it : it.skip;

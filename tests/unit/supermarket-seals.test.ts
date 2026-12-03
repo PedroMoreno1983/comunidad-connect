@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanSeals, fetchSealsBySku, supportsSeals } from '@/lib/supermarketSeals';
+import { cleanSeals, fetchSealsBySku, supportsSeals } from '@/lib/supermarket/seals';
 
 afterEach(() => {
   vi.unstubAllGlobals();

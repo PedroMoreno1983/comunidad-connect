@@ -1,12 +1,12 @@
 import { after, NextRequest, NextResponse } from 'next/server';
 import { getSupabaseUserClient } from '@/lib/server/agentIdentity';
 import { getSupabaseAdmin } from '@/lib/supabase/supabaseAdmin';
-import { rememberLiveProducts } from '@/lib/supermarketCatalogLiveFill';
-import { searchAllRetailerProducts, type ScrapedItem } from '@/lib/supermarketLive';
-import { canonicalCatalogTerm, catalogNameOrFilter, catalogProductSearchText, catalogSearchScore, matchAnchor, matchAnchors } from '@/lib/supermarketText';
-import { isProductSuitableForRequest, matchesRequestedPackageSize, needsProduceQuantityReview, SUPERMARKET_STORES } from '@/lib/supermarketBasket';
-import { parseGroupShoppingList, MAX_SHOPPING_LIST_CHARS } from '@/lib/supermarketGroupDomain';
-import { FRESH_PRICE_AGE_MS, STALE_PRICE_AGE_MS } from '@/lib/supermarketCatalogGaps';
+import { rememberLiveProducts } from '@/lib/supermarket/catalogLiveFill';
+import { searchAllRetailerProducts, type ScrapedItem } from '@/lib/supermarket/live';
+import { canonicalCatalogTerm, catalogNameOrFilter, catalogProductSearchText, catalogSearchScore, matchAnchor, matchAnchors } from '@/lib/supermarket/text';
+import { isProductSuitableForRequest, matchesRequestedPackageSize, needsProduceQuantityReview, SUPERMARKET_STORES } from '@/lib/supermarket/basket';
+import { parseGroupShoppingList, MAX_SHOPPING_LIST_CHARS } from '@/lib/supermarket/groupDomain';
+import { FRESH_PRICE_AGE_MS, STALE_PRICE_AGE_MS } from '@/lib/supermarket/catalogGaps';
 import type { SupermarketCatalogProduct, SupermarketListResolution } from '@/lib/types';
 
 export const runtime = 'nodejs';

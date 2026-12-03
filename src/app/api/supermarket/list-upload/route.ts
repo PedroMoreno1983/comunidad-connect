@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import ExcelJS from 'exceljs';
 import { getSupabaseUserClient } from '@/lib/server/agentIdentity';
-import { extractShoppingListFromWorkbook } from '@/lib/supermarketSpreadsheet';
+import { extractShoppingListFromWorkbook } from '@/lib/supermarket/spreadsheet';
 
 export const runtime = 'nodejs';
 

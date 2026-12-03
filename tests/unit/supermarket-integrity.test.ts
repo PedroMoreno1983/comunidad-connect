@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { simulateBasketTotal } from '@/lib/supermarketSimulation';
-import { fetchSealsBySku } from '@/lib/supermarketSeals';
-import { supermarketBasketIdentity } from '@/lib/supermarketBasketIdentity';
+import { simulateBasketTotal } from '@/lib/supermarket/simulation';
+import { fetchSealsBySku } from '@/lib/supermarket/seals';
+import { supermarketBasketIdentity } from '@/lib/supermarket/basketIdentity';
 import type { SupermarketShoppingItem } from '@/lib/types';
 
 afterEach(() => vi.unstubAllGlobals());

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { simulateBasketTotal, supportsSimulation } from '@/lib/supermarketSimulation';
+import { simulateBasketTotal, supportsSimulation } from '@/lib/supermarket/simulation';
 
 afterEach(() => {
   vi.unstubAllGlobals();

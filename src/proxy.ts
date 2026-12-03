@@ -4,7 +4,7 @@ import { isAuthenticatedPanelPath, isPublicAnalyticsPath } from "@/lib/analytics
 import { isSuperAdminEmail } from "@/lib/security/superadmin";
 import { resolveProductCapabilities } from "@/lib/productCapabilities";
 import { homePathForRole, isDashboardPathAllowedForRole, isPersonalDashboardPath } from "@/lib/roleAccess";
-import { SUPERMARKET_DIRECT_IMAGE_HOSTS } from "@/lib/supermarketImageSources";
+import { SUPERMARKET_DIRECT_IMAGE_HOSTS } from "@/lib/supermarket/imageSources";
 
 const SUPERMARKET_DIRECT_IMAGE_CSP = SUPERMARKET_DIRECT_IMAGE_HOSTS
   .map(hostname => `https://${hostname}`)

@@ -1,5 +1,5 @@
-import { buildResilientPurchasePlan } from '@/lib/supermarketPurchasePlan';
-import { foldAccents, matchAnchor, productIntent, productMatchScore, significantWords } from '@/lib/supermarketText';
+import { buildResilientPurchasePlan } from '@/lib/supermarket/purchasePlan';
+import { foldAccents, matchAnchor, productIntent, productMatchScore, significantWords } from '@/lib/supermarket/text';
 import type {
   SupermarketBasketCandidate,
   SupermarketMeasurementUnit,

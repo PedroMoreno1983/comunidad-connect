@@ -1,13 +1,13 @@
 import 'server-only';
 
 import { randomUUID } from 'node:crypto';
-import { comparePersistedSupermarkets } from '@/lib/supermarketCatalog';
+import { comparePersistedSupermarkets } from '@/lib/supermarket/catalog';
 import {
   allocateGroupCosts,
   parseGroupShoppingList,
   scaleAllocationToTotal,
   type GroupItemInput,
-} from '@/lib/supermarketGroupDomain';
+} from '@/lib/supermarket/groupDomain';
 import { getSupabaseAdmin } from '@/lib/supabase/supabaseAdmin';
 import type {
   SupermarketChannelType,

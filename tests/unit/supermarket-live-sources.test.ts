@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { searchAllRetailerProducts } from '@/lib/supermarketLive';
+import { searchAllRetailerProducts } from '@/lib/supermarket/live';
 
 const liveDescribe = process.env.RUN_SUPERMARKET_LIVE === '1' ? describe : describe.skip;
 

@@ -12,7 +12,7 @@ import {
     significantWords,
     storeSearchUrl,
     termMatchesProductName,
-} from '../../src/lib/supermarketText';
+} from '../../src/lib/supermarket/text';
 
 describe('supermarketText foldAccents / significantWords', () => {
     it('strips accents and lowercases', () => {

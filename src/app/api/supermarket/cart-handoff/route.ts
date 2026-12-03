@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { apiErrorResponse } from '@/lib/observability/logger';
 import { enforceDistributedRateLimit } from '@/lib/security/rateLimit';
 import { getSupabaseUserClient } from '@/lib/server/agentIdentity';
-import { SUPERMARKET_STORES } from '@/lib/supermarketBasket';
-import { prepareRemoteCartHandoff } from '@/lib/supermarketRemoteCart';
+import { SUPERMARKET_STORES } from '@/lib/supermarket/basket';
+import { prepareRemoteCartHandoff } from '@/lib/supermarket/remoteCart';
 import type { SupermarketCartHandoffItem } from '@/lib/types';
 
 export const runtime = 'nodejs';

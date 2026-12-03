@@ -9,15 +9,27 @@ import {
     SupermarketGroupCreateInput,
     SupermarketGroupOrder,
     SupermarketSimulationResult,
+    ShoppingReviewResponse,
+    ShoppingSuggestionsResponse,
+    ShoppingTermReview,
+    ShoppingTermSuggestion,
+    SupermarketAlternativesResponse,
+    SupermarketHistoryResponse,
+    SupermarketSealAlternative,
+    SupermarketSealsResponse,
 } from '../types';
 import { readApi } from './_shared';
 
-async function readJsonResponse<T>(response: Response): Promise<T> {
+async function readJsonResponse<T>(response: Response, fallback = 'La solicitud no pudo completarse.'): Promise<T> {
     const data = await response.json().catch(() => null) as (T & { error?: string }) | null;
     if (!response.ok || !data) {
-        throw new Error(data?.error || 'La solicitud no pudo completarse.');
+        throw new Error(data?.error || fallback);
     }
     return data;
+}
+
+function postJson(url: string, body: unknown, init: RequestInit = {}): Promise<Response> {
+    return fetch(url, { ...init, method: init.method ?? 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 }
 
 export const SupermarketCartService = {
@@ -39,7 +51,7 @@ export const SupermarketCartService = {
      */
     async quoteRealTotal(
         store: string,
-        items: Array<{ sku: string; quantity: number }>,
+        items: Array<{ sku?: string; quantity: number }>,
     ): Promise<SupermarketSimulationResult> {
         const response = await fetch('/api/supermarket/real-total', {
             method: 'POST',
@@ -93,14 +105,61 @@ export const SupermarketCatalogService = {
             method: 'DELETE',
         });
     },
-    async compare(message: string, signal?: AbortSignal): Promise<SupermarketSearchResponse> {
-        const response = await fetch('/api/supermarket', {
-            method: 'POST',
-            signal,
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ message }),
-        });
-        return readJsonResponse<SupermarketSearchResponse>(response);
+    async compare(message: string, signal?: AbortSignal, fallback?: string): Promise<SupermarketSearchResponse> {
+        const response = await postJson('/api/supermarket', { message }, { signal });
+        return readJsonResponse<SupermarketSearchResponse>(response, fallback);
+    },
+};
+
+/**
+ * Lo que el comparador personal (/resident/supermercado/comparador) pide al
+ * backend además de comparar: sugerencias y revisión de lo que se escribe,
+ * memoria de compras, total real, sellos y alternativas con menos sellos.
+ */
+export const SupermarketComparatorService = {
+    async getSuggestions(term: string): Promise<ShoppingTermSuggestion[]> {
+        const response = await fetch(`/api/supermarket/sugerencias?q=${encodeURIComponent(term)}`);
+        const data = await readJsonResponse<ShoppingSuggestionsResponse>(response);
+        return data.suggestions ?? [];
+    },
+    async checkTerms(terms: string[]): Promise<ShoppingTermReview[]> {
+        const data = await readJsonResponse<ShoppingReviewResponse>(await postJson('/api/supermarket/revision', { terms }));
+        return data.items ?? [];
+    },
+    async getHistory(): Promise<SupermarketHistoryResponse> {
+        return readJsonResponse<SupermarketHistoryResponse>(await fetch('/api/supermarket/history'));
+    },
+    async recordPurchase(store: string, terms: Array<{ term: string; quantity: number; unit?: string }>): Promise<void> {
+        const fallback = 'No se guardó la compra. Revisa que la memoria siga activa.';
+        const data = await readJsonResponse<SupermarketHistoryResponse>(
+            await postJson('/api/supermarket/history', { confirmed: true, store, terms }),
+            fallback,
+        );
+        if (!data.recorded) throw new Error(data.error || fallback);
+    },
+    async setHistoryEnabled(enabled: boolean): Promise<void> {
+        const response = await postJson('/api/supermarket/history', { enabled }, { method: 'PATCH' });
+        if (!response.ok) throw new Error('No se pudo cambiar la preferencia.');
+    },
+    /** Total real de una canasta. A diferencia de SupermarketCartService.quoteRealTotal, falla con el motivo en vez de devolverlo. */
+    async quoteBasketTotal(store: string, items: Array<{ sku?: string; quantity: number }>): Promise<SupermarketSimulationResult> {
+        return readJsonResponse<SupermarketSimulationResult>(
+            await postJson('/api/supermarket/real-total', { store, items }),
+            'No se pudo consultar el total real.',
+        );
+    },
+    async getSeals(store: string, skus: string[]): Promise<SupermarketSealsResponse> {
+        return readJsonResponse<SupermarketSealsResponse>(
+            await postJson('/api/supermarket/seals', { store, skus }),
+            'No se pudieron consultar los sellos.',
+        );
+    },
+    async getAlternatives(store: string, items: Array<{ sku?: string; requestedTerm: string; requestedUnit?: string; name: string; price: number }>): Promise<SupermarketSealAlternative[]> {
+        const data = await readJsonResponse<SupermarketAlternativesResponse>(
+            await postJson('/api/supermarket/alternatives', { store, items }),
+            'No se pudieron buscar alternativas.',
+        );
+        return data.alternatives ?? [];
     },
 };
 

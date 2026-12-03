@@ -1,10 +1,10 @@
 import { request as httpsRequest } from 'node:https';
 import { rootCertificates } from 'node:tls';
-import { ACUENTA_INTERMEDIATE_CA } from './acuentaCertificate';
+import { ACUENTA_INTERMEDIATE_CA } from '../acuentaCertificate';
 
 import type { CartItem } from '@/lib/agentBrain';
-import { parseGroupShoppingList } from '@/lib/supermarketGroupDomain';
-import { buildSelectionReason, canonicalCatalogTerm, productMatchScore, storeSearchUrl } from '@/lib/supermarketText';
+import { parseGroupShoppingList } from '@/lib/supermarket/groupDomain';
+import { buildSelectionReason, canonicalCatalogTerm, productMatchScore, storeSearchUrl } from '@/lib/supermarket/text';
 
 export interface ScrapedItem {
   name: string;

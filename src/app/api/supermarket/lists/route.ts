@@ -2,9 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { apiErrorResponse } from '@/lib/observability/logger';
 import { enforceDistributedRateLimit } from '@/lib/security/rateLimit';
 import { getSupabaseUserClient } from '@/lib/server/agentIdentity';
-import { SUPERMARKET_STORES } from '@/lib/supermarketBasket';
-import { MAX_SHOPPING_LIST_CHARS, parseGroupShoppingList } from '@/lib/supermarketGroupDomain';
-import { savedListKey, savedListTitle } from '@/lib/supermarketSavedLists';
+import { SUPERMARKET_STORES } from '@/lib/supermarket/basket';
+import { MAX_SHOPPING_LIST_CHARS, parseGroupShoppingList } from '@/lib/supermarket/groupDomain';
+import { savedListKey, savedListTitle } from '@/lib/supermarket/savedLists';
 import type { SavedShoppingList } from '@/lib/types';
 
 export const runtime = 'nodejs';

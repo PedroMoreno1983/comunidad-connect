@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildCheckoutPlan } from '@/lib/supermarketCheckoutPlan';
+import { buildCheckoutPlan } from '@/lib/supermarket/checkoutPlan';
 import type { SupermarketShoppingItem } from '@/lib/types';
 
 function item(requestedTerm: string, store: string, lineTotal: number): SupermarketShoppingItem {

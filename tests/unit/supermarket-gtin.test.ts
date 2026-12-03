@@ -35,16 +35,16 @@ vi.mock('@/lib/supabase/supabaseAdmin', () => ({
   }),
 }));
 
-import { normalizeGtin, gtinCheckDigit } from '@/lib/supermarketGtin';
+import { normalizeGtin, gtinCheckDigit } from '@/lib/supermarket/gtin';
 import {
   attachSameProductRows,
   isSpecificProductTerm,
   mergeSameProductRows,
   pickAnchorGtin,
   sizeTokens,
-} from '@/lib/supermarketGtinMatch';
-import { canonicalCatalogTerm, matchAnchors, productMatchScore, significantWords } from '@/lib/supermarketText';
-import { buildBasketComparison } from '@/lib/supermarketBasket';
+} from '@/lib/supermarket/gtinMatch';
+import { canonicalCatalogTerm, matchAnchors, productMatchScore, significantWords } from '@/lib/supermarket/text';
+import { buildBasketComparison } from '@/lib/supermarket/basket';
 
 describe('normalizeGtin', () => {
   it('completes Lider codes stored without check digit', () => {

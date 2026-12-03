@@ -10,7 +10,7 @@
  *                          book_parking -> RPC parking_book_as) y las etiquetas
  *                          de src/lib/parking.ts.
  *   - votaciones        -> executeTool de CoCo (list_active_polls, create_poll).
- *   - compras grupales  -> src/lib/supermarketGroupOrders.ts.
+ *   - compras grupales  -> src/lib/supermarket/groupOrders.ts.
  *   - mantencion        -> readOpenMaintenanceRequests (taskPlaybooks) y el ciclo
  *                          de vida de src/lib/services/requestLifecycle.ts.
  *   - residentes/unidad -> las lecturas de communityResearch.ts.
@@ -21,7 +21,7 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import { executeTool as executeCoCoTool } from '@/lib/coco/tools';
 import { BOOKING_STATUS_LABELS, SPOT_STATUS_LABELS, formatParkingRange } from '@/lib/parking';
-import { listSupermarketGroupOrders } from '@/lib/supermarketGroupOrders';
+import { listSupermarketGroupOrders } from '@/lib/supermarket/groupOrders';
 import { serviceRequestTransitionError, validServiceSchedule } from '@/lib/services/requestLifecycle';
 import { recordOperationEvent } from '@/lib/operations/audit';
 import { getSupabaseAdmin } from '@/lib/supabase/supabaseAdmin';

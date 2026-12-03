@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { getSupabaseAdmin } from '@/lib/supabase/supabaseAdmin';
-import { canonicalCatalogTerm, foldAccents } from '@/lib/supermarketText';
+import { canonicalCatalogTerm, foldAccents } from '@/lib/supermarket/text';
 import type { ShoppingTermReview, ShoppingTermSuggestion } from '@/lib/types';
 
 /**

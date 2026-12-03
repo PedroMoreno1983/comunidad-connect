@@ -1,9 +1,9 @@
 import 'server-only';
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { comparePersistedSupermarkets } from '@/lib/supermarketCatalog';
-import { MAX_SHOPPING_LIST_CHARS, parseGroupShoppingList } from '@/lib/supermarketGroupDomain';
-import { savedListKey } from '@/lib/supermarketSavedLists';
+import { comparePersistedSupermarkets } from '@/lib/supermarket/catalog';
+import { MAX_SHOPPING_LIST_CHARS, parseGroupShoppingList } from '@/lib/supermarket/groupDomain';
+import { savedListKey } from '@/lib/supermarket/savedLists';
 import type { SupermarketMeasurementUnit } from '@/lib/types';
 
 /**

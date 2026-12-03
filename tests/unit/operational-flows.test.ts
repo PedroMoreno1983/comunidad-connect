@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { BillingError } from '@/lib/finance/billingService';
 import { addMonths, assertBalancedJournal, splitInstallments } from '@/lib/finance/operationalFlows';
-import { HIDDEN_SUPERMARKET_STORES, SUPERMARKET_STORES } from '@/lib/supermarketBasket';
+import { HIDDEN_SUPERMARKET_STORES, SUPERMARKET_STORES } from '@/lib/supermarket/basket';
 
 describe('splitInstallments', () => {
   it('reparte el resto en la última cuota', () => {

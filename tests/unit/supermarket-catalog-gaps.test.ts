@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { liveGapSearchPairs, mergeMissingStoreRows } from '@/lib/supermarketCatalogGaps';
+import { liveGapSearchPairs, mergeMissingStoreRows } from '@/lib/supermarket/catalogGaps';
 
 function row(store: string, name: string) {
   return { store, name, price: 1000 };

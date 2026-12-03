@@ -1,5 +1,5 @@
 import type { NextConfig } from "next";
-import { SUPERMARKET_OPTIMIZED_IMAGE_SOURCES } from "./src/lib/supermarketImageSources";
+import { SUPERMARKET_OPTIMIZED_IMAGE_SOURCES } from "./src/lib/supermarket/imageSources";
 
 const securityHeaders = [
   {

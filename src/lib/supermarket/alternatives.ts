@@ -1,10 +1,10 @@
 import 'server-only';
 
 import { getSupabaseAdmin } from '@/lib/supabase/supabaseAdmin';
-import { formatSignature, isProductSuitableForRequest } from '@/lib/supermarketBasket';
-import { FRESH_PRICE_AGE_MS } from '@/lib/supermarketCatalogGaps';
-import { fetchSealsBySku, supportsSeals } from '@/lib/supermarketSeals';
-import { matchAnchor, termMatchesProductName } from '@/lib/supermarketText';
+import { formatSignature, isProductSuitableForRequest } from '@/lib/supermarket/basket';
+import { FRESH_PRICE_AGE_MS } from '@/lib/supermarket/catalogGaps';
+import { fetchSealsBySku, supportsSeals } from '@/lib/supermarket/seals';
+import { matchAnchor, termMatchesProductName } from '@/lib/supermarket/text';
 import type {
   SupermarketMeasurementUnit,
   SupermarketSealAlternative,

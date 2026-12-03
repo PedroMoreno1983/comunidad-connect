@@ -1,15 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
-import { comparePersistedSupermarkets } from '@/lib/supermarketCatalog';
-import { isProductSuitableForRequest, needsProduceQuantityReview, SUPERMARKET_STORES } from '@/lib/supermarketBasket';
-import { searchLiveSupermarkets, buildLiveBasketComparison } from '@/lib/supermarketLive';
-import { buildCheckoutPlan } from '@/lib/supermarketCheckoutPlan';
+import { comparePersistedSupermarkets } from '@/lib/supermarket/catalog';
+import { isProductSuitableForRequest, needsProduceQuantityReview, SUPERMARKET_STORES } from '@/lib/supermarket/basket';
+import { searchLiveSupermarkets, buildLiveBasketComparison } from '@/lib/supermarket/live';
+import { buildCheckoutPlan } from '@/lib/supermarket/checkoutPlan';
 import {
   MAX_SHOPPING_LIST_CHARS,
   MAX_SHOPPING_LIST_ITEMS,
   parseGroupShoppingList,
-} from '@/lib/supermarketGroupDomain';
-import { toSupermarketShoppingItem } from '@/lib/supermarketResultItem';
+} from '@/lib/supermarket/groupDomain';
+import { toSupermarketShoppingItem } from '@/lib/supermarket/resultItem';
 import { createClient } from '@/lib/supabase/server';
 import type {
   SupermarketBasketCandidate,

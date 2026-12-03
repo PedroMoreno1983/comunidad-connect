@@ -5,7 +5,7 @@ import {
   productIntent,
   reviewSearchSuggestions,
   termMatchesProductName,
-} from '@/lib/supermarketText';
+} from '@/lib/supermarket/text';
 
 describe('supermarket catalog language variants', () => {
   it('normalizes Chilean plural and accent variants for indexed search', () => {

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getRequestId, recordOperationEvent } from '@/lib/operations/audit';
 import { enforceDistributedRateLimit } from '@/lib/security/rateLimit';
 import { getAuthenticatedAgentProfile } from '@/lib/server/agentIdentity';
-import { MAX_SHOPPING_LIST_CHARS } from '@/lib/supermarketGroupDomain';
+import { MAX_SHOPPING_LIST_CHARS } from '@/lib/supermarket/groupDomain';
 import {
   compareSupermarketGroupOrder,
   createSupermarketGroupOrder,
@@ -13,7 +13,7 @@ import {
   settleSupermarketGroupMember,
   parseGroupShoppingList,
   reviewSupermarketGroupOrder,
-} from '@/lib/supermarketGroupOrders';
+} from '@/lib/supermarket/groupOrders';
 
 export const runtime = 'nodejs';
 

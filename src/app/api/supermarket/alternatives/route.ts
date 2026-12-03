@@ -2,9 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { apiErrorResponse } from '@/lib/observability/logger';
 import { enforceDistributedRateLimit } from '@/lib/security/rateLimit';
 import { getSupabaseUserClient } from '@/lib/server/agentIdentity';
-import { findLowerSealAlternatives, type BasketItemForAlternatives } from '@/lib/supermarketAlternatives';
-import { SUPERMARKET_STORES } from '@/lib/supermarketBasket';
-import { supportsSeals } from '@/lib/supermarketSeals';
+import { findLowerSealAlternatives, type BasketItemForAlternatives } from '@/lib/supermarket/alternatives';
+import { SUPERMARKET_STORES } from '@/lib/supermarket/basket';
+import { supportsSeals } from '@/lib/supermarket/seals';
 import type { SupermarketMeasurementUnit } from '@/lib/types';
 
 export const runtime = 'nodejs';

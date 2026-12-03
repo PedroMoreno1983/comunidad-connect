@@ -13,8 +13,8 @@ const state = vi.hoisted(() => ({
 vi.mock('@/lib/server/agentIdentity', () => ({ getSupabaseUserClient: async () => ({
   auth: { getUser: async () => ({ data: { user: { id: 'resident' } }, error: null }) },
 }) }));
-vi.mock('@/lib/supermarketCatalogLiveFill', () => ({ rememberLiveProducts: async () => undefined }));
-vi.mock('@/lib/supermarketLive', () => ({ searchAllRetailerProducts: async () => {
+vi.mock('@/lib/supermarket/catalogLiveFill', () => ({ rememberLiveProducts: async () => undefined }));
+vi.mock('@/lib/supermarket/live', () => ({ searchAllRetailerProducts: async () => {
   if (state.liveFails) throw new Error('Retailer timeout');
   return state.live;
 } }));

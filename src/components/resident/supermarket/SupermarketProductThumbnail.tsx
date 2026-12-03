@@ -6,7 +6,7 @@ import { useState } from 'react';
 import {
   safeSupermarketProductImage,
   shouldOptimizeSupermarketProductImage,
-} from '@/lib/supermarketProductImage';
+} from '@/lib/supermarket/productImage';
 import type { SupermarketProductThumbnailProps } from '@/lib/types';
 
 export function SupermarketProductThumbnail({

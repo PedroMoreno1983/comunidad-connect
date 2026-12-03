@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { buildBasketComparison } from '@/lib/supermarketBasket';
+import { buildBasketComparison } from '@/lib/supermarket/basket';
 import {
   MAX_SHOPPING_LIST_ITEMS,
   parseGroupShoppingList,
-} from '@/lib/supermarketGroupDomain';
+} from '@/lib/supermarket/groupDomain';
 
 function row(store: string, term: string, price: number) {
   return {

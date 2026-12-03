@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { prepareRemoteCartHandoff } from '@/lib/supermarketRemoteCart';
+import { prepareRemoteCartHandoff } from '@/lib/supermarket/remoteCart';
 
 afterEach(() => {
   vi.resetAllMocks();

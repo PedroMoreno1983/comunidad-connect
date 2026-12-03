@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { rankPurchases } from '@/lib/supermarketPurchaseRank';
+import { rankPurchases } from '@/lib/supermarket/purchaseRank';
 
 const basket = (store: string, subtotal: number, complete = true) => ({
   store, subtotal, complete, coveredCount: complete ? 2 : 1,

@@ -2,11 +2,11 @@ import { after, NextRequest, NextResponse } from 'next/server';
 import { getSupabaseUserClient } from '@/lib/server/agentIdentity';
 import { enforceDistributedRateLimit } from '@/lib/security/rateLimit';
 import { getSupabaseAdmin } from '@/lib/supabase/supabaseAdmin';
-import { canonicalCatalogTerm, catalogNameOrFilter, catalogProductSearchText, catalogSearchScore, foldAccents, matchAnchors } from '@/lib/supermarketText';
-import { SUPERMARKET_STORES } from '@/lib/supermarketBasket';
-import { FRESH_PRICE_AGE_MS, STALE_PRICE_AGE_MS } from '@/lib/supermarketCatalogGaps';
-import { rememberLiveProducts } from '@/lib/supermarketCatalogLiveFill';
-import { searchAllRetailerProducts, type ScrapedItem } from '@/lib/supermarketLive';
+import { canonicalCatalogTerm, catalogNameOrFilter, catalogProductSearchText, catalogSearchScore, foldAccents, matchAnchors } from '@/lib/supermarket/text';
+import { SUPERMARKET_STORES } from '@/lib/supermarket/basket';
+import { FRESH_PRICE_AGE_MS, STALE_PRICE_AGE_MS } from '@/lib/supermarket/catalogGaps';
+import { rememberLiveProducts } from '@/lib/supermarket/catalogLiveFill';
+import { searchAllRetailerProducts, type ScrapedItem } from '@/lib/supermarket/live';
 import type { SupermarketCatalogProduct, SupermarketCatalogResponse } from '@/lib/types';
 
 export const runtime = 'nodejs';

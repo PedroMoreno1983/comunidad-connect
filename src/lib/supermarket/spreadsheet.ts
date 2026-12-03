@@ -1,5 +1,5 @@
 import type ExcelJS from 'exceljs';
-import { MAX_SHOPPING_LIST_CHARS, MAX_SHOPPING_LIST_ITEMS, stripOptionalProductClarifications } from '@/lib/supermarketGroupDomain';
+import { MAX_SHOPPING_LIST_CHARS, MAX_SHOPPING_LIST_ITEMS, stripOptionalProductClarifications } from '@/lib/supermarket/groupDomain';
 
 function cellText(cell: ExcelJS.Cell): string {
   const value = cell.value;

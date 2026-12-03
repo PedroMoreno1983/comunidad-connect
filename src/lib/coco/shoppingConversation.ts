@@ -1,5 +1,5 @@
 import type { ConversationMessage } from '@/lib/coco/session-store';
-import { parseGroupShoppingList } from '@/lib/supermarketGroupDomain';
+import { parseGroupShoppingList } from '@/lib/supermarket/groupDomain';
 
 const SHOPPING_CONTEXT = /supermercado|lista de compras|carrito|compras|arroz/i;
 const SAVE_REQUEST = /\b(?:guarda|guardar|gu[aá]rdame|salva|salvar)\b.*\b(?:lista|compras|supermercado)\b/i;

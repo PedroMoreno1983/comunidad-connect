@@ -6,11 +6,11 @@ import { AlertTriangle, Check, ChevronLeft, ExternalLink, Loader2, Search, Shopp
 import { RemoteCartButton } from '@/components/resident/supermarket/RemoteCartButton';
 import { SupermarketProductThumbnail } from '@/components/resident/supermarket/SupermarketProductThumbnail';
 import { SupermarketCatalogService } from '@/lib/api';
-import { SUPERMARKET_STORES } from '@/lib/supermarketBasket';
-import { comparableProduct, comparisonTerm } from '@/lib/supermarketEquivalence';
-import { MAX_SHOPPING_LIST_CHARS, MAX_SHOPPING_LIST_ITEMS, parseGroupShoppingList } from '@/lib/supermarketGroupDomain';
-import { reviewSearchSuggestions } from '@/lib/supermarketText';
-import { extractShoppingListFromCsv } from '@/lib/supermarketSpreadsheet';
+import { SUPERMARKET_STORES } from '@/lib/supermarket/basket';
+import { comparableProduct, comparisonTerm } from '@/lib/supermarket/equivalence';
+import { MAX_SHOPPING_LIST_CHARS, MAX_SHOPPING_LIST_ITEMS, parseGroupShoppingList } from '@/lib/supermarket/groupDomain';
+import { reviewSearchSuggestions } from '@/lib/supermarket/text';
+import { extractShoppingListFromCsv } from '@/lib/supermarket/spreadsheet';
 import type {
   SavedShoppingList,
   SupermarketBasketCandidate,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { comparableProduct, comparisonTerm } from '@/lib/supermarketEquivalence';
+import { comparableProduct, comparisonTerm } from '@/lib/supermarket/equivalence';
 import type { SupermarketCatalogProduct, SupermarketSearchCandidate } from '@/lib/types';
 
 const source: SupermarketCatalogProduct = {

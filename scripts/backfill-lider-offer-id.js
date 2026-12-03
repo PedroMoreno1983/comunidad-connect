@@ -64,7 +64,7 @@ const USER_AGENT = 'Mozilla/5.0';
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 /**
- * Espejo de `parseLiderOfferRefs` de src/lib/supermarketLive.ts, que es donde
+ * Espejo de `parseLiderOfferRefs` de src/lib/supermarket/live.ts, que es donde
  * esta la version con tests (tests/unit/cart-loader-contract.test.ts).
  * Se duplica porque los scripts del repo son CommonJS y no compilan TS.
  */
