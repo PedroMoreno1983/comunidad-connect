@@ -3,7 +3,7 @@
 import * as React from "react";
 import { Button } from "@/components/cc/Button";
 import { Tag } from "@/components/cc/Tag";
-import { UnitRightsService } from "@/lib/services/unitRightsService";
+import { UnitRightsService } from "@/lib/api";
 import {
   formatDecimalEsCl,
   formatPercent,

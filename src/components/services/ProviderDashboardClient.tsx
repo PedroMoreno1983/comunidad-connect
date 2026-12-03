@@ -18,13 +18,12 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/lib/authContext";
 import type { ProviderDocument, ProviderWorkPhoto, ServiceProvider } from "@/lib/types";
-import { providersService, serviceRequestsService } from "@/lib/services/providersService";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { useToast } from "@/components/ui/Toast";
 import { getInitials } from "@/lib/utils/avatar";
-import { ProviderMediaService, ProviderProfileService } from "@/lib/api";
+import { ProviderMediaService, ProviderProfileService, providersService, serviceRequestsService } from "@/lib/api";
 import { ProviderMediaManager } from "@/components/services/ProviderMediaManager";
 import { ProviderProfileForm } from "@/components/services/ProviderProfileForm";
 

@@ -9,7 +9,7 @@ import { SkeletonList } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
 import { formatCurrency } from "@/lib/utils";
 import { parkingErrorMessage } from "@/lib/parking";
-import { ParkingPayoutService } from "@/lib/services/parkingPayoutService";
+import { ParkingPayoutService } from "@/lib/api";
 import {
   PARKING_BANK_ACCOUNT_TYPE_LABELS,
   PARKING_PAYOUT_DESTINATION_SHORT,

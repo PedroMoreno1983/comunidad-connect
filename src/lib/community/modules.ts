@@ -1,3 +1,10 @@
+import { cocoToolsWhere, type CoCoToolModule } from '@/lib/coco/toolPolicy';
+
+/** Herramientas de CoCo que se apagan con el módulo (campo `module` en toolPolicy.ts). */
+function cocoToolsInModule(module: CoCoToolModule): readonly string[] {
+    return [...cocoToolsWhere(policy => policy.module === module)];
+}
+
 /**
  * Módulos que una comunidad puede apagar (communities.disabled_modules).
  * Pensados para edificios: en un condominio de casas como Bahía Las Palmas
@@ -8,19 +15,12 @@ export const COMMUNITY_MODULES = {
     parking: {
         label: 'Estacionamientos y bodegas',
         paths: ['/estacionamientos'],
-        tools: [
-            'register_my_vehicle', 'get_my_parking', 'search_parking', 'book_parking', 'cancel_parking_booking',
-            'extend_parking_booking', 'rate_parking_booking', 'set_my_spot_availability', 'publish_my_parking_spot',
-            'list_parking_access_requests', 'review_parking_access',
-            'get_my_storage', 'search_storage', 'rent_storage', 'cancel_storage_rental', 'publish_my_storage_unit',
-            'list_my_listings', 'update_my_listing', 'set_my_listing_status', 'remove_my_listing',
-            'list_pending_listings', 'review_listing',
-        ],
+        tools: cocoToolsInModule('parking'),
     },
     water: {
         label: 'Control hídrico',
         paths: ['/resident/consumo', '/admin/consumo'],
-        tools: ['get_water_consumption', 'record_water_reading'],
+        tools: cocoToolsInModule('water'),
     },
 } as const;
 

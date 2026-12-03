@@ -116,6 +116,38 @@ if (typesNonBarrel.length || oversizedDomainFiles.length) {
     });
 }
 
+// 03-12-2026: la interfaz llega a los datos solo por @/lib/api. Hasta esta fecha
+// convivía una segunda capa, src/lib/services/supabaseServices.ts, con services
+// que repetían a los de api/ casi nombre a nombre, y varias pantallas importaban
+// otros archivos de src/lib/services directo. Lo que queda en src/lib/services es
+// código de servidor (rutas API, componentes de servidor): una pantalla puede
+// importarlo solo si el módulo declara `import "server-only"`.
+const uiRoots = [path.join(root, 'src', 'app'), path.join(root, 'src', 'components')];
+const uiFiles = uiRoots.flatMap(dir => filesUnder(dir, file => /\.(ts|tsx)$/.test(file)))
+    .filter(file => !file.startsWith(apiRoot + path.sep));
+const servicesRoot = path.join(root, 'src', 'lib', 'services');
+const uiServiceImports = uiFiles.flatMap(file => {
+    const source = fs.readFileSync(file, 'utf8');
+    return [...source.matchAll(/from\s+['"]@\/lib\/services\/([A-Za-z0-9_-]+)['"]/g)]
+        .map(match => match[1])
+        .filter(name => {
+            const target = path.join(servicesRoot, `${name}.ts`);
+            if (!fs.existsSync(target)) return true;
+            return !/^\s*import\s+['"]server-only['"]/m.test(fs.readFileSync(target, 'utf8'));
+        })
+        .map(name => ({ file: path.relative(root, file), module: `@/lib/services/${name}` }));
+});
+checks.push({
+    name: 'UI reaches data through @/lib/api (src/lib/services only for server-only modules)',
+    passed: uiServiceImports.length === 0,
+});
+if (uiServiceImports.length) {
+    failures.push({
+        message: 'UI imports a client-side module from src/lib/services: move it to src/lib/api/<dominio>.ts and import from @/lib/api',
+        imports: uiServiceImports,
+    });
+}
+
 const report = { passed: failures.length === 0, checks, failures };
 console.log(JSON.stringify(report, null, 2));
 if (!report.passed) process.exit(1);

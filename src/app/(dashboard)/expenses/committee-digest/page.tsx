@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { DigestMarkdown } from '@/components/committeeDigest/DigestMarkdown';
-import { CommitteeDigestService } from '@/lib/services/committeeDigestService';
+import { CommitteeDigestService } from '@/lib/api';
 import type { CommitteeDigestPublished } from '@/lib/committeeDigest/types';
 import { periodLabel } from '@/lib/committeeDigest/week';
 

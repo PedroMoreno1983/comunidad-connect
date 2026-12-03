@@ -157,6 +157,12 @@ src/
 | `bills-inbox.ts` | `BillsInboxService` (boletas de luz, agua y gas que llegan solas por correo) |
 | `boats.ts` | `BoatsService` (embarcaciones, módulo "Vida junto al lago") |
 | `utilities.ts` | `UtilityAccountsService` (Mis servicios: cuentas personales de luz, agua y gas, privadas del residente) |
+| `concierge.ts` | `InvitationService`, `VisitorService`, `PackageService`, `ConciergeService` (invitaciones QR, visitas y encomiendas) |
+| `social.ts` | `SocialService` (red social del condominio) |
+| `assemblies.ts`, `unit-rights.ts` | `AssemblyService`, `UnitRightsService` (asambleas y derechos por unidad) |
+| `committee-digest.ts` | `CommitteeDigestService` (informe al comité) |
+| `parking-payouts.ts` | `ParkingPayoutService` (pagos a dueños de estacionamientos) |
+| `provider-directory.ts` | `providersService`, `serviceRequestsService` (directorio de proveedores y solicitudes del residente) |
 | `_shared.ts` | Helpers internos usados por más de un dominio (`readApi`, `financeWrite`, `isUuid`, `textValue`, `nullableText`, `mapCocoCase`, `DbRow`). No se re-exporta. |
 
 Dónde agregar código nuevo:
@@ -164,7 +170,7 @@ Dónde agregar código nuevo:
 - **Dominio nuevo:** crea `src/lib/api/<dominio>.ts` y suma `export * from './api/<dominio>';` en `src/lib/api.ts`.
 - **Helper:** privado en el archivo de su dominio; súbelo a `_shared.ts` solo si lo usa más de un dominio. `_shared.ts` no importa de otros módulos de `api/`.
 - **Dependencias entre dominios:** importa el Service del archivo hermano (`import { ResidentFinanceService } from './finance'`). Evita ciclos; si dos dominios se necesitan mutuamente, mueve lo común a `_shared.ts`.
-- `qa:architecture-boundaries` verifica que `api.ts` siga siendo solo barrel y que ningún archivo de `src/lib/api/` pase de 1.500 líneas.
+- `qa:architecture-boundaries` verifica que `api.ts` siga siendo solo barrel, que ningún archivo de `src/lib/api/` pase de 1.500 líneas y que ninguna pantalla importe de `src/lib/services/` (ahí queda solo código de servidor con `import "server-only"`).
 
 
 Todos los servicios siguen este patrón:
@@ -294,7 +300,7 @@ El gateway IoT está en `coco-gateway.js` (Node.js standalone) para recibir dato
 
 **Cobertura agéntica.** La meta es que todo lo que se hace en la interfaz se pueda pedir conversando con CoCo. `src/lib/coco/agentCoverage.ts` clasifica cada acción que modifica datos (método de Service o ruta POST/PATCH/PUT/DELETE): `tool` (CoCo la hace), `gap` (le falta, con qué), `ui` / `read` / `system` (se queda fuera, con la razón). `tests/unit/coco-agent-coverage.test.ts` falla si una acción nueva no está clasificada. Al agregar una pantalla o ruta que escribe, decide ahí qué hace CoCo con ella; al cerrar una brecha, pásala de `gap` a `tool`.
 
-**Al agregar una herramienta a CoCo:** definición y ejecutor en `src/lib/coco/tools.ts`, `MUTATING_TOOLS` si escribe, el set de rol (`RESIDENT_TOOLS`, `ADMIN_TOOLS`…), `describePendingAction` para la confirmación, su riesgo en `src/lib/agent-center/cocoRisk.ts` (CI falla sin él) y, si depende de la administración, `NEIGHBOR_MODE_BLOCKED_TOOLS` en `src/lib/neighborMode.ts`. Si la función de base usa `auth.uid()`, CoCo (service role) necesita una variante `<dominio>_as(p_user_id, …)` con su wrapper `coco_*` solo para `service_role`.
+**Al agregar una herramienta a CoCo:** definición en `src/lib/coco/tools/definitions/<dominio>.ts`, ejecutor en `tools/executors/<dominio>.ts`, `describePendingAction` (`tools/pendingActions.ts`) si escribe, y **una línea en `src/lib/coco/toolPolicy.ts`** con su política: desde qué rol se ofrece, si escribe (`writes`, pide confirmación), su riesgo para el Agent Center, si depende de la administración (`neighborBlocked`) y su módulo. `MUTATING_TOOLS`, los sets de rol, `COCO_TOOL_RISK`, `NEIGHBOR_MODE_BLOCKED_TOOLS` y las herramientas de cada módulo se calculan desde esa tabla; `tests/unit/coco-tool-policy.test.ts` falla si una herramienta no tiene su línea. Si la función de base usa `auth.uid()`, CoCo (service role) necesita una variante `<dominio>_as(p_user_id, …)` con su wrapper `coco_*` solo para `service_role`.
 
 ---
 

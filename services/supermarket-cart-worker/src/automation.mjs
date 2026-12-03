@@ -296,7 +296,8 @@ async function automaticItemAttempt(driver, config, item, allowInitialClick) {
   const measuredQuantity = async () => await onExpectedPdp() && !containsAny(await bodyText(driver), BLOCKED_TEXT)
     ? productQuantity(driver, config)
     : null;
-  const increaseToTarget = () => increaseMeasuredQuantity({
+  const increaseToTarget = (waitForFirst = false) => increaseMeasuredQuantity({
+    waitForFirst,
     target: item.quantity,
     read: measuredQuantity,
     click: async () => {
@@ -329,7 +330,7 @@ async function automaticItemAttempt(driver, config, item, allowInitialClick) {
     `).catch(() => ''));
     return { kind: containsAny(dialog, INTERVENTION_TEXT) ? 'deliveryAfterClick' : 'unconfirmed' };
   }
-  if (config.verifyPdpIncrement) return { kind: await increaseToTarget() ? 'check' : 'manual' };
+  if (config.verifyPdpIncrement) return { kind: await increaseToTarget(true) ? 'check' : 'manual' };
   if (item.quantity > 1) {
     const now = await productQuantity(driver, config);
     if (now === null || now > item.quantity || !await addExtraQuantity(driver, config, item.quantity - now)) {

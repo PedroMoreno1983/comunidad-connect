@@ -234,8 +234,14 @@ export const CART_ROWS_SCRIPT = `
 
 
 /** Only increment an exactly measured PDP quantity, and stop on an unconfirmed click. */
-export async function increaseMeasuredQuantity({ target, read, click, wait, attempts = 24 }) {
+export async function increaseMeasuredQuantity({ target, read, click, wait, attempts = 24, waitForFirst = false }) {
   let current = await read();
+  // The aCuenta header can update before the product spinner mounts.
+  // While its first quantity is unknown, wait without clicking again.
+  for (let i = 1; waitForFirst && current === null && i < attempts; i += 1) {
+    await wait();
+    current = await read();
+  }
   if (!Number.isSafeInteger(current) || current < 1 || current > target) return false;
   while (current < target) {
     if (await read() !== current || !await click()) return false;
