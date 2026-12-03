@@ -2,6 +2,20 @@ import { supabase } from '../supabase';
 import { PollVoteRecord } from '../types';
 
 export const PollsService = {
+    /** Todas las votaciones con sus opciones, de la más nueva a la más antigua (panel de administración). */
+    async getAllWithOptions() {
+        const { data, error } = await supabase
+            .from('polls')
+            .select(`
+                *,
+                poll_options (*)
+            `)
+            .order('created_at', { ascending: false });
+
+        if (error) throw error;
+        return data;
+    },
+
     /**
      * Votaciones abiertas de verdad: status 'active' Y con plazo vigente.
      *

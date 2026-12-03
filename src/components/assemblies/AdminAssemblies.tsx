@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { Button } from "@/components/cc/Button";
 import { Tag } from "@/components/cc/Tag";
-import { AssemblyService, type AssemblyDraftPayload } from "@/lib/services/assemblyService";
+import { AssemblyService, type AssemblyDraftPayload } from "@/lib/api";
 import { CONDUCTOR_BADGE } from "@/lib/assemblies/eligibilityCopy";
 import { UnitRightsEditor } from "./UnitRightsEditor";
 import type {

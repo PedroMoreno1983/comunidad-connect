@@ -30,7 +30,7 @@ import {
     RIGHTS_WHY,
     rightsPendingTask,
 } from "@/lib/onboarding/unitRightsImport";
-import { UnitRightsService } from "@/lib/services/unitRightsService";
+import { UnitRightsService } from "@/lib/api";
 import { formatRightsPercent } from "@/lib/assemblies/unitRights";
 import type { UnitRightsStatus } from "@/lib/assemblies/types";
 import type {

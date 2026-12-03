@@ -5,8 +5,7 @@ import { QRAccessValidator } from "@/components/admin/QRAccessValidator";
 import { IntercomPanel } from "@/components/intercom/IntercomPanel";
 import { useAuth } from "@/lib/authContext";
 import type { UnitRow, VisitorLog, VisitorLogDatabaseRow } from "@/lib/types";
-import { VisitorService } from "@/lib/services/supabaseServices";
-import { WaterService } from "@/lib/api";
+import { VisitorService, WaterService } from "@/lib/api";
 import {
     Plus, ClipboardList, MoreHorizontal, QrCode, Search, ShieldCheck, UserCheck
 } from "lucide-react";
