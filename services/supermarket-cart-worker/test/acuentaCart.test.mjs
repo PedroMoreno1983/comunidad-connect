@@ -100,3 +100,21 @@ test('aCuenta never retries an unconfirmed click, and never clicks with unknown,
     click: async () => assert.fail('already exact, expected no clicks'),
   }), true);
 });
+
+
+test('aCuenta waits for the exact spinner after an initial cart badge change', async () => {
+  let clicks = 0;
+  const reads = [null, null, 1, 1, 2];
+  const run = (read) => increaseMeasuredQuantity({
+    target: 2,
+    waitForFirst: true,
+    attempts: 3,
+    read,
+    click: async () => (++clicks, true),
+    wait: async () => {},
+  });
+  assert.equal(await run(async () => reads.shift()), true);
+  assert.equal(clicks, 1);
+  assert.equal(await run(async () => null), false);
+  assert.equal(clicks, 1, 'never click again when the first quantity remains unknown');
+});
