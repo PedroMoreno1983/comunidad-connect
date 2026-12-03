@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { useToast } from "@/components/ui/Toast";
 import { ProviderNetworkService } from "@/lib/api";
-import { personalActivationStep } from "@/lib/services/personalActivationStep";
+import { personalActivationStep } from "@/lib/personalActivationStep";
 import { getCategoryVisual } from "@/components/services/categoryVisuals";
 import type { NetworkProviderRow, ProviderInviteLink, SuperAdminProvidersResponse } from "@/lib/types";
 

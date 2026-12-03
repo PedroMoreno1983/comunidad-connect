@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { personalActivationStep } from '@/lib/services/personalActivationStep';
+import { personalActivationStep } from '@/lib/personalActivationStep';
 
 const docs = { approvedDocuments: 2, pendingDocuments: 0, hasActiveLink: true, optedIn: false };
 
