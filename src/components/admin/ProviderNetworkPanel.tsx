@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { useToast } from "@/components/ui/Toast";
 import { ProviderNetworkService } from "@/lib/api";
+import { personalActivationStep } from "@/lib/services/personalActivationStep";
 import { getCategoryVisual } from "@/components/services/categoryVisuals";
 import type { NetworkProviderRow, ProviderInviteLink, SuperAdminProvidersResponse } from "@/lib/types";
 
@@ -83,8 +84,10 @@ export default function ProviderNetworkPanel() {
     const sendLink = async (row: NetworkProviderRow) => {
         setBusy(`invite-${row.id}`);
         try {
+            if (row.personalActivation?.hasActiveLink && !window.confirm("Renovar este enlace desactiva el enlace privado anterior. ¿Continuar?")) return;
             const link = await ProviderNetworkService.createInvite(row.id);
             setInvite({ ...link, phone: row.contactPhone });
+            await load();
         } catch (error) {
             toast({ title: "Error", description: error instanceof Error ? error.message : "No se pudo crear el enlace.", variant: "destructive" });
         } finally {
@@ -92,7 +95,7 @@ export default function ProviderNetworkPanel() {
         }
     };
 
-    const inviteText = invite ? `Hola ${invite.providerName.split(" ")[0]}, este es tu enlace de la Red Convive para gestionar tu perfil y responder las solicitudes de las comunidades: ${invite.url}` : "";
+    const inviteText = invite ? `Hola ${invite.providerName.split(" ")[0]}, este es tu enlace de la Red Convive para gestionar tu perfil y responder solicitudes. Si quieres atender cuentas personales y tu perfil ya está verificado, entra a Solicitudes de hogares y activa la opción: ${invite.url}` : "";
     const inviteDigits = invite ? invite.phone.replace(/\D/g, "") : "";
     const waDigits = inviteDigits.length === 9 && inviteDigits.startsWith("9") ? `56${inviteDigits}` : inviteDigits.length === 8 ? `569${inviteDigits}` : inviteDigits;
 
@@ -105,7 +108,7 @@ export default function ProviderNetworkPanel() {
                         Red Convive de maestros
                     </h2>
                     <p className="mt-1 text-sm cc-text-secondary">
-                        Los maestros de la red aparecen en Servicios de todas las comunidades. Los de cada comunidad solo los ve su comunidad.
+                        Los maestros de la red aparecen en Servicios de todas las comunidades. Para aparecer disponibles para cuentas personales, revisa sus documentos, verifica su perfil y deja que cada maestro active Solicitudes de hogares desde su enlace privado.
                     </p>
                 </div>
                 <div className="flex gap-2">
@@ -182,11 +185,11 @@ export default function ProviderNetworkPanel() {
                                         <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
                                             <Button type="button" size="sm" variant="outline" disabled={busy === `verify-${row.id}`}
                                                 onClick={() => run(`verify-${row.id}`, () => ProviderNetworkService.act(row.id, { action: "verify", verified: !row.verified }), row.verified ? "Verificación quitada" : "Maestro verificado")}>
-                                                {row.verified ? "Quitar verificación" : "Verificar"}
+                                                {row.verified ? "Quitar verificación" : "Verificar perfil"}
                                             </Button>
                                             {!row.hasAccount && (
                                                 <Button type="button" size="sm" variant="outline" disabled={busy === `invite-${row.id}`} onClick={() => void sendLink(row)}>
-                                                    <Link2 className="h-3.5 w-3.5" /> Enlace
+                                                    <Link2 className="h-3.5 w-3.5" /> {row.personalActivation?.hasActiveLink ? "Renovar enlace" : "Crear enlace"}
                                                 </Button>
                                             )}
                                             <Button type="button" size="sm" variant="outline" onClick={() => setDocsFor(docsFor === row.id ? null : row.id)}>
@@ -194,6 +197,7 @@ export default function ProviderNetworkPanel() {
                                             </Button>
                                         </div>
                                     </div>
+                                    <PersonalActivationStatus row={row} />
                                     <div className="mt-2 flex items-center gap-2">
                                         <select
                                             className="min-w-0 flex-1 rounded-lg border px-2 py-1 text-xs"
@@ -211,7 +215,7 @@ export default function ProviderNetworkPanel() {
                                     </div>
                                     {docsFor === row.id && (
                                         <div className="mt-3 border-t pt-3" style={{ borderColor: "var(--cc-line)" }}>
-                                            <ProviderDocumentsReview providerId={row.id} scope="superadmin" />
+                                            <ProviderDocumentsReview providerId={row.id} scope="superadmin" onReviewed={() => void load()} />
                                         </div>
                                     )}
                                 </li>
@@ -244,5 +248,19 @@ export default function ProviderNetworkPanel() {
                 </div>
             </div>}
         </section>
+    );
+}
+
+function PersonalActivationStatus({ row }: { row: NetworkProviderRow }) {
+    const step = personalActivationStep(row);
+    const docs = row.personalActivation;
+    return (
+        <div className="mt-2 rounded-lg border p-2 text-xs cc-text-secondary" style={{ borderColor: "var(--cc-line)" }}>
+            <p className="font-semibold cc-text-primary">Cuentas personales: {step.label}</p>
+            <p>{step.description}</p>
+            {docs && (docs.approvedDocuments > 0 || docs.pendingDocuments > 0) && (
+                <p>Documentos: {docs.approvedDocuments} aprobados · {docs.pendingDocuments} pendientes</p>
+            )}
+        </div>
     );
 }

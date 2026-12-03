@@ -61,6 +61,13 @@ export function PersonalTechnicianInboxClient({ token }: { token: string }) {
             {notice && <p role="status" className="text-sm cc-text-secondary">{notice}</p>}
             {!data ? (!error && <p role="status">Cargando…</p>) : (
                 <>
+                    {!data.verified && (
+                        <p className="rounded-xl border border-default p-3 text-sm cc-text-secondary">
+                            <strong>Falta verificar tu perfil.</strong> Aprobar documentos y verificar el perfil son pasos distintos. Cuando Convive verifique tu perfil, vuelve a esta sección y activa las solicitudes. No necesitas crear otra cuenta.
+                        </p>
+                    )}
+                    {data.verified && data.optedIn && <p className="text-sm font-semibold cc-text-primary">Activo para cuentas personales. Las personas ya pueden pedirte una cotización.</p>}
+                    {data.verified && !data.optedIn && <p className="text-sm font-semibold cc-text-primary">Tu perfil está verificado. Activa esta opción si quieres que las personas puedan pedirte cotizaciones.</p>}
                     {data.optedIn ? (
                         <Button variant="outline" disabled={busy} onClick={() => void mutate(() => PersonalTechnicianService.enroll(token, false), "Dejaste de recibir solicitudes nuevas. Las anteriores siguen visibles.")}>
                             Dejar de recibir solicitudes personales
@@ -69,9 +76,7 @@ export function PersonalTechnicianInboxClient({ token }: { token: string }) {
                         <Button variant="primary" style={{ background: "var(--cc-copper)", color: "#fff" }} disabled={busy} onClick={() => void mutate(() => PersonalTechnicianService.enroll(token, true), "Activaste las solicitudes personales en la Red Convive.")}>
                             Acepto recibir solicitudes personales
                         </Button>
-                    ) : (
-                        <p className="rounded-xl border border-default p-3 text-sm cc-text-secondary">Para activar esta opción, Convive debe verificar tu perfil.</p>
-                    )}
+                    ) : null}
                     <Button className="ml-2" variant="outline" disabled={busy} onClick={() => void load()}>Actualizar</Button>
                     {data.jobs.length === 0 && <p className="text-sm cc-text-secondary">Todavía no hay solicitudes personales.</p>}
                     {data.jobs.map(job => (
