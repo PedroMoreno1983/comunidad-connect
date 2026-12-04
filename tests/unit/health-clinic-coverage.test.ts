@@ -49,9 +49,20 @@ describe('clinic evidence matching', () => {
         expect(new Set(keys).size).toBe(all.length);
         expect(all.every(row => [row.hospitalAndMajorOutpatientPct, row.outpatientPct].every(pct => pct === null || (pct >= 0 && pct <= 100)))).toBe(true);
         expect(HEALTH_CLINIC_EVIDENCE_STATS.plans).toBeGreaterThanOrEqual(7);
-        expect(HEALTH_CLINIC_EVIDENCE_STATS.branches).toBeGreaterThanOrEqual(11);
+        expect(HEALTH_CLINIC_EVIDENCE_STATS.branches).toBe(18);
         expect(matchHealthClinicCoverage('bupa-santiago', { ...focus, code: '13-SF267-26' })?.limits).toContain('Traslados médicos hospitalarios: tope anual de 10 UF.');
         expect(matchHealthClinicCoverage('bupa-santiago', { ...focus, code: '13-FCL177-26' })?.limits).toContain('Traslados médicos hospitalarios: tope anual de 5 UF.');
+    });
+
+    it('links Annex I results to page four without inheriting caps from a different page', () => {
+        const plan = { ...focus, code: '13-SF267-26' };
+        const davila = matchHealthClinicCoverage('davila-vespucio', plan);
+        expect(davila).toMatchObject({ hospitalAndMajorOutpatientPct: 100, outpatientPct: 80, sourcePage: 4 });
+        expect(davila?.sourceUrl).toContain('#page=4');
+        expect(davila?.limits).toBeUndefined();
+        expect(matchHealthClinicCoverage('hospital-clinico-uc', plan)).toMatchObject({
+            hospitalOnly: true, hospitalAndMajorOutpatientPct: 100, outpatientPct: null, sourcePage: 2,
+        });
     });
 
     it('links each reviewed source to the exact insurer host and page', () => {

@@ -171,6 +171,13 @@ export const HEALTH_CLINIC_BRANCHES = {
     'alemana-santiago': 'Clínica Alemana de Santiago',
     'santa-maria': 'Clínica Santa María',
     'las-condes': 'Clínica Las Condes',
+    "davila-vespucio": "Clínica Dávila Vespucio",
+    "davila": "Clínica Dávila",
+    "hospital-universidad-chile": "Hospital Clínico de la Universidad de Chile",
+    "cordillera": "Clínica Cordillera",
+    "hospital-parroquial-san-bernardo": "Hospital Parroquial de San Bernardo",
+    "hospital-profesor": "Clínica Hospital del Profesor",
+    "hospital-clinico-uc": "Hospital Clínico UC",
 } as const;
 export type HealthClinicId = keyof typeof HEALTH_CLINIC_BRANCHES;
 export type HealthClinicSelection = HealthClinicId | 'other' | '';

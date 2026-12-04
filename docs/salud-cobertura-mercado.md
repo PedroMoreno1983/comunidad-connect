@@ -33,7 +33,7 @@ por un archivo parcial.
 ## Cobertura por clínica: otra fuente, otro denominador
 
 Los porcentajes generales o de libre elección no prueban bonificación en una
-clínica determinada. La evidencia actual de prestadores cubre siete planes de Consalud en once clínicas o sedes de la Región Metropolitana, no los 2.621 planes. La cifra que se presenta al usuario se calcula de los cruces documentados; no implica que haya datos para todas las sedes de una red. La cobertura de
+clínica determinada. La evidencia actual de prestadores cubre siete planes de Consalud en dieciocho clínicas, hospitales o sedes de la Región Metropolitana, no los 2.621 planes. La cifra que se presenta al usuario se calcula de los cruces documentados; no implica que haya datos para todas las sedes de una red. La cobertura de
 urgencia o de una prestación concreta no debe inferirse de los porcentajes de
 hospitalización o de atención ambulatoria.
 
@@ -88,3 +88,18 @@ agregados están informados en comercialización en 202609 y en red preferente.
 Evitar pedir claves de sucursal, cartolas o contratos con datos personales
 para alimentar el catálogo público. Los documentos oficiales sin vinculación
 razonable a un código del corte se mantienen fuera del registro publicado.
+
+### Anexos verificados (4 de diciembre)
+
+La ficha pública descargable de SELECT FULL 260 (13-SF267-26) añade seis
+prestadores del anexo I, página 4, y el Hospital Clínico UC para hospitalización
+en la página 2. En este último, ambulatorio queda «No verificado»: el porcentaje
+general de la red no prueba el de ese hospital. No aplicamos los topes de la
+página 2 a los cruces del anexo. Los siete cruces nuevos dejan 53 en total,
+sin aumentar los siete códigos distintos.
+
+Se revisaron otros 21 cruces de tres documentos de Consalud previamente
+descargados, pero su descarga directa falló en la revalidación. Se difiere
+publicarlos hasta recuperar sus enlaces. El simulador oficial de Banmédica
+mostró la ficha exacta BSG2605810, pero no se obtuvo una descarga reproducible.
+No se presenta como nueva cobertura verificada en Convive.

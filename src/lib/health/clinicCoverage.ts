@@ -3,8 +3,9 @@ import {
     type HealthClinicSelection, type HealthPlan,
 } from '@/lib/types/health';
 import { consaludClinicEvidence } from './clinicEvidence/consalud';
+import { consaludAnnexEvidence } from './clinicEvidence/consaludAnnex';
 
-const evidence: readonly HealthClinicCoverageEvidence[] = [...consaludClinicEvidence];
+const evidence: readonly HealthClinicCoverageEvidence[] = [...consaludClinicEvidence, ...consaludAnnexEvidence];
 
 export const HEALTH_VERIFIED_CLINICS = [...new Set(evidence.map(item => item.clinicId))].map(id => ({
     id,
