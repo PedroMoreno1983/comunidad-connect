@@ -1,6 +1,7 @@
 "use client";
 
 import { HealthClinicPicker } from "./HealthClinicCoverage";
+import { HealthMarketCatalog } from "./HealthMarketCatalog";
 import { HealthComparisonTable } from "./HealthComparisonTable";
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, ExternalLink, HeartPulse, Loader2, Lock, Plus, Search, ShieldCheck, Trash2 } from "lucide-react";
@@ -118,6 +119,8 @@ export function HealthAdvisor() {
             </div>
 
             <HealthClinicPicker selection={clinic} onSelect={setClinic} />
+
+            <HealthMarketCatalog clinic={clinic} />
 
             <form onSubmit={compare} className="space-y-6 rounded-2xl border p-5" style={{ borderColor: "var(--cc-line)", background: "var(--cc-paper)" }}>
                 <fieldset className="space-y-3">
