@@ -38,6 +38,13 @@ describe('Health comparison route', () => {
     });
     afterEach(() => vi.unstubAllGlobals());
 
+    it('requires an exact documented clinic selection when the clinic goal is chosen', async () => {
+        expect((await POST(request({ ...input, goal:'clinic', clinicId:'other' }))).status).toBe(400);
+        const response = await POST(request({ ...input, goal:'clinic', clinicId:'bupa-santiago' }));
+        expect(response.status).toBe(200);
+        expect((await response.json()).goalResult).toEqual({ goal:'clinic', status:'empty', total:0, clinicId:'bupa-santiago' });
+    });
+
     it('requires resident authentication', async () => {
         testState.role = null;
         expect((await POST(request(input))).status).toBe(401);

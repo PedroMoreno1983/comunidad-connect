@@ -18,6 +18,19 @@ antes de copagos; sin el plan identificado no afirma una mejora de cobertura.
 4. **¿Fonasa con un seguro?** Calcula el 7% más la prima de un seguro complementario o catastrófico. Usa la prima que cotizó la persona o, si no tiene, un rango de mercado.
 5. **Reglas.** Explica GES, CAEC, preexistencias, cargas (incluidas personas sin parentesco), cómo cambiarse, el alza anual, la Ley Corta, los tramos de Fonasa y los seguros. El comparador enlaza a las fuentes oficiales.
 
+### Busca por prioridad
+
+- **Pagar menos:** filtra por precio mensual estimado inferior al monto actual,
+  antes de copagos. Sin referencia personal, ordena por precio sin afirmar ahorro.
+- **Mantener mi clínica:** filtra por coincidencia exacta de sede, isapre, código,
+  modalidad y período. Puede haber solo una prestación verificada; el otro dato
+  queda explícitamente sin verificar.
+- **Mejorar cobertura:** solo dentro de la misma modalidad y corte; requiere ambos
+  porcentajes publicados, sube al menos uno y no baja el otro. No implica mejora
+  de red, topes o copagos.
+- Sin prioridad explícita se mantiene el resumen general. Se muestran hasta
+  tres resultados y el total que cumple el filtro.
+
 ## Datos y fuentes
 
 | Dato | Fuente | Dónde vive |

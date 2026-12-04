@@ -11,6 +11,8 @@ import {
 } from './pricing';
 import { FALLBACK_UF, HEALTH_DISCLAIMER, HEALTH_SOURCES, ISAPRES, isapreInfo } from './rules';
 import { normalizeHealthPlanName } from './catalogText';
+import { readHealthClinicSelection } from './clinicCoverage';
+import { filterHealthComparisonGoal } from './comparisonGoal';
 
 /**
  * Asesor de salud del lado del servidor: lee los planes que carga
@@ -160,7 +162,20 @@ export function validateAdvisorInput(raw: unknown): HealthAdvisorInput {
     }
     const monthlyUf = positive(input.currentMonthlyUf, "Precio actual");
     if (reportedClp != null && monthlyUf !== null) throw new HealthAdvisorError('Indica tu precio en pesos o en UF, no en las dos monedas.');
+    const goal = input.goal;
+    if (goal !== undefined && goal !== 'balanced' && goal !== 'save' && goal !== 'clinic' && goal !== 'coverage') {
+        throw new HealthAdvisorError('Elige una prioridad válida.');
+    }
+    const selectedClinic = typeof input.clinicId === 'string' ? readHealthClinicSelection(input.clinicId) : '';
+    if (goal === 'clinic' && (!selectedClinic || selectedClinic === 'other')) {
+        throw new HealthAdvisorError('Elige una clínica o sede con fichas revisadas.');
+    }
+    const baselineSystem = input.baselineSystem === 'isapre' || input.baselineSystem === 'fonasa' || input.baselineSystem === 'none'
+        ? input.baselineSystem : undefined;
     return {
+        ...(goal ? { goal } : {}),
+        ...(selectedClinic && selectedClinic !== 'other' ? { clinicId: selectedClinic } : {}),
+        ...(baselineSystem ? { baselineSystem } : {}),
         beneficiaries, taxableIncome: Math.round(income), region,
         usage: usage ? { consultas: level(usage.consultas), examenes: level(usage.examenes), hospitalizacion: level(usage.hospitalizacion) } : undefined,
         preferredNetwork: typeof input.preferredNetwork === 'string' ? input.preferredNetwork.trim().slice(0, 60) : undefined,
@@ -234,9 +249,10 @@ export async function buildHealthAdvice(input: HealthAdvisorInput): Promise<Heal
         }
     }
     const quotes = plans.map(plan => quotePlan(plan, input, uf.value, legalClp));
-    const alternatives = pickAlternatives(quotes, current, legalClp, uf.value, input.usage, reportedClp);
     const dependents = input.beneficiaries.filter(item => item.role === 'carga').length;
     const fonasa = fonasaQuote(input.taxableIncome, dependents, uf.value);
+    const rank = filterHealthComparisonGoal(quotes, current, reportedClp, fonasa.monthlyClp, input);
+    const alternatives = rank?.alternatives ?? pickAlternatives(quotes, current, legalClp, uf.value, input.usage, reportedClp);
     const fonasaWithInsurance = fonasaInsuranceScenarios(input, uf.value);
     const { data: load } = await supabaseAdmin.from('health_data_loads').select('period').order('loaded_at', { ascending: false }).limit(1).maybeSingle();
     return {
@@ -247,6 +263,7 @@ export async function buildHealthAdvice(input: HealthAdvisorInput): Promise<Heal
         currentReportedMonthlyClp: reportedClp,
         currentPlanNotFound: Boolean(input.currentPlan && !current),
         alternatives,
+        ...(rank ? { goalResult: rank.goalResult } : {}),
         fonasa,
         fonasaWithInsurance,
         verdict: verdictFor(current, reportedClp, alternatives, legalClp, input.usage),

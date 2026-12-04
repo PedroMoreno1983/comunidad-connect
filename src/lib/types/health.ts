@@ -49,8 +49,20 @@ export interface HealthUsageProfile {
     hospitalizacion: number;
 }
 
+export type HealthComparisonGoal = 'balanced' | 'save' | 'clinic' | 'coverage';
+
+export interface HealthComparisonGoalResult {
+    goal: Exclude<HealthComparisonGoal, 'balanced'>;
+    total: number;
+    status: 'matched' | 'empty' | 'no_price_baseline' | 'no_coverage_baseline';
+    clinicId?: HealthClinicId;
+}
+
 export interface HealthAdvisorInput {
     beneficiaries: HealthBeneficiary[];
+    goal?: HealthComparisonGoal;
+    clinicId?: HealthClinicId;
+    baselineSystem?: 'isapre' | 'fonasa' | 'none';
     /** Renta imponible mensual en pesos. */
     taxableIncome: number;
     region: number;
@@ -107,6 +119,7 @@ export interface HealthAdvice {
     currentReportedMonthlyClp?: number | null;
     currentPlanNotFound?: boolean;
     alternatives: HealthPlanQuote[];
+    goalResult?: HealthComparisonGoalResult;
     fonasa: HealthFonasaQuote;
     fonasaWithInsurance: HealthFonasaInsuranceScenario[];
     /** Conclusión en una frase: qué conviene y por cuánto. */

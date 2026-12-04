@@ -6,7 +6,7 @@ import { useState } from "react";
 import { healthAnnualCost, parseAnnualCopaysClp } from "@/lib/health/annualCosts";
 import { healthClinicLabel, matchHealthClinicCoverage } from "@/lib/health/clinicCoverage";
 import { healthMonthlyPriceDelta } from "@/lib/health/currentPlan";
-import { publishedPercentage } from "@/lib/health/coverageComparison";
+import { comparePublishedCoverage, publishedPercentage } from "@/lib/health/coverageComparison";
 import { isapreInfo } from "@/lib/health/rules";
 import type { HealthAdvice, HealthAnnualScenario, HealthCareMode, HealthClinicSelection, HealthCurrentSituation, HealthPlanQuote } from "@/lib/types/health";
 
@@ -106,7 +106,7 @@ function comparisonOptions(advice: HealthAdvice, situation: HealthCurrentSituati
     return [
         ...(current ? [current] : []),
         ...advice.alternatives.map((quote, index) => planOption(quote, `Alternativa ${index + 1}`)),
-        ...(situation === "fonasa" ? [] : [fonasa]),
+        ...(situation === "fonasa" || advice.goalResult ? [] : [fonasa]),
     ];
 }
 
@@ -132,6 +132,13 @@ export function HealthComparisonTable({ advice, situation, clinic }: { advice: H
                 <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
                     {columns.map(column => {
                         const delta = baseline && column.key !== baseline.key ? healthMonthlyPriceDelta(baseline.monthlyClp, column.monthlyClp) : null;
+                        const evidence = advice.goalResult?.goal === "clinic" ? matchHealthClinicCoverage(clinic, column.plan) : null;
+                        const change = advice.goalResult?.goal === "coverage" && column.plan && column.key !== baseline?.key
+                            ? comparePublishedCoverage(advice.current?.plan ?? null, column.plan) : null;
+                        const details = change?.status === "same_basis" ? [
+                            ...(change.hospital && change.hospital.points > 0 ? [`+${decimal.format(change.hospital.points)} pp en hospitalaria`] : []),
+                            ...(change.ambulatory && change.ambulatory.points > 0 ? [`+${decimal.format(change.ambulatory.points)} pp en ambulatoria`] : []),
+                        ] : [];
                         return <article key={column.key} className="min-w-0 rounded-xl border p-3" style={{ ...border, background: "var(--cc-paper-warm)" }}>
                             <p className="text-xs cc-text-secondary">{column.heading}</p>
                             <h5 className="break-words text-sm font-semibold cc-text-primary">{column.title}</h5>
@@ -143,6 +150,11 @@ export function HealthComparisonTable({ advice, situation, clinic }: { advice: H
                                 {delta === 0 ? "Mismo monto mensual que hoy"
                                     : `${clp.format(Math.abs(delta))} ${delta < 0 ? "menos" : "más"} al mes que hoy`}
                             </p>}
+                            {evidence && <p className="mt-1 text-xs cc-text-secondary">
+                                Sede: hospitalaria {evidence.hospitalAndMajorOutpatientPct === null ? "no verificada" : percentage(evidence.hospitalAndMajorOutpatientPct)}
+                                {" · "}ambulatoria {evidence.outpatientPct === null ? "no verificada" : percentage(evidence.outpatientPct)}.
+                            </p>}
+                            {details.length > 0 && <p className="mt-1 text-xs cc-text-secondary">{details.join(" · ")} (puntos porcentuales).</p>}
                         </article>;
                     })}
                 </div>

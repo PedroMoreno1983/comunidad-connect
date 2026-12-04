@@ -1,6 +1,7 @@
 "use client";
 
 import { HealthClinicPicker } from "./HealthClinicCoverage";
+import { HealthGoalPicker, healthGoalResultCopy } from "./HealthGoalPicker";
 import { HealthMarketCatalog } from "./HealthMarketCatalog";
 import { HealthComparisonTable } from "./HealthComparisonTable";
 import { useEffect, useRef, useState } from "react";
@@ -11,7 +12,7 @@ import { HealthAdvisorService } from "@/lib/api";
 import { parseHealthCurrentPrice, type HealthPriceInputUnit } from "@/lib/health/currentPlan";
 import { HEALTH_TOPICS } from "@/lib/health/knowledge";
 import { CARE_MODE_INFO, ISAPRES } from "@/lib/health/rules";
-import type { HealthAdvice, HealthClinicSelection, HealthCurrentSituation, HealthCareMode, HealthPlanQuote, HealthPlanSearchResult } from "@/lib/types";
+import type { HealthAdvice, HealthClinicSelection, HealthComparisonGoal, HealthCurrentSituation, HealthCareMode, HealthPlanQuote, HealthPlanSearchResult } from "@/lib/types";
 
 const REGIONS = [
     [15, "Arica y Parinacota"], [1, "Tarapacá"], [2, "Antofagasta"], [3, "Atacama"], [4, "Coquimbo"], [5, "Valparaíso"],
@@ -28,6 +29,7 @@ const period = (value: string | null) => value ? `${["ene", "feb", "mar", "abr",
 
 export function HealthAdvisor() {
     const [clinic, setClinic] = useState<HealthClinicSelection>("");
+    const [goal, setGoal] = useState<HealthComparisonGoal>("balanced");
     const [situation, setSituation] = useState<HealthCurrentSituation>("isapre");
     const [isapre, setIsapre] = useState<number>(ISAPRES[0].code);
     const [planQuery, setPlanQuery] = useState("");
@@ -49,6 +51,9 @@ export function HealthAdvisor() {
     const [loading, setLoading] = useState(false);
     const [result, setResult] = useState<{ data: HealthAdvice; situation: HealthCurrentSituation } | null>(null);
     const advice = result?.data;
+    const goalInfo = advice?.goalResult ? healthGoalResultCopy(advice.goalResult) : null;
+    const resultClinic = advice?.goalResult?.goal === "clinic" ? advice.goalResult.clinicId ?? "" : clinic;
+    const clinicNeeded = goal === "clinic" && (!clinic || clinic === "other");
     const resultRef = useRef<HTMLDivElement>(null);
     const compareTitle = useRef<HTMLHeadingElement>(null);
 
@@ -83,6 +88,10 @@ export function HealthAdvisor() {
             setCompareError("Selecciona tu plan en la lista o elige «Seguir sin identificar el plan». Puedes conservar el precio que ingresaste.");
             return;
         }
+        if (clinicNeeded) {
+            setCompareError("Elige una clínica o sede con ficha revisada.");
+            return;
+        }
         const reported = situation === "isapre" ? parseHealthCurrentPrice(currentPrice, currentUnit) : null;
         if (situation === "isapre" && currentPrice.trim() && reported === null) {
             setCompareError(currentUnit === "CLP" ? "Ingresa el precio en pesos enteros, por ejemplo 134.500." : "Ingresa el precio en UF, por ejemplo 4,85.");
@@ -91,6 +100,9 @@ export function HealthAdvisor() {
         setLoading(true);
         try {
             const result = await HealthAdvisorService.getAdvice({
+                goal,
+                baselineSystem: situation,
+                ...(clinic && clinic !== "other" ? { clinicId: clinic } : {}),
                 beneficiaries: [{ age: Number(age), role: "cotizante" }, ...dependents.filter(Boolean).map(value => ({ age: Number(value), role: "carga" as const }))],
                 taxableIncome: Number(income.replace(/\D/g, "")),
                 region,
@@ -121,7 +133,7 @@ export function HealthAdvisor() {
         compareTitle.current?.focus();
     }
 
-    const canCompare = Boolean(age) && income.replace(/\D/g, "") !== "" && !loading;
+    const canCompare = Boolean(age) && income.replace(/\D/g, "") !== "" && !loading && !clinicNeeded;
 
     return (
         <div className="w-full space-y-8">
@@ -147,6 +159,7 @@ export function HealthAdvisor() {
                     <h2 id="comparar-mi-plan" ref={compareTitle} tabIndex={-1} className="scroll-mt-6 text-xl font-semibold cc-text-primary">Compara con tu plan actual</h2>
                     <p className="text-sm cc-text-secondary">Indica qué plan tienes y lo que pagas para buscar alternativas en tu región. Si no encuentras tu plan, igual puedes comparar precios.</p>
                 </div>
+                <HealthGoalPicker goal={goal} onGoal={setGoal} clinic={clinic} onClinic={setClinic} />
                 <fieldset className="space-y-3">
                     <legend className="font-semibold cc-text-primary">¿Dónde estás hoy?</legend>
                     <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Sistema de salud actual">
@@ -317,22 +330,30 @@ export function HealthAdvisor() {
             {advice && result && (
                 <div ref={resultRef} tabIndex={-1} aria-label="Resultados de la comparación" className="min-w-0 scroll-mt-6 space-y-5">
                     <section className="rounded-2xl border p-5" style={{ borderColor: "var(--cc-brand-500)", background: "var(--cc-paper-warm)" }}>
-                        <Eyebrow>Punto de partida</Eyebrow>
-                        <p className="mt-1 text-lg font-semibold leading-snug cc-text-primary">{result.situation === "fonasa" ? "Tu punto de partida es Fonasa. Compara su aporte y modalidad de atención con las alternativas." : advice.verdict}</p>
+                        <Eyebrow>{goalInfo ? "Tu prioridad" : "Punto de partida"}</Eyebrow>
+                        {goalInfo && <div aria-label="Resultado de tu prioridad" className="space-y-1">
+                            <h3 className="mt-1 text-lg font-semibold cc-text-primary">{goalInfo.heading}</h3>
+                            <p className="text-sm cc-text-secondary">{goalInfo.description}</p>
+                            {advice.goalResult && advice.goalResult.total > advice.alternatives.length && advice.alternatives.length > 0 &&
+                                <p className="text-xs cc-text-secondary">Mostramos {advice.alternatives.length} de {advice.goalResult.total.toLocaleString("es-CL")} opciones que cumplen los filtros.</p>}
+                            <a href="#prioridad-salud" className="inline-flex min-h-10 items-center text-sm font-medium underline">Cambiar prioridad</a>
+                        </div>}
+                        {!goalInfo && <p className="mt-1 text-lg font-semibold leading-snug cc-text-primary">{result.situation === "fonasa" ? "Tu punto de partida es Fonasa. Compara su aporte y modalidad de atención con las alternativas." : advice.verdict}</p>}
                         <p className="mt-2 text-sm cc-text-secondary">Referencia 7% del mes: {money(advice.legalContributionClp)} al mes · UF {money(advice.ufValue)} ({advice.ufDate})</p>
                     </section>
 
                     {advice.currentPlanNotFound && <p role="status" className="text-sm cc-text-secondary">No encontramos el plan seleccionado en el catálogo actual. La cobertura no está disponible para comparar.</p>}
-                    <HealthComparisonTable advice={advice} situation={result.situation} clinic={clinic} />
+                    {(result.situation !== "none" || advice.alternatives.length > 0 || !advice.goalResult) &&
+                        <HealthComparisonTable advice={advice} situation={result.situation} clinic={resultClinic} />}
                     <div className="grid gap-3 lg:grid-cols-2">
                         {advice.current && <QuoteCard quote={advice.current} title="Tu plan actual" highlight={false} />}
                         {advice.alternatives.map((quote, index) => <QuoteCard key={`${quote.plan.isapreCode}-${quote.plan.code}`} quote={quote} title={`Alternativa ${index + 1}`} highlight={index === 0} />)}
                     </div>
-                    {!advice.alternatives.length && (
+                    {!advice.goalResult && !advice.alternatives.length && (
                         <p className="text-sm cc-text-secondary">No encontramos planes en venta con esos filtros en tu región. Prueba sin el filtro por nombre o sin el tipo de plan.</p>
                     )}
 
-                    <section className="grid gap-3 lg:grid-cols-3">
+                    {(advice.goalResult === undefined || result.situation === "fonasa") && <section className="grid gap-3 lg:grid-cols-3">
                         <article className="rounded-2xl border p-4" style={{ borderColor: "var(--cc-line)", background: "var(--cc-paper)" }}>
                             <p className="text-xs font-semibold uppercase tracking-wide cc-text-tertiary">Fonasa · tramo {advice.fonasa.tramo}</p>
                             <p className="font-serif text-2xl cc-text-primary">{money(advice.fonasa.monthlyClp)}<span className="text-sm cc-text-secondary"> /mes</span></p>
@@ -354,7 +375,7 @@ export function HealthAdvisor() {
                                 <ul className="mt-2 space-y-1 text-sm cc-text-secondary">{scenario.notes.map(note => <li key={note}>· {note}</li>)}</ul>
                             </article>
                         ))}
-                    </section>
+                    </section>}
 
                     <footer className="space-y-2 rounded-2xl border p-4 text-xs cc-text-secondary" style={{ borderColor: "var(--cc-line)" }}>
                         <p className="flex items-start gap-1.5"><ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {advice.disclaimer}</p>
