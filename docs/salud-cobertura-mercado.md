@@ -103,3 +103,7 @@ descargados, pero su descarga directa falló en la revalidación. Se difiere
 publicarlos hasta recuperar sus enlaces. El simulador oficial de Banmédica
 mostró la ficha exacta BSG2605810, pero no se obtuvo una descarga reproducible.
 No se presenta como nueva cobertura verificada en Convive.
+
+## Ingreso de fichas por lote
+
+El procedimiento para verificar el índice, las páginas y las sedes del corte está en [Importación de fichas](salud-importacion-fichas.md). El catálogo muestra el avance por isapre con el denominador de planes de red preferente o cerrada del mismo corte.

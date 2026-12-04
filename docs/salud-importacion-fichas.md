@@ -1,0 +1,57 @@
+# Fichas contractuales y redes por sede
+
+En Salud → **Ver catálogo nacional** → **Ver fichas verificadas por isapre** aparece el avance del mismo corte nacional: planes en venta de red preferente o cerrada con **al menos una sede documentada**, sobre todos los de esas dos modalidades. No cuenta la misma ficha varias veces, no cambia al filtrar la tabla y un 0 no implica que los planes excluyan la clínica. No es un indicador de cuántas sedes ni de cuántas prestaciones cubre cada plan.
+
+## Antes de importar
+
+1. Conserva el ZIP oficial **Planes de Salud** del mismo corte, el índice original (Excel/CSV) y los PDF originales. Verifica el origen, la vigencia contractual, la disponibilidad de un enlace público estable y la autorización para usar los documentos. No importes fichas de afiliados ni enlaces privados o con token.
+2. Usa la planilla para vincular cada ficha con su código exacto. Una persona debe confirmar la modalidad, identificar cada sede (no solo el nombre de la cadena), leer los porcentajes del grupo correspondiente y sus condiciones y topes. Las planillas índice, porcentajes «hasta», fichas escaneadas sin texto comprobable, exclusiones dudosas o sedes ambiguas no se publican automáticamente.
+3. Prepara un **índice revisado JSON** a partir del índice recibido. El importador no adivina columnas de Excel ni interpreta cláusulas. Repite los elementos de `documents` por ficha; cada elemento puede tener varias sedes. El siguiente es un ejemplo de forma (valores y huella ilustrativos, no datos para publicar):
+
+```json
+{
+  "version": 1,
+  "catalogPeriod": "202609",
+  "branches": {
+    "sede-comuna-nombre": "Clínica Ejemplo · Comuna"
+  },
+  "documents": [{
+    "isapreCode": 107,
+    "planCode": "CODIGO-EXACTO",
+    "careMode": "preferente",
+    "file": "contrato-ejemplo.pdf",
+    "sourceUrl": "https://www.consalud.cl/contrato-ejemplo.pdf",
+    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "reviewedOn": "2026-12-04",
+    "exactSiteReviewed": true,
+    "sites": [{
+      "clinicId": "sede-comuna-nombre",
+      "siteText": "Clínica Ejemplo (Comuna)",
+      "page": 2,
+      "conditionsPage": 5,
+      "hospitalPct": 90,
+      "hospitalOnly": true,
+      "outpatientPct": null,
+      "conditions": ["Bonificación con bono y médico en convenio."],
+      "limits": ["Indica aquí la prestación, el tope, la unidad y su alcance, tal como figuran en la ficha."]
+    }]
+  }]
+}
+```
+
+- Para una sede existente usa su identificador en `HEALTH_CLINIC_BRANCHES` o en `clinicEvidence/imported.json`, sin declararla de nuevo. Para las nuevas usa `sede-<comuna>-<nombre>` y un nombre que desambigüe la sucursal. La leyenda literal (`siteText`) debe aparecer en la página citada; si el PDF separa el nombre en columnas o líneas, usa un fragmento distintivo que aparezca junto en el texto, y confirma visualmente la sede completa. La coincidencia de texto es un control adicional, no una interpretación de cobertura.
+- Usa `null` cuando un porcentaje no está documentado. Usa `hospitalOnly: true` si el porcentaje hospitalario **no** corresponde también a cirugía mayor ambulatoria. Puedes declarar el porcentaje ambulatorio ordinario por separado si consta en la misma página y grupo. Si se trata de páginas diferentes o de un nivel de cobertura que no cabe en el modelo, conserva la lectura para revisión y no extrapoles.
+- `conditionsPage`, `conditions` y `limits` son opcionales. No apliques topes generales a un anexo si este no los respalda. Una ficha puede tener muchas condiciones, no todas simplificables en un porcentaje.
+
+## Validar y publicar el lote
+
+En Linux con las dependencias del repositorio instaladas y `pdftotext` de Poppler:
+
+```sh
+npm run health:clinic-import -- /ruta/Planes_de_Salud_202609.zip /ruta/indice-revisado.json /ruta/pdfs
+npm run health:clinic-import -- /ruta/Planes_de_Salud_202609.zip /ruta/indice-revisado.json /ruta/pdfs --stage /tmp/fichas-validadas.json
+```
+
+El primer comando solo informa los cruces nuevos y los ya publicados. El segundo emite un archivo nuevo para revisión; se niega a sobrescribir uno existente. Ambos validan código, isapre, venta, corte y modalidad contra el catálogo, existencia de la página, texto, huella del documento y duplicados. Si hay errores se rechaza el lote completo. Si un cruce publicado cambia, hay que revisar el cambio en el repositorio, no sobreescribirlo desde el lote. Los registros de cortes anteriores nunca se cuentan como evidencia de un corte nuevo.
+
+Después de revisar el cambio y el permiso de publicación, actualiza `src/lib/health/clinicEvidence/imported.json` con la salida. Ejecuta pruebas, comprueba que solo contiene datos documentales públicos y publica por el proceso normal de Convive. No subas los originales ni la planilla de trabajo a Git. El comando no escribe en producción ni llama a terceros.

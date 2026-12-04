@@ -52,7 +52,8 @@
     "qa:schema-drift": "node scripts/schema-drift-qa.js",
     "qa:supabase-config": "node scripts/supabase-config-guard.js",
     "qa:function-safe-writes": "node scripts/function-safe-writes-guard.js",
-    "supabase:config-push": "node scripts/supabase-config-guard.js && npx supabase config push"
+    "supabase:config-push": "node scripts/supabase-config-guard.js && npx supabase config push",
+    "health:clinic-import": "jiti scripts/health-clinic-import.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.95.1",

@@ -1,3 +1,4 @@
+import { HEALTH_CLINIC_EVIDENCE, healthClinicPlanKey } from './clinicCoverage';
 import type { HealthCareMode } from '@/lib/types/health';
 import { normalizeHealthPlanName } from './catalogText';
 import { ISAPRES } from './rules';
@@ -40,7 +41,7 @@ export interface HealthMarketResponse {
     pages: number;
     total: number;
     catalogTotal: number;
-    insurers: { code: number; total: number }[];
+    insurers: { code: number; total: number; networkPlans: number; documented: number }[];
 }
 
 type MarketRow = {
@@ -83,10 +84,19 @@ function fold(value: string) {
 }
 
 export function buildHealthMarketResponse(all: HealthMarketPlan[], period: string | null, filters: HealthMarketFilters): HealthMarketResponse {
-    const insurerCounts = new Map<number, number>();
+    const insurerCounts = new Map(HEALTH_MARKET_INSURERS.map(({ code }) => [code, { code, total: 0, networkPlans: 0, documented: 0 }]));
+    const reviewed = new Set(HEALTH_CLINIC_EVIDENCE.filter(item => item.catalogPeriod === period)
+        .map(item => healthClinicPlanKey(item.isapreCode, item.planCode, item.catalogPeriod, item.careMode)));
     const query = fold(filters.q);
     const matching = all.filter(plan => {
-        insurerCounts.set(plan.isapreCode, (insurerCounts.get(plan.isapreCode) ?? 0) + 1);
+        const counts = insurerCounts.get(plan.isapreCode);
+        if (counts && plan.period === period) {
+            counts.total++;
+            if (plan.careMode === 'preferente' || plan.careMode === 'cerrado') {
+                counts.networkPlans++;
+                if (reviewed.has(healthClinicPlanKey(plan.isapreCode, plan.code, plan.period, plan.careMode))) counts.documented++;
+            }
+        }
         return (!filters.insurer || plan.isapreCode === filters.insurer) &&
             (!filters.region || plan.regions.includes(filters.region)) &&
             (!filters.mode || plan.careMode === filters.mode) &&
@@ -97,6 +107,6 @@ export function buildHealthMarketResponse(all: HealthMarketPlan[], period: strin
     return {
         plans: matching.slice((page - 1) * HEALTH_MARKET_PAGE_SIZE, page * HEALTH_MARKET_PAGE_SIZE),
         period, page, pages, total: matching.length, catalogTotal: all.length,
-        insurers: HEALTH_MARKET_INSURERS.map(({ code }) => ({ code, total: insurerCounts.get(code) ?? 0 })),
+        insurers: [...insurerCounts.values()],
     };
 }

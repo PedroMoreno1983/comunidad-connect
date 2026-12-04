@@ -122,10 +122,15 @@ export function HealthMarketCatalog({ clinic, onUseAsCurrent }: {
                 )}
                 {response && response.catalogTotal > 0 && (
                     <details className="text-xs cc-text-secondary">
-                        <summary className="cursor-pointer font-medium">Ver planes por isapre en el corte nacional</summary>
+                        <summary className="cursor-pointer font-medium">Ver fichas verificadas por isapre</summary>
+                        <p className="mt-2">De los planes de red preferente o cerrada, contamos los que tienen respaldo para al menos una sede. No significa que se haya verificado toda su red ni que los demás planes no cubran tu clínica.</p>
                         <ul className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                            {response.insurers.map(({ code, total }) => (
-                                <li key={code}>{HEALTH_MARKET_INSURERS.find(item => item.code === code)?.name}: {format.format(total)}</li>
+                            {response.insurers.map(({ code, total, networkPlans, documented }) => (
+                                <li key={code}>
+                                    <strong className="block">{HEALTH_MARKET_INSURERS.find(item => item.code === code)?.name}</strong>
+                                    <span className="block">{networkPlans === 0 ? "Sin planes de red en este corte" : `${format.format(documented)} de ${format.format(networkPlans)} planes de red con ficha verificada`}</span>
+                                    <span className="block">{format.format(total)} planes en el catálogo</span>
+                                </li>
                             ))}
                         </ul>
                     </details>

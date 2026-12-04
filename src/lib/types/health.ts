@@ -192,7 +192,7 @@ export const HEALTH_CLINIC_BRANCHES = {
     "hospital-profesor": "Clínica Hospital del Profesor",
     "hospital-clinico-uc": "Hospital Clínico UC",
 } as const;
-export type HealthClinicId = keyof typeof HEALTH_CLINIC_BRANCHES;
+export type HealthClinicId = keyof typeof HEALTH_CLINIC_BRANCHES | `sede-${string}`;
 export type HealthClinicSelection = HealthClinicId | 'other' | '';
 
 export interface HealthClinicCoverageEvidence {

@@ -1,20 +1,29 @@
 import {
     HEALTH_CLINIC_BRANCHES, type HealthClinicCoverageEvidence, type HealthClinicId,
     type HealthClinicSelection, type HealthPlan,
-} from '@/lib/types/health';
+} from '../types/health';
 import { consaludClinicEvidence } from './clinicEvidence/consalud';
+import imported from './clinicEvidence/imported.json';
 import { consaludAnnexEvidence } from './clinicEvidence/consaludAnnex';
 
-const evidence: readonly HealthClinicCoverageEvidence[] = [...consaludClinicEvidence, ...consaludAnnexEvidence];
+export const HEALTH_IMPORTED_CLINICS: Readonly<Partial<Record<HealthClinicId, string>>> = imported.branches;
+export const HEALTH_CURATED_CLINIC_EVIDENCE = [...consaludClinicEvidence, ...consaludAnnexEvidence];
+// JSON is emitted by the validated offline importer, then reviewed in version control.
+export const HEALTH_CLINIC_EVIDENCE: readonly HealthClinicCoverageEvidence[] = [
+    ...HEALTH_CURATED_CLINIC_EVIDENCE, ...(imported.evidence as HealthClinicCoverageEvidence[]),
+];
+const branches: Readonly<Partial<Record<HealthClinicId, string>>> = { ...HEALTH_IMPORTED_CLINICS, ...HEALTH_CLINIC_BRANCHES };
+const evidence = HEALTH_CLINIC_EVIDENCE;
 
-export const HEALTH_VERIFIED_CLINICS = [...new Set(evidence.map(item => item.clinicId))].map(id => ({
-    id,
-    label: HEALTH_CLINIC_BRANCHES[id],
-})).sort((a, b) => a.label.localeCompare(b.label, 'es-CL'));
+export function healthClinicPlanKey(isapreCode: number, planCode: string, period: string, mode: string | null) {
+    return JSON.stringify([isapreCode, planCode, period, mode]);
+}
+
+export const HEALTH_VERIFIED_CLINICS = [...new Set(evidence.map(item => item.clinicId))].flatMap(id => branches[id] ? [{ id, label: branches[id] }] : []).sort((a, b) => a.label.localeCompare(b.label, 'es-CL'));
 
 export const HEALTH_CLINIC_EVIDENCE_STATS = {
     branches: HEALTH_VERIFIED_CLINICS.length,
-    plans: new Set(evidence.map(item => JSON.stringify([item.isapreCode, item.planCode, item.catalogPeriod, item.careMode]))).size,
+    plans: new Set(evidence.map(item => healthClinicPlanKey(item.isapreCode, item.planCode, item.catalogPeriod, item.careMode))).size,
     insurers: new Set(evidence.map(item => item.isapreCode)).size,
 };
 

@@ -34,6 +34,19 @@ describe('catálogo nacional de planes individuales', () => {
         expect(buildHealthMarketResponse(rows, '202609', { ...start, q: 'TST1072' }).plans[0].code).toBe('TST-107-2');
     });
 
+    it('cuenta planes verificados una vez, en el corte y modalidad exactos, sin convertir faltantes en exclusiones', () => {
+        const verified = { ...mk(107), code: '13-SF267-26' }; // numerosas sedes, un solo plan
+        const old = { ...verified, period: '202608' };
+        const wrongMode = { ...verified, careMode: 'cerrado' as const };
+        const open = mk(107, 2, { mode: 'libre_eleccion' });
+        const unknown = mk(108);
+        const result = buildHealthMarketResponse([verified, old, wrongMode, open, unknown], '202609', { ...start, insurer: 108 });
+        expect(result.total).toBe(1);
+        expect(result.insurers.find(row => row.code === 107)).toEqual({ code: 107, total: 3, networkPlans: 2, documented: 1 });
+        expect(result.insurers.find(row => row.code === 108)).toEqual({ code: 108, total: 1, networkPlans: 1, documented: 0 });
+        expect(buildHealthMarketResponse([old], '202608', start).insurers.find(row => row.code === 107)?.documented).toBe(0);
+    });
+
     it('no inventa precios ni modalidad y distingue ausencia de región', () => {
         const unknown = { ...mk(107, 3, { mode: '?', price: null }), regions: [] };
         expect(unknown).toMatchObject({ basePrice: null, careMode: null });
