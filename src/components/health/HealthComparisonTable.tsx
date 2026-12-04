@@ -5,7 +5,7 @@ import { HealthCoverageChange } from "./HealthCoverageChange";
 import { useState } from "react";
 import { healthAnnualCost, parseAnnualCopaysClp } from "@/lib/health/annualCosts";
 import { healthClinicLabel, matchHealthClinicCoverage } from "@/lib/health/clinicCoverage";
-import { healthMonthlyPriceDelta } from "@/lib/health/currentPlan";
+import { healthMonthlyPriceDelta, type HealthReportedCoverage } from "@/lib/health/currentPlan";
 import { comparePublishedCoverage, publishedPercentage } from "@/lib/health/coverageComparison";
 import { isapreInfo } from "@/lib/health/rules";
 import type { HealthAdvice, HealthAnnualScenario, HealthCareMode, HealthClinicSelection, HealthCurrentSituation, HealthPlanQuote } from "@/lib/types/health";
@@ -76,7 +76,7 @@ function planOption(quote: HealthPlanQuote, heading: string, reportedClp?: numbe
     };
 }
 
-function comparisonOptions(advice: HealthAdvice, situation: HealthCurrentSituation) {
+function comparisonOptions(advice: HealthAdvice, situation: HealthCurrentSituation, manualCoverage: HealthReportedCoverage | null) {
     const fonasa = {
         key: "fonasa",
         heading: situation === "fonasa" ? "Tu cobertura actual" : "Fonasa",
@@ -90,18 +90,23 @@ function comparisonOptions(advice: HealthAdvice, situation: HealthCurrentSituati
             "Clínica privada no verificada; consulta convenios", "El costo depende de la modalidad de atención", "No aplica"],
     };
     const reported = advice.currentReportedMonthlyClp ?? null;
+    const manualValue = (value: number | null | undefined) => value == null ? missing : `${percentage(value)} · informado por ti`;
     const current = situation === "fonasa" ? fonasa : advice.current
         ? planOption(advice.current, "Tu plan actual", reported)
         : situation === "isapre" ? {
             key: "reported",
             heading: "Tu plan actual",
-            title: "Plan sin identificar",
+            title: manualCoverage ? "Datos de mi cartola" : "Plan sin identificar",
             code: "",
             plan: null,
             monthlyClp: reported,
             source: "informado por ti",
             website: undefined,
-            cells: [reported === null ? missing : `${clp.format(reported)} · informado por ti`, missing, missing, missing, missing, "Clínica no verificada", missing, missing],
+            cells: [
+                reported === null ? missing : `${clp.format(reported)} · informado por ti`, missing,
+                manualValue(manualCoverage?.ambulatoryPct), manualValue(manualCoverage?.hospitalPct), missing,
+                "Clínica no verificada", missing, missing,
+            ],
         } : null;
     return [
         ...(current ? [current] : []),
@@ -110,10 +115,10 @@ function comparisonOptions(advice: HealthAdvice, situation: HealthCurrentSituati
     ];
 }
 
-export function HealthComparisonTable({ advice, situation, clinic }: { advice: HealthAdvice; situation: HealthCurrentSituation; clinic: HealthClinicSelection }) {
+export function HealthComparisonTable({ advice, situation, clinic, manualCoverage = null }: { advice: HealthAdvice; situation: HealthCurrentSituation; clinic: HealthClinicSelection; manualCoverage?: HealthReportedCoverage | null }) {
     const [scenario, setScenario] = useState<HealthAnnualScenario>("low");
     const [copaysByScenario, setCopays] = useState({ low: {}, higher: {} } as Record<HealthAnnualScenario, Record<string, string>>);
-    const columns = comparisonOptions(advice, situation);
+    const columns = comparisonOptions(advice, situation, manualCoverage);
     const clinicLabel = healthClinicLabel(clinic);
     const scenarioInfo = scenario === "low" ? scenarios[0] : scenarios[1];
     const baseline = situation === "none" ? null : columns[0];
@@ -127,6 +132,7 @@ export function HealthComparisonTable({ advice, situation, clinic }: { advice: H
                 {" "}UF del {advice.ufDate}. Los montos estimados no son cotizaciones ni garantizan equivalencia de cobertura.
             </p>
 
+            {manualCoverage && <p className="text-sm cc-text-secondary"><strong>Datos informados por ti.</strong> Los porcentajes de tu cartola no se verificaron. La modalidad, la clínica, las prestaciones y los topes pueden ser distintos. No calculamos una mejora de cobertura ni copagos a partir de ellos.</p>}
             <section aria-label="Resumen de costo mensual" className="space-y-2">
                 <h4 className="font-semibold cc-text-primary">Tu plan y las alternativas en un vistazo</h4>
                 <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
@@ -154,6 +160,12 @@ export function HealthComparisonTable({ advice, situation, clinic }: { advice: H
                                 Sede: hospitalaria {evidence.hospitalPartialPct !== undefined ? `${percentage(evidence.hospitalPartialPct)} en algunas prestaciones` : evidence.hospitalAndMajorOutpatientPct === null ? "no verificada" : percentage(evidence.hospitalAndMajorOutpatientPct)}
                                 {" · "}ambulatoria {evidence.outpatientPct === null ? "no verificada" : percentage(evidence.outpatientPct)}.
                             </p>}
+                            {manualCoverage && (column.key === "reported" || column.plan) && (
+                                <dl className="mt-2 space-y-1 text-xs cc-text-secondary">
+                                    <div><dt className="inline">Ambulatoria: </dt><dd className="inline">{column.cells[2]}</dd></div>
+                                    <div><dt className="inline">Hospitalaria: </dt><dd className="inline">{column.cells[3]}</dd></div>
+                                </dl>
+                            )}
                             {details.length > 0 && <p className="mt-1 text-xs cc-text-secondary">{details.join(" · ")} (puntos porcentuales).</p>}
                         </article>;
                     })}
@@ -205,7 +217,7 @@ export function HealthComparisonTable({ advice, situation, clinic }: { advice: H
                                 <p className="text-xs font-semibold cc-text-primary">{clinicLabel}</p>
                                 <HealthClinicCoverageDetail evidence={matchHealthClinicCoverage(clinic, column.plan)} />
                             </div>}
-                            {column.plan && situation === "isapre" && column.key !== baseline?.key && (
+                            {column.plan && situation === "isapre" && !manualCoverage && column.key !== baseline?.key && (
                                 <HealthCoverageChange current={advice.current?.plan ?? null} candidate={column.plan} />
                             )}
                             {baseline && column.key !== baseline.key && (situation === "fonasa" || column.key === "fonasa") && (
@@ -258,7 +270,7 @@ export function HealthComparisonTable({ advice, situation, clinic }: { advice: H
                 tabIndex={0}
             >
                 <table className="w-full border-separate border-spacing-0 text-left text-sm cc-text-primary" aria-describedby="health-comparison-notes">
-                    <caption className="sr-only">Costo mensual y cobertura publicada para las opciones de salud</caption>
+                    <caption className="sr-only">Costo mensual y cobertura informada para las opciones de salud</caption>
                     <thead>
                         <tr>
                             <th scope="col" className="sticky left-0 z-10 min-w-36 border-b p-3 align-top" style={{ ...border, background: "var(--cc-paper-warm)" }}>Qué comparar</th>

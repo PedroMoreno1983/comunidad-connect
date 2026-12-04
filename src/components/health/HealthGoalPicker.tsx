@@ -8,7 +8,8 @@ const goals = [
     { value: "coverage", label: "Mejorar cobertura", note: "Busca porcentajes publicados más altos." },
 ] as const;
 
-export function HealthGoalPicker({ goal, onGoal, clinic, onClinic }: {
+export function HealthGoalPicker({ goal, onGoal, clinic, onClinic, manual }: {
+    manual?: boolean;
     goal: HealthComparisonGoal; onGoal: (goal: HealthComparisonGoal) => void;
     clinic: HealthClinicSelection; onClinic: (clinic: HealthClinicSelection) => void;
 }) {
@@ -19,8 +20,8 @@ export function HealthGoalPicker({ goal, onGoal, clinic, onClinic }: {
                 {goals.map(item => (
                     <label key={item.value} className="flex min-h-12 cursor-pointer items-start gap-2 rounded-lg border p-3"
                         style={{ borderColor: item.value === goal ? "var(--cc-brand-500)" : "var(--cc-line)" }}>
-                        <input type="radio" name="health-comparison-goal" checked={item.value === goal} onChange={() => onGoal(item.value)} className="mt-1" />
-                        <span><strong className="block text-sm">{item.label}</strong><span className="text-xs cc-text-secondary">{item.note}</span></span>
+                        <input type="radio" name="health-comparison-goal" disabled={manual && item.value === "coverage"} checked={item.value === goal} onChange={() => onGoal(item.value)} className="mt-1" />
+                        <span><strong className="block text-sm">{item.label}</strong><span className="text-xs cc-text-secondary">{manual && item.value === "coverage" ? "Para filtrar por mejora, necesitamos identificar tu plan en el catálogo." : item.note}</span></span>
                     </label>
                 ))}
             </div>

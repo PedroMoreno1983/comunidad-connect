@@ -82,3 +82,9 @@ La pantalla lo explica. **Pendiente:** confirmar con la Superintendencia o con j
 - Alertas: carta de adecuación anual, cambio de tramo de edad, plan claramente mejor disponible.
 - Precios reales de seguros complementarios por edad: convenio con aseguradoras o un corredor.
 - Red de prestadores por plan: los datos abiertos no la traen. La búsqueda por texto solo encuentra coincidencias en el nombre; no verifica la red.
+
+## Plan que no aparece en el catálogo
+
+En **Compara con tu plan actual → Ingresar datos de mi cartola**, se puede ingresar el valor mensual (CLP o UF) y/o porcentajes ambulatorio y hospitalario. No se solicitan documentos, RUT ni información clínica. El precio usa la comparación y conversión habituales antes de copagos; los porcentajes manuales quedan en la memoria de la página, no se envían y no se guardan.
+
+Los resultados muestran los porcentajes manuales como «informado por ti», junto a las cifras del catálogo. No se usan para inferir mejoras, calcular copagos ni verificar la red de la clínica; la prioridad «Mejorar cobertura» requiere un plan identificado con una base comparable. Las fichas verificadas de las alternativas siguen siendo independientes de los datos de la cartola.

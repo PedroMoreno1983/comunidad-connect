@@ -17,3 +17,16 @@ export function healthMonthlyPriceDelta(baseline: number | null | undefined, can
     if (baseline == null || candidate == null || !Number.isFinite(baseline) || !Number.isFinite(candidate) || baseline < 0 || candidate < 0) return null;
     return Math.round(candidate) - Math.round(baseline);
 }
+
+export type HealthReportedCoverage = {
+    ambulatoryPct: number | null;
+    hospitalPct: number | null;
+};
+
+/** Manual cartola fields stay in the browser; no contract or clinical history is requested. */
+export function parseHealthReportedPercentage(raw: string): number | null {
+    const value = raw.trim();
+    if (!/^\d{1,3}(?:[.,]\d{1,2})?$/.test(value)) return null;
+    const numeric = Number(value.replace(',', '.'));
+    return numeric <= 100 ? numeric : null;
+}

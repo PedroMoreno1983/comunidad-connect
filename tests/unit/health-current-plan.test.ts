@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { healthMonthlyPriceDelta, parseHealthCurrentPrice } from '@/lib/health/currentPlan';
+import { healthMonthlyPriceDelta, parseHealthCurrentPrice, parseHealthReportedPercentage } from '@/lib/health/currentPlan';
 
 describe('precio del plan actual', () => {
     it('entiende pesos y UF sin convertir la unidad equivocada', () => {
@@ -20,5 +20,14 @@ describe('precio del plan actual', () => {
         expect(healthMonthlyPriceDelta(134500, 120000)).toBe(-14500);
         expect(healthMonthlyPriceDelta(100000, 113200)).toBe(13200);
         expect(healthMonthlyPriceDelta(0, 0)).toBe(0);
+    });
+});
+
+describe('porcentajes que el usuario lee de su cartola', () => {
+    it.each([['0', 0], ['100', 100], [' 70,5 ', 70.5], ['60.25', 60.25]])('interpreta %s como %s', (raw, value) => {
+        expect(parseHealthReportedPercentage(raw)).toBe(value);
+    });
+    it.each(['', '101', '100,01', '-5', '10%', '3e1', '1,2,3', '55.555', 'Infinity'])('no toma %s como un porcentaje informado', raw => {
+        expect(parseHealthReportedPercentage(raw)).toBeNull();
     });
 });
