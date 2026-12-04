@@ -46,7 +46,7 @@ function sourceUrl(value: unknown, insurerWebsite: string): string {
     return url.href;
 }
 const semantic = (row: HealthClinicCoverageEvidence) => JSON.stringify([
-    row.hospitalAndMajorOutpatientPct, row.outpatientPct, Boolean(row.hospitalOnly), row.sourcePage,
+    row.hospitalAndMajorOutpatientPct, row.hospitalPartialPct ?? null, row.outpatientPct, Boolean(row.hospitalOnly), row.sourcePage,
     row.sourceUrl, row.conditionsUrl ?? '', row.conditions ?? [], row.limits ?? [], row.sourceSha256 ?? '',
 ]);
 
@@ -123,14 +123,18 @@ export function validateClinicImport(
                     const conditionsPage = site.conditionsPage === undefined ? undefined : integer(site.conditionsPage, 1, pdf.pages.length);
                     const hospital = pct(site.hospitalPct);
                     const outpatient = pct(site.outpatientPct);
-                    requireValue(hospital !== null || outpatient !== null, 'Sin porcentajes verificados para la sede');
+                    const hospitalPartial = site.hospitalPartialPct === undefined ? null : pct(site.hospitalPartialPct);
+                    const conditions = optionalNotes(site.conditions);
+                    requireValue(hospitalPartial === null || (hospital === null && conditions?.length),
+                        'La cobertura hospitalaria parcial requiere una nota de alcance y no puede ser general');
+                    requireValue(hospital !== null || outpatient !== null || hospitalPartial !== null, 'Sin porcentajes verificados para la sede');
                     requireValue(typeof site.hospitalOnly === 'boolean' && (hospital !== null || !site.hospitalOnly),
                         'Indica si hospitalización excluye cirugía mayor ambulatoria');
                     const row: HealthClinicCoverageEvidence = {
                         clinicId: id as HealthClinicId, isapreCode: isapre.code, planCode,
                         planName: plan.name || planCode, catalogPeriod: period, careMode: mode,
-                        hospitalAndMajorOutpatientPct: hospital, outpatientPct: outpatient,
-                        hospitalOnly: site.hospitalOnly || undefined, conditions: optionalNotes(site.conditions), limits: optionalNotes(site.limits),
+                        hospitalAndMajorOutpatientPct: hospital, hospitalPartialPct: hospitalPartial ?? undefined, outpatientPct: outpatient,
+                        hospitalOnly: site.hospitalOnly || undefined, conditions, limits: optionalNotes(site.limits),
                         sourceUrl: `${url}#page=${page}`, sourcePage: page, reviewedOn: date, sourceSha256: sha,
                         conditionsUrl: conditionsPage ? `${url}#page=${conditionsPage}` : undefined,
                     };

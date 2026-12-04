@@ -1,4 +1,259 @@
 {
-  "branches": {},
-  "evidence": []
+  "branches": {
+    "sede-arica-san-jose": "Clínica San José de Arica",
+    "sede-iquique-redsalud": "Clínica RedSalud Iquique",
+    "sede-iquique-tarapaca": "Clínica Tarapacá · Iquique",
+    "sede-antofagasta-la-portada": "Clínica La Portada Achs Salud · Antofagasta",
+    "sede-calama-andes-salud-el-loa": "Clínica Andes Salud El Loa · Calama",
+    "sede-copiapo-atacama": "Clínica Atacama Achs Salud · Copiapó",
+    "sede-la-serena-redsalud-elqui": "Clínica RedSalud Elqui · La Serena"
+  },
+  "evidence": [
+    {
+      "clinicId": "sede-arica-san-jose",
+      "isapreCode": 107,
+      "planCode": "13-EFN47-26",
+      "planName": "EASY FULL NORTE 40 07 26",
+      "catalogPeriod": "202609",
+      "careMode": "preferente",
+      "hospitalAndMajorOutpatientPct": null,
+      "hospitalPartialPct": 70,
+      "outpatientPct": 50,
+      "conditions": [
+        "70% hospitalario solo para el grupo de día cama, pabellón, exámenes, procedimientos, kinesiología y fisioterapia, medicamentos y materiales hospitalarios de la ficha. Las demás prestaciones de esa tabla quedan en libre elección para esta sede.",
+        "La ficha indica 50% para el primer grupo ambulatorio, que incluye consultas de especialidad, imagenología, laboratorio y procedimientos. Otros servicios pueden tener condiciones distintas.",
+        "La oferta preferente requiere bono y aplica según la capacidad de la sede. Las consultas, procedimientos ambulatorios y honorarios hospitalarios tienen además condiciones de médicos en convenio.",
+        "Para día cama, la ficha usa como referencia la habitación individual estándar."
+      ],
+      "sourceUrl": "https://publicaproductos.consalud.cl/publicaplanespdf/PDF/Full/13-EFN47-26-FULL.pdf#page=2",
+      "sourcePage": 2,
+      "reviewedOn": "2026-12-04",
+      "sourceSha256": "6a6f2928c3a1429d15a4cbfc6ea363753dfe87342fbed0899ca3d01c6d99bb82",
+      "conditionsUrl": "https://publicaproductos.consalud.cl/publicaplanespdf/PDF/Full/13-EFN47-26-FULL.pdf#page=6"
+    },
+    {
+      "clinicId": "sede-iquique-redsalud",
+      "isapreCode": 107,
+      "planCode": "13-EFN47-26",
+      "planName": "EASY FULL NORTE 40 07 26",
+      "catalogPeriod": "202609",
+      "careMode": "preferente",
+      "hospitalAndMajorOutpatientPct": 70,
+      "outpatientPct": 50,
+      "conditions": [
+        "La ficha indica 50% para el primer grupo ambulatorio, que incluye consultas de especialidad, imagenología, laboratorio y procedimientos. Otros servicios pueden tener condiciones distintas.",
+        "La oferta preferente requiere bono y aplica según la capacidad de la sede. Las consultas, procedimientos ambulatorios y honorarios hospitalarios tienen además condiciones de médicos en convenio.",
+        "Para día cama, la ficha usa como referencia la habitación individual estándar."
+      ],
+      "sourceUrl": "https://publicaproductos.consalud.cl/publicaplanespdf/PDF/Full/13-EFN47-26-FULL.pdf#page=2",
+      "sourcePage": 2,
+      "reviewedOn": "2026-12-04",
+      "sourceSha256": "6a6f2928c3a1429d15a4cbfc6ea363753dfe87342fbed0899ca3d01c6d99bb82",
+      "conditionsUrl": "https://publicaproductos.consalud.cl/publicaplanespdf/PDF/Full/13-EFN47-26-FULL.pdf#page=6"
+    },
+    {
+      "clinicId": "sede-iquique-tarapaca",
+      "isapreCode": 107,
+      "planCode": "13-EFN47-26",
+      "planName": "EASY FULL NORTE 40 07 26",
+      "catalogPeriod": "202609",
+      "careMode": "preferente",
+      "hospitalAndMajorOutpatientPct": 70,
+      "outpatientPct": 50,
+      "conditions": [
+        "La ficha indica 50% para el primer grupo ambulatorio, que incluye consultas de especialidad, imagenología, laboratorio y procedimientos. Otros servicios pueden tener condiciones distintas.",
+        "La oferta preferente requiere bono y aplica según la capacidad de la sede. Las consultas, procedimientos ambulatorios y honorarios hospitalarios tienen además condiciones de médicos en convenio.",
+        "Para día cama, la ficha usa como referencia la habitación individual estándar."
+      ],
+      "sourceUrl": "https://publicaproductos.consalud.cl/publicaplanespdf/PDF/Full/13-EFN47-26-FULL.pdf#page=2",
+      "sourcePage": 2,
+      "reviewedOn": "2026-12-04",
+      "sourceSha256": "6a6f2928c3a1429d15a4cbfc6ea363753dfe87342fbed0899ca3d01c6d99bb82",
+      "conditionsUrl": "https://publicaproductos.consalud.cl/publicaplanespdf/PDF/Full/13-EFN47-26-FULL.pdf#page=6"
+    },
+    {
+      "clinicId": "sede-antofagasta-la-portada",
+      "isapreCode": 107,
+      "planCode": "13-EFN47-26",
+      "planName": "EASY FULL NORTE 40 07 26",
+      "catalogPeriod": "202609",
+      "careMode": "preferente",
+      "hospitalAndMajorOutpatientPct": null,
+      "hospitalPartialPct": 60,
+      "outpatientPct": 50,
+      "conditions": [
+        "60% hospitalario solo para el grupo de día cama, pabellón, exámenes, procedimientos, kinesiología y fisioterapia, medicamentos y materiales hospitalarios de la ficha. Las demás prestaciones de esa tabla quedan en libre elección para esta sede.",
+        "La ficha indica 50% para el primer grupo ambulatorio, que incluye consultas de especialidad, imagenología, laboratorio y procedimientos. Otros servicios pueden tener condiciones distintas.",
+        "La oferta preferente requiere bono y aplica según la capacidad de la sede. Las consultas, procedimientos ambulatorios y honorarios hospitalarios tienen además condiciones de médicos en convenio.",
+        "Para día cama, la ficha usa como referencia la habitación individual estándar."
+      ],
+      "sourceUrl": "https://publicaproductos.consalud.cl/publicaplanespdf/PDF/Full/13-EFN47-26-FULL.pdf#page=2",
+      "sourcePage": 2,
+      "reviewedOn": "2026-12-04",
+      "sourceSha256": "6a6f2928c3a1429d15a4cbfc6ea363753dfe87342fbed0899ca3d01c6d99bb82",
+      "conditionsUrl": "https://publicaproductos.consalud.cl/publicaplanespdf/PDF/Full/13-EFN47-26-FULL.pdf#page=6"
+    },
+    {
+      "clinicId": "sede-calama-andes-salud-el-loa",
+      "isapreCode": 107,
+      "planCode": "13-EFN47-26",
+      "planName": "EASY FULL NORTE 40 07 26",
+      "catalogPeriod": "202609",
+      "careMode": "preferente",
+      "hospitalAndMajorOutpatientPct": 50,
+      "outpatientPct": 50,
+      "conditions": [
+        "La ficha indica 50% para el primer grupo ambulatorio, que incluye consultas de especialidad, imagenología, laboratorio y procedimientos. Otros servicios pueden tener condiciones distintas.",
+        "La oferta preferente requiere bono y aplica según la capacidad de la sede. Las consultas, procedimientos ambulatorios y honorarios hospitalarios tienen además condiciones de médicos en convenio.",
+        "Para día cama, la ficha usa como referencia la habitación individual estándar."
+      ],
+      "sourceUrl": "https://publicaproductos.consalud.cl/publicaplanespdf/PDF/Full/13-EFN47-26-FULL.pdf#page=2",
+      "sourcePage": 2,
+      "reviewedOn": "2026-12-04",
+      "sourceSha256": "6a6f2928c3a1429d15a4cbfc6ea363753dfe87342fbed0899ca3d01c6d99bb82",
+      "conditionsUrl": "https://publicaproductos.consalud.cl/publicaplanespdf/PDF/Full/13-EFN47-26-FULL.pdf#page=6"
+    },
+    {
+      "clinicId": "sede-copiapo-atacama",
+      "isapreCode": 107,
+      "planCode": "13-EFN47-26",
+      "planName": "EASY FULL NORTE 40 07 26",
+      "catalogPeriod": "202609",
+      "careMode": "preferente",
+      "hospitalAndMajorOutpatientPct": null,
+      "hospitalPartialPct": 70,
+      "outpatientPct": 50,
+      "conditions": [
+        "70% hospitalario solo para el grupo de día cama, pabellón, exámenes, procedimientos, kinesiología y fisioterapia, medicamentos y materiales hospitalarios de la ficha. Las demás prestaciones de esa tabla quedan en libre elección para esta sede.",
+        "La ficha indica 50% para el primer grupo ambulatorio, que incluye consultas de especialidad, imagenología, laboratorio y procedimientos. Otros servicios pueden tener condiciones distintas.",
+        "La oferta preferente requiere bono y aplica según la capacidad de la sede. Las consultas, procedimientos ambulatorios y honorarios hospitalarios tienen además condiciones de médicos en convenio.",
+        "Para día cama, la ficha usa como referencia la habitación individual estándar."
+      ],
+      "sourceUrl": "https://publicaproductos.consalud.cl/publicaplanespdf/PDF/Full/13-EFN47-26-FULL.pdf#page=2",
+      "sourcePage": 2,
+      "reviewedOn": "2026-12-04",
+      "sourceSha256": "6a6f2928c3a1429d15a4cbfc6ea363753dfe87342fbed0899ca3d01c6d99bb82",
+      "conditionsUrl": "https://publicaproductos.consalud.cl/publicaplanespdf/PDF/Full/13-EFN47-26-FULL.pdf#page=6"
+    },
+    {
+      "clinicId": "sede-la-serena-redsalud-elqui",
+      "isapreCode": 107,
+      "planCode": "13-EFN47-26",
+      "planName": "EASY FULL NORTE 40 07 26",
+      "catalogPeriod": "202609",
+      "careMode": "preferente",
+      "hospitalAndMajorOutpatientPct": 50,
+      "outpatientPct": 50,
+      "conditions": [
+        "La ficha indica 50% para el primer grupo ambulatorio, que incluye consultas de especialidad, imagenología, laboratorio y procedimientos. Otros servicios pueden tener condiciones distintas.",
+        "La oferta preferente requiere bono y aplica según la capacidad de la sede. Las consultas, procedimientos ambulatorios y honorarios hospitalarios tienen además condiciones de médicos en convenio.",
+        "Para día cama, la ficha usa como referencia la habitación individual estándar."
+      ],
+      "sourceUrl": "https://publicaproductos.consalud.cl/publicaplanespdf/PDF/Full/13-EFN47-26-FULL.pdf#page=2",
+      "sourcePage": 2,
+      "reviewedOn": "2026-12-04",
+      "sourceSha256": "6a6f2928c3a1429d15a4cbfc6ea363753dfe87342fbed0899ca3d01c6d99bb82",
+      "conditionsUrl": "https://publicaproductos.consalud.cl/publicaplanespdf/PDF/Full/13-EFN47-26-FULL.pdf#page=6"
+    },
+    {
+      "clinicId": "redsalud-providencia",
+      "isapreCode": 107,
+      "planCode": "13-EFN47-26",
+      "planName": "EASY FULL NORTE 40 07 26",
+      "catalogPeriod": "202609",
+      "careMode": "preferente",
+      "hospitalAndMajorOutpatientPct": 70,
+      "outpatientPct": 50,
+      "conditions": [
+        "La ficha indica 50% para el primer grupo ambulatorio, que incluye consultas de especialidad, imagenología, laboratorio y procedimientos. Otros servicios pueden tener condiciones distintas.",
+        "La oferta preferente requiere bono y aplica según la capacidad de la sede. Las consultas, procedimientos ambulatorios y honorarios hospitalarios tienen además condiciones de médicos en convenio.",
+        "Para día cama, la ficha usa como referencia la habitación individual estándar."
+      ],
+      "sourceUrl": "https://publicaproductos.consalud.cl/publicaplanespdf/PDF/Full/13-EFN47-26-FULL.pdf#page=2",
+      "sourcePage": 2,
+      "reviewedOn": "2026-12-04",
+      "sourceSha256": "6a6f2928c3a1429d15a4cbfc6ea363753dfe87342fbed0899ca3d01c6d99bb82",
+      "conditionsUrl": "https://publicaproductos.consalud.cl/publicaplanespdf/PDF/Full/13-EFN47-26-FULL.pdf#page=6"
+    },
+    {
+      "clinicId": "redsalud-santiago",
+      "isapreCode": 107,
+      "planCode": "13-EFN47-26",
+      "planName": "EASY FULL NORTE 40 07 26",
+      "catalogPeriod": "202609",
+      "careMode": "preferente",
+      "hospitalAndMajorOutpatientPct": 70,
+      "outpatientPct": 50,
+      "conditions": [
+        "La ficha indica 50% para el primer grupo ambulatorio, que incluye consultas de especialidad, imagenología, laboratorio y procedimientos. Otros servicios pueden tener condiciones distintas.",
+        "La oferta preferente requiere bono y aplica según la capacidad de la sede. Las consultas, procedimientos ambulatorios y honorarios hospitalarios tienen además condiciones de médicos en convenio.",
+        "Para día cama, la ficha usa como referencia la habitación individual estándar."
+      ],
+      "sourceUrl": "https://publicaproductos.consalud.cl/publicaplanespdf/PDF/Full/13-EFN47-26-FULL.pdf#page=2",
+      "sourcePage": 2,
+      "reviewedOn": "2026-12-04",
+      "sourceSha256": "6a6f2928c3a1429d15a4cbfc6ea363753dfe87342fbed0899ca3d01c6d99bb82",
+      "conditionsUrl": "https://publicaproductos.consalud.cl/publicaplanespdf/PDF/Full/13-EFN47-26-FULL.pdf#page=6"
+    },
+    {
+      "clinicId": "davila",
+      "isapreCode": 107,
+      "planCode": "13-EFN47-26",
+      "planName": "EASY FULL NORTE 40 07 26",
+      "catalogPeriod": "202609",
+      "careMode": "preferente",
+      "hospitalAndMajorOutpatientPct": 70,
+      "outpatientPct": 50,
+      "conditions": [
+        "La ficha indica 50% para el primer grupo ambulatorio, que incluye consultas de especialidad, imagenología, laboratorio y procedimientos. Otros servicios pueden tener condiciones distintas.",
+        "La oferta preferente requiere bono y aplica según la capacidad de la sede. Las consultas, procedimientos ambulatorios y honorarios hospitalarios tienen además condiciones de médicos en convenio.",
+        "Para día cama, la ficha usa como referencia la habitación individual estándar."
+      ],
+      "sourceUrl": "https://publicaproductos.consalud.cl/publicaplanespdf/PDF/Full/13-EFN47-26-FULL.pdf#page=2",
+      "sourcePage": 2,
+      "reviewedOn": "2026-12-04",
+      "sourceSha256": "6a6f2928c3a1429d15a4cbfc6ea363753dfe87342fbed0899ca3d01c6d99bb82",
+      "conditionsUrl": "https://publicaproductos.consalud.cl/publicaplanespdf/PDF/Full/13-EFN47-26-FULL.pdf#page=6"
+    },
+    {
+      "clinicId": "hospital-universidad-chile",
+      "isapreCode": 107,
+      "planCode": "13-EFN47-26",
+      "planName": "EASY FULL NORTE 40 07 26",
+      "catalogPeriod": "202609",
+      "careMode": "preferente",
+      "hospitalAndMajorOutpatientPct": 70,
+      "outpatientPct": 50,
+      "conditions": [
+        "La ficha indica 50% para el primer grupo ambulatorio, que incluye consultas de especialidad, imagenología, laboratorio y procedimientos. Otros servicios pueden tener condiciones distintas.",
+        "La oferta preferente requiere bono y aplica según la capacidad de la sede. Las consultas, procedimientos ambulatorios y honorarios hospitalarios tienen además condiciones de médicos en convenio.",
+        "Para día cama, la ficha usa como referencia la habitación individual estándar."
+      ],
+      "sourceUrl": "https://publicaproductos.consalud.cl/publicaplanespdf/PDF/Full/13-EFN47-26-FULL.pdf#page=2",
+      "sourcePage": 2,
+      "reviewedOn": "2026-12-04",
+      "sourceSha256": "6a6f2928c3a1429d15a4cbfc6ea363753dfe87342fbed0899ca3d01c6d99bb82",
+      "conditionsUrl": "https://publicaproductos.consalud.cl/publicaplanespdf/PDF/Full/13-EFN47-26-FULL.pdf#page=6"
+    },
+    {
+      "clinicId": "indisa-maipu",
+      "isapreCode": 107,
+      "planCode": "13-EFN47-26",
+      "planName": "EASY FULL NORTE 40 07 26",
+      "catalogPeriod": "202609",
+      "careMode": "preferente",
+      "hospitalAndMajorOutpatientPct": 50,
+      "outpatientPct": 50,
+      "conditions": [
+        "La ficha indica 50% para el primer grupo ambulatorio, que incluye consultas de especialidad, imagenología, laboratorio y procedimientos. Otros servicios pueden tener condiciones distintas.",
+        "La oferta preferente requiere bono y aplica según la capacidad de la sede. Las consultas, procedimientos ambulatorios y honorarios hospitalarios tienen además condiciones de médicos en convenio.",
+        "Para día cama, la ficha usa como referencia la habitación individual estándar."
+      ],
+      "sourceUrl": "https://publicaproductos.consalud.cl/publicaplanespdf/PDF/Full/13-EFN47-26-FULL.pdf#page=2",
+      "sourcePage": 2,
+      "reviewedOn": "2026-12-04",
+      "sourceSha256": "6a6f2928c3a1429d15a4cbfc6ea363753dfe87342fbed0899ca3d01c6d99bb82",
+      "conditionsUrl": "https://publicaproductos.consalud.cl/publicaplanespdf/PDF/Full/13-EFN47-26-FULL.pdf#page=6"
+    }
+  ]
 }

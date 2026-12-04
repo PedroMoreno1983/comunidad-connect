@@ -41,6 +41,7 @@ En Salud → **Ver catálogo nacional** → **Ver fichas verificadas por isapre*
 
 - Para una sede existente usa su identificador en `HEALTH_CLINIC_BRANCHES` o en `clinicEvidence/imported.json`, sin declararla de nuevo. Para las nuevas usa `sede-<comuna>-<nombre>` y un nombre que desambigüe la sucursal. La leyenda literal (`siteText`) debe aparecer en la página citada; si el PDF separa el nombre en columnas o líneas, usa un fragmento distintivo que aparezca junto en el texto, y confirma visualmente la sede completa. La coincidencia de texto es un control adicional, no una interpretación de cobertura.
 - Usa `null` cuando un porcentaje no está documentado. Usa `hospitalOnly: true` si el porcentaje hospitalario **no** corresponde también a cirugía mayor ambulatoria. Puedes declarar el porcentaje ambulatorio ordinario por separado si consta en la misma página y grupo. Si se trata de páginas diferentes o de un nivel de cobertura que no cabe en el modelo, conserva la lectura para revisión y no extrapoles.
+- Si una tasa hospitalaria solo se aplica a un grupo más acotado, usa `hospitalPct: null`, `hospitalOnly: false` y el campo opcional `hospitalPartialPct`, con una nota que delimite las prestaciones. Convive muestra el porcentaje como parcial y no lo trata como una tasa hospitalaria general.
 - `conditionsPage`, `conditions` y `limits` son opcionales. No apliques topes generales a un anexo si este no los respalda. Una ficha puede tener muchas condiciones, no todas simplificables en un porcentaje.
 
 ## Validar y publicar el lote

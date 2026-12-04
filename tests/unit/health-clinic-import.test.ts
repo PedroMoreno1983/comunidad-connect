@@ -54,6 +54,14 @@ describe('lotes de fichas contractuales', () => {
         expect(() => run({ ...manifest, documents: [{ ...document, sites: [document.sites[0], { ...document.sites[0], ...partial }] }] })).toThrow(error);
     });
 
+    it('accepts limited hospital rates only if the general rate is unknown and the scope is documented', () => {
+        const site = { ...document.sites[0], hospitalPct: null as number | null, hospitalOnly: false, hospitalPartialPct: 70, conditions: ['Día cama de la ficha'] };
+        const lot = (fields: Partial<typeof site> = {}) => ({ ...manifest, documents: [{ ...document, sites: [{ ...site, ...fields }] }] });
+        expect(run(lot()).data.evidence[0]).toMatchObject({ hospitalAndMajorOutpatientPct: null, hospitalPartialPct: 70 });
+        expect(() => run(lot({ conditions: [] }))).toThrow(/requiere una nota/);
+        expect(() => run(lot({ hospitalPct: 75 }))).toThrow(/no puede ser general/);
+    });
+
     it('no sobreescribe un cruce publicado ni acepta duplicados del lote', () => {
         const prior = run(manifest).data;
         const changed = { ...document, sites: [{ ...document.sites[0], hospitalPct: 80 }] };

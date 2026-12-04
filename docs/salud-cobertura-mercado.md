@@ -33,7 +33,7 @@ por un archivo parcial.
 ## Cobertura por clínica: otra fuente, otro denominador
 
 Los porcentajes generales o de libre elección no prueban bonificación en una
-clínica determinada. La evidencia actual de prestadores cubre siete planes de Consalud en dieciocho clínicas, hospitales o sedes de la Región Metropolitana, no los 2.621 planes. La cifra que se presenta al usuario se calcula de los cruces documentados; no implica que haya datos para todas las sedes de una red. La cobertura de
+clínica determinada. La evidencia actual de prestadores cubre ocho planes de Consalud en veinticinco clínicas, hospitales o sedes del norte y de la Región Metropolitana, no los 2.621 planes. La cifra que se presenta al usuario se calcula de los cruces documentados; no implica que haya datos para todas las sedes de una red. La cobertura de
 urgencia o de una prestación concreta no debe inferirse de los porcentajes de
 hospitalización o de atención ambulatoria.
 
@@ -107,3 +107,5 @@ No se presenta como nueva cobertura verificada en Convive.
 ## Ingreso de fichas por lote
 
 El procedimiento para verificar el índice, las páginas y las sedes del corte está en [Importación de fichas](salud-importacion-fichas.md). El catálogo muestra el avance por isapre con el denominador de planes de red preferente o cerrada del mismo corte.
+
+El plan [Easy Full Norte 40 07 26](https://publicaproductos.consalud.cl/publicaplanespdf/PDF/Full/13-EFN47-26-FULL.pdf#page=2) agrega 12 cruces revisados con sede exacta (7 nuevas sedes del norte y 5 ya conocidas de la RM). En Arica, Copiapó y Clínica La Portada el porcentaje hospitalario es parcial; no se trata como tasa general ni se extiende a otras prestaciones. Las restricciones y el acceso con bono se revisaron en la nota de red de la página 6.

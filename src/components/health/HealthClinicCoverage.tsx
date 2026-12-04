@@ -18,6 +18,12 @@ function rate(value: number | null) {
     return pct === null ? "No verificado" : `${decimal.format(pct)} %`;
 }
 
+function hospitalRate(evidence: HealthClinicCoverageEvidence) {
+    return evidence.hospitalPartialPct === undefined
+        ? rate(evidence.hospitalAndMajorOutpatientPct)
+        : `${rate(evidence.hospitalPartialPct)} en algunas prestaciones`;
+}
+
 export function HealthClinicCoverageDetail({ evidence }: { evidence: HealthClinicCoverageEvidence | null }) {
     if (!evidence) return <p className="text-sm cc-text-secondary"><strong>No verificado.</strong> No tenemos una ficha que confirme esta clínica para esta opción. No significa que esté excluida.</p>;
     const period = evidence.catalogPeriod;
@@ -29,7 +35,7 @@ export function HealthClinicCoverageDetail({ evidence }: { evidence: HealthClini
             <dl className="space-y-1">
                 <div>
                     <dt className="text-xs">{evidence.hospitalOnly ? "Hospitalización" : "Hospitalización y cirugía mayor ambulatoria"}</dt>
-                    <dd className="font-semibold cc-text-primary">{rate(evidence.hospitalAndMajorOutpatientPct)}</dd>
+                    <dd className="font-semibold cc-text-primary">{hospitalRate(evidence)}</dd>
                 </div>
                 <div>
                     <dt className="text-xs">Atenciones ambulatorias del plan</dt>
@@ -78,7 +84,7 @@ function ClinicPlans({ selection }: { selection: HealthClinicSelection }) {
                                 <h3 className="break-words text-sm font-semibold cc-text-primary">{entry.planName}</h3>
                             </div>
                             <dl className="flex flex-wrap gap-x-4 gap-y-1 text-sm cc-text-primary">
-                                <div><dt className="text-xs cc-text-secondary">Hospitalización</dt><dd className="font-semibold">{rate(entry.hospitalAndMajorOutpatientPct)}</dd></div>
+                                <div><dt className="text-xs cc-text-secondary">Hospitalización</dt><dd className="font-semibold">{hospitalRate(entry)}</dd></div>
                                 <div><dt className="text-xs cc-text-secondary">Ambulatoria</dt><dd className="font-semibold">{rate(entry.outpatientPct)}</dd></div>
                             </dl>
                         </div>

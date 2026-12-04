@@ -203,6 +203,8 @@ export interface HealthClinicCoverageEvidence {
     catalogPeriod: string;
     careMode: HealthCareMode;
     hospitalAndMajorOutpatientPct: number | null;
+    /** Source names a rate for only some hospital services; never use as a comparable overall rate. */
+    hospitalPartialPct?: number;
     outpatientPct: number | null;
     /** Some sources explicitly verify only inpatient care, not outpatient surgery. */
     hospitalOnly?: boolean;

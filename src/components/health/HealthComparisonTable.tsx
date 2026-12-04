@@ -151,7 +151,7 @@ export function HealthComparisonTable({ advice, situation, clinic }: { advice: H
                                     : `${clp.format(Math.abs(delta))} ${delta < 0 ? "menos" : "más"} al mes que hoy`}
                             </p>}
                             {evidence && <p className="mt-1 text-xs cc-text-secondary">
-                                Sede: hospitalaria {evidence.hospitalAndMajorOutpatientPct === null ? "no verificada" : percentage(evidence.hospitalAndMajorOutpatientPct)}
+                                Sede: hospitalaria {evidence.hospitalPartialPct !== undefined ? `${percentage(evidence.hospitalPartialPct)} en algunas prestaciones` : evidence.hospitalAndMajorOutpatientPct === null ? "no verificada" : percentage(evidence.hospitalAndMajorOutpatientPct)}
                                 {" · "}ambulatoria {evidence.outpatientPct === null ? "no verificada" : percentage(evidence.outpatientPct)}.
                             </p>}
                             {details.length > 0 && <p className="mt-1 text-xs cc-text-secondary">{details.join(" · ")} (puntos porcentuales).</p>}
