@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { healthClinicEvidenceFor, healthClinicLabel, matchHealthClinicCoverage, readHealthClinicSelection } from '@/lib/health/clinicCoverage';
+import { HEALTH_CLINIC_EVIDENCE_STATS, HEALTH_VERIFIED_CLINICS, healthClinicEvidenceFor, healthClinicLabel, matchHealthClinicCoverage, readHealthClinicSelection } from '@/lib/health/clinicCoverage';
 
 const focus = { code: '13-FCL3307-26', isapreCode: 107, period: '202609', careMode: 'preferente' as const };
 
@@ -16,6 +16,7 @@ describe('clinic evidence matching', () => {
         const entries = healthClinicEvidenceFor('redsalud-santiago');
         expect(entries.map(item => [item.planCode, item.hospitalAndMajorOutpatientPct, item.outpatientPct])).toEqual([
             ['13-FCL3307-26', 90, 70], ['13-LF147-26', 100, 70], ['13-LF187-26', 100, 80],
+            ['13-FCL177-26', 70, 70], ['13-FCL267-26', 100, 80], ['13-SF127-26', 100, 70], ['13-SF267-26', 100, 80],
         ]);
     });
 
@@ -33,6 +34,24 @@ describe('clinic evidence matching', () => {
         expect(matchHealthClinicCoverage('bupa-santiago', null)).toBeNull();
         expect(matchHealthClinicCoverage('other', focus)).toBeNull();
         expect(healthClinicEvidenceFor('other')).toEqual([]);
+    });
+
+    it('keeps separately documented branches and does not reuse a missing branch', () => {
+        const focus170 = { ...focus, code: '13-FCL177-26' };
+        expect(matchHealthClinicCoverage('redsalud-providencia', focus170)).toMatchObject({ hospitalAndMajorOutpatientPct: 70, outpatientPct: 70 });
+        expect(matchHealthClinicCoverage('redsalud-vitacura', focus170)).toMatchObject({ hospitalAndMajorOutpatientPct: 60, outpatientPct: 60 });
+        expect(matchHealthClinicCoverage('indisa-maipu', focus)).toBeNull();
+    });
+
+    it('computes counts from sourced tuples, without duplicate identities or rates outside a percentage', () => {
+        const all = HEALTH_VERIFIED_CLINICS.flatMap(site => healthClinicEvidenceFor(site.id));
+        const keys = all.map(row => JSON.stringify([row.clinicId, row.isapreCode, row.planCode, row.catalogPeriod, row.careMode]));
+        expect(new Set(keys).size).toBe(all.length);
+        expect(all.every(row => [row.hospitalAndMajorOutpatientPct, row.outpatientPct].every(pct => pct === null || (pct >= 0 && pct <= 100)))).toBe(true);
+        expect(HEALTH_CLINIC_EVIDENCE_STATS.plans).toBeGreaterThanOrEqual(7);
+        expect(HEALTH_CLINIC_EVIDENCE_STATS.branches).toBeGreaterThanOrEqual(11);
+        expect(matchHealthClinicCoverage('bupa-santiago', { ...focus, code: '13-SF267-26' })?.limits).toContain('Traslados médicos hospitalarios: tope anual de 10 UF.');
+        expect(matchHealthClinicCoverage('bupa-santiago', { ...focus, code: '13-FCL177-26' })?.limits).toContain('Traslados médicos hospitalarios: tope anual de 5 UF.');
     });
 
     it('links each reviewed source to the exact insurer host and page', () => {

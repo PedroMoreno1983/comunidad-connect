@@ -157,7 +157,20 @@ export type HealthPublishedCoverageComparison =
     | { status: HealthCoverageComparisonBlock }
     | { status: 'same_basis'; ambulatory: HealthPublishedCoverageDelta | null; hospital: HealthPublishedCoverageDelta | null };
 
-export type HealthClinicId = 'bupa-santiago' | 'redsalud-santiago' | 'indisa-providencia';
+export const HEALTH_CLINIC_BRANCHES = {
+    'bupa-santiago': 'Clínica Bupa Santiago',
+    'redsalud-santiago': 'Clínica RedSalud Santiago',
+    'redsalud-providencia': 'Clínica RedSalud Providencia',
+    'redsalud-vitacura': 'Clínica RedSalud Vitacura',
+    'indisa-providencia': 'Clínica Indisa Providencia',
+    'indisa-maipu': 'Clínica Indisa Maipú',
+    'uandes': 'Clínica Universidad de los Andes',
+    'san-carlos': 'Clínica San Carlos de Apoquindo',
+    'alemana-santiago': 'Clínica Alemana de Santiago',
+    'santa-maria': 'Clínica Santa María',
+    'las-condes': 'Clínica Las Condes',
+} as const;
+export type HealthClinicId = keyof typeof HEALTH_CLINIC_BRANCHES;
 export type HealthClinicSelection = HealthClinicId | 'other' | '';
 
 export interface HealthClinicCoverageEvidence {
@@ -169,6 +182,14 @@ export interface HealthClinicCoverageEvidence {
     careMode: HealthCareMode;
     hospitalAndMajorOutpatientPct: number | null;
     outpatientPct: number | null;
+    /** Some sources explicitly verify only inpatient care, not outpatient surgery. */
+    hospitalOnly?: boolean;
+    /** Any limitations common to the source group or specific to this site. */
+    conditions?: readonly string[];
+    /** Explicit limits with their units and scope, never extrapolated across services. */
+    limits?: readonly string[];
+    conditionsUrl?: string;
+    sourceSha256?: string;
     sourceUrl: string;
     sourcePage: number;
     reviewedOn: string;

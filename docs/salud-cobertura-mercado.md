@@ -33,8 +33,7 @@ por un archivo parcial.
 ## Cobertura por clínica: otra fuente, otro denominador
 
 Los porcentajes generales o de libre elección no prueban bonificación en una
-clínica determinada. La evidencia actual de prestadores cubre tres planes de
-Consalud en tres clínicas de Santiago, no los 2.621 planes. La cobertura de
+clínica determinada. La evidencia actual de prestadores cubre siete planes de Consalud en once clínicas o sedes de la Región Metropolitana, no los 2.621 planes. La cifra que se presenta al usuario se calcula de los cruces documentados; no implica que haya datos para todas las sedes de una red. La cobertura de
 urgencia o de una prestación concreta no debe inferirse de los porcentajes de
 hospitalización o de atención ambulatoria.
 
@@ -62,3 +61,30 @@ que figuran en el archivo maestro y revisar la validez al cambiar de corte.
 Si no existe una ficha pública verificable, registrar la brecha y solicitar
 la fuente al emisor previa autorización, sin inventar datos ni publicar fichas
 de usuarios.
+
+### Lote de fichas y controles
+
+- Página 2 (cobertura preferente) de Focus 170, Focus 260, Select Full 120 y Select Full 260: códigos 13-FCL177-26, 13-FCL267-26, 13-SF127-26 y 13-SF267-26 confirmados contra el catálogo 202609. Para centros adicionales hay que revisar notas de la ficha, no copiar a otras sedes por nombre.
+- El registro del programa guarda el monto documentado y su unidad con la prestación a la que aplica. Un tope específico no se convierte en un tope general ni se copia a un plan parecido.
+- Si solo se encuentra una página familiar de planes, listado comercial o una ficha en un dominio de tercero sin enlace oficial directo, la cifra por sede queda pendiente. No se interpreta como que no cubra.
+
+### Brechas auditadas en este lote
+
+La ampliación aporta **37 cruces nuevos** (46 en total); los cuatro planes
+agregados están informados en comercialización en 202609 y en red preferente.
+
+- [Esencial](https://www.somosesencial.cl/ayuda/preguntas-frecuentes/prestadores-de-salud):
+  su sitio distingue listados de prestadores de las notas de cada contrato en
+  Sucursal Virtual. Un listado público de comercialización no verifica la sede.
+- Cruz Blanca: su listado oficial confirma códigos, pero primero se necesita
+  la carátula contractual de esos códigos enlazada por la isapre o el regulador.
+- Colmena: se localizaron fuentes oficiales generales y fichas históricas,
+  sin acceso verificado a fichas exactas vigentes en los códigos revisados.
+- Nueva Masvida: las páginas revisadas promocionan familias con porcentajes
+  máximos. No se extrapolan a códigos, sedes ni prestaciones específicas.
+- Banmédica y Vida Tres: los porcentajes de páginas comerciales generales no
+  se usan para rellenar un cruce sin ficha individual exacta.
+
+Evitar pedir claves de sucursal, cartolas o contratos con datos personales
+para alimentar el catálogo público. Los documentos oficiales sin vinculación
+razonable a un código del corte se mantienen fuera del registro publicado.
