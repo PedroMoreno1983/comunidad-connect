@@ -62,6 +62,8 @@ export interface HealthAdvisorInput {
     currentPlan?: { isapreCode: number; code: string } | null;
     /** Lo que paga hoy en UF, si lo sabe (de la cartola): manda sobre el cálculo. */
     currentMonthlyUf?: number | null;
+    /** Precio pactado ingresado en pesos, no estimado desde la ficha. */
+    currentMonthlyClp?: number | null;
     /** Prima mensual total de un seguro complementario cotizado, en UF, si la tiene. */
     supplementaryPremiumUf?: number | null;
 }

@@ -4,6 +4,11 @@ Pantalla privada `/resident/salud` («Mi plan de salud»). Muestra estimaciones 
 
 ## Qué responde
 
+Desde el catálogo se puede usar «Este es mi plan», o buscar un plan con el código
+de la cartola, incluso si ya no está a la venta. El precio actual se puede
+informar en pesos o UF. El resumen muestra la diferencia en valor mensual
+antes de copagos; sin el plan identificado no afirma una mejora de cobertura.
+
 1. **¿Estoy pagando de más?** Muestra el precio de su plan (de la cartola o calculado) contra su 7% legal y contra todos los planes en venta en su región.
 2. **¿Qué alternativa conviene?** Hasta tres, cada una con su razón:
    - ahorro: la más barata con cobertura parecida o mejor;

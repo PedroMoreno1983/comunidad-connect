@@ -70,6 +70,22 @@ describe('Health comparison route', () => {
         expect(data.verdict).toContain('El precio que ingresaste');
     });
 
+    it('uses the exact amount in CLP even if the identified plan catalog price differs', async () => {
+        testState.lookup = { isapre_code: 67, plan_code: 'QA-CLP', name: 'Plan ficticio', period: '202609',
+            selling: false, care_mode: 'preferente', regions: [13], price_unit: 'UF', base_price: 15 };
+        const response = await POST(request({ ...input, currentPlan: { isapreCode: 67, code: 'QA-CLP' }, currentMonthlyClp: 134500 }));
+        expect(response.status).toBe(200);
+        const data = await response.json();
+        expect(data.current.monthlyClp).toBe(134500);
+        expect(data.currentReportedMonthlyClp).toBe(134500);
+        expect(data.current.plan.code).toBe('QA-CLP');
+    });
+
+    it('does not guess which price to use when both currencies are set', async () => {
+        const response = await POST(request({ ...input, currentMonthlyClp: 134500, currentMonthlyUf: 4.5 }));
+        expect(response.status).toBe(400);
+    });
+
     it('validates an invalid manual amount rather than silently ignoring it', async () => {
         const response = await POST(request({ ...input, currentMonthlyUf: 'abc' }));
         expect(response.status).toBe(400);

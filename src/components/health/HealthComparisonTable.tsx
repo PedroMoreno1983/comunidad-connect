@@ -5,6 +5,7 @@ import { HealthCoverageChange } from "./HealthCoverageChange";
 import { useState } from "react";
 import { healthAnnualCost, parseAnnualCopaysClp } from "@/lib/health/annualCosts";
 import { healthClinicLabel, matchHealthClinicCoverage } from "@/lib/health/clinicCoverage";
+import { healthMonthlyPriceDelta } from "@/lib/health/currentPlan";
 import { publishedPercentage } from "@/lib/health/coverageComparison";
 import { isapreInfo } from "@/lib/health/rules";
 import type { HealthAdvice, HealthAnnualScenario, HealthCareMode, HealthClinicSelection, HealthCurrentSituation, HealthPlanQuote } from "@/lib/types/health";
@@ -125,6 +126,28 @@ export function HealthComparisonTable({ advice, situation, clinic }: { advice: H
                 <a className="underline" href={advice.sources[0]?.url} target="_blank" rel="noopener noreferrer">Catálogo de la Superintendencia de Salud</a>: {period(advice.dataPeriod)}.
                 {" "}UF del {advice.ufDate}. Los montos estimados no son cotizaciones ni garantizan equivalencia de cobertura.
             </p>
+
+            <section aria-label="Resumen de costo mensual" className="space-y-2">
+                <h4 className="font-semibold cc-text-primary">Tu plan y las alternativas en un vistazo</h4>
+                <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                    {columns.map(column => {
+                        const delta = baseline && column.key !== baseline.key ? healthMonthlyPriceDelta(baseline.monthlyClp, column.monthlyClp) : null;
+                        return <article key={column.key} className="min-w-0 rounded-xl border p-3" style={{ ...border, background: "var(--cc-paper-warm)" }}>
+                            <p className="text-xs cc-text-secondary">{column.heading}</p>
+                            <h5 className="break-words text-sm font-semibold cc-text-primary">{column.title}</h5>
+                            <p className="mt-1 text-lg font-semibold cc-text-primary">
+                                {column.monthlyClp === null ? "Monto no informado" : `${clp.format(column.monthlyClp)} al mes`}
+                            </p>
+                            {column.monthlyClp !== null && <p className="text-xs cc-text-secondary">{column.source}</p>}
+                            {delta !== null && <p className="mt-1 text-sm font-medium cc-text-primary">
+                                {delta === 0 ? "Mismo monto mensual que hoy"
+                                    : `${clp.format(Math.abs(delta))} ${delta < 0 ? "menos" : "más"} al mes que hoy`}
+                            </p>}
+                        </article>;
+                    })}
+                </div>
+                <p className="text-xs cc-text-secondary">Diferencia en el valor mensual, antes de copagos. No significa que cubran lo mismo ni que cambie en ese monto tu liquidación.</p>
+            </section>
 
             <p className="text-sm cc-text-secondary">
                 {clinicLabel ? <>Clínica seleccionada: <strong>{clinicLabel}</strong>. <a className="underline" href="#health-clinic-picker">Cambiar clínica</a></>

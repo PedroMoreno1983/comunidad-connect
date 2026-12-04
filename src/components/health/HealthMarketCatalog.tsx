@@ -25,7 +25,10 @@ function basePrice(plan: HealthMarketPlan) {
     return plan.priceUnit === "UF" ? `${format.format(plan.basePrice)} UF` : `$${format.format(plan.basePrice)}`;
 }
 
-export function HealthMarketCatalog({ clinic }: { clinic: HealthClinicSelection }) {
+export function HealthMarketCatalog({ clinic, onUseAsCurrent }: {
+    clinic: HealthClinicSelection;
+    onUseAsCurrent: (plan: HealthMarketPlan) => void;
+}) {
     const [open, setOpen] = useState(false);
     const [filters, setFilters] = useState(initialFilters);
     const [page, setPage] = useState(1);
@@ -109,7 +112,7 @@ export function HealthMarketCatalog({ clinic }: { clinic: HealthClinicSelection 
                     setError(""); setLoading(true); setReload(value => value + 1);
                 }}>Reintentar</button></p>}
                 <p role="status" aria-live="polite" className="text-sm font-medium">
-                    {loading ? "Cargando planes…" : response ? `${format.format(response.total)} planes encontrados de ${format.format(response.catalogTotal)} en el catálogo nacional.` : ""}
+                    {loading ? "Cargando planes…" : response ? `${response.total === 1 ? "1 plan encontrado" : `${format.format(response.total)} planes encontrados`} de ${format.format(response.catalogTotal)} en el catálogo nacional.` : ""}
                 </p>
                 {label && (
                     <p className="text-xs cc-text-secondary">Corte de datos: {label}.{" "}
@@ -146,9 +149,13 @@ export function HealthMarketCatalog({ clinic }: { clinic: HealthClinicSelection 
                                         <summary className="cursor-pointer text-sm font-medium">Cobertura en la clínica: {coverage ? "Ficha verificada" : "No verificado"}</summary>
                                         <div className="pt-2"><HealthClinicCoverageDetail evidence={coverage} /></div>
                                     </details>}
+                                    <div className="flex flex-wrap items-center gap-x-3">
+                                    <button type="button" onClick={() => onUseAsCurrent(plan)} aria-label={`Usar ${plan.code} como mi plan actual`}
+                                        className="min-h-11 text-sm font-semibold underline">Este es mi plan</button>
                                     {insurer && <a href={insurer.website} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center gap-1 text-xs underline">
                                         Consultar con {insurer.name} <ExternalLink className="size-3" aria-hidden="true" />
                                     </a>}
+                                    </div>
                                 </li>;
                             })}
                         </ul>

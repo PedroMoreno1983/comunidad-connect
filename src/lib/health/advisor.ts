@@ -154,6 +154,12 @@ export function validateAdvisorInput(raw: unknown): HealthAdvisorInput {
         if (!Number.isFinite(parsed) || parsed <= 0 || parsed > 500) throw new HealthAdvisorError(`${label}: ingresa un valor entre 0 y 500 UF.`);
         return parsed;
     };
+    const reportedClp = input.currentMonthlyClp;
+    if (reportedClp != null && (typeof reportedClp !== 'number' || !Number.isInteger(reportedClp) || reportedClp <= 0 || reportedClp > 30_000_000)) {
+        throw new HealthAdvisorError('Precio actual: ingresa pesos enteros y mayores a cero.');
+    }
+    const monthlyUf = positive(input.currentMonthlyUf, "Precio actual");
+    if (reportedClp != null && monthlyUf !== null) throw new HealthAdvisorError('Indica tu precio en pesos o en UF, no en las dos monedas.');
     return {
         beneficiaries, taxableIncome: Math.round(income), region,
         usage: usage ? { consultas: level(usage.consultas), examenes: level(usage.examenes), hospitalizacion: level(usage.hospitalizacion) } : undefined,
@@ -161,7 +167,8 @@ export function validateAdvisorInput(raw: unknown): HealthAdvisorInput {
         careModes: modes,
         needsBirthCoverage: input.needsBirthCoverage === true,
         currentPlan,
-        currentMonthlyUf: positive(input.currentMonthlyUf, "Precio actual"),
+        currentMonthlyUf: monthlyUf,
+        ...(typeof reportedClp === 'number' ? { currentMonthlyClp: reportedClp } : {}),
         supplementaryPremiumUf: positive(input.supplementaryPremiumUf, "Prima del seguro"),
     };
 }
@@ -214,20 +221,20 @@ export async function buildHealthAdvice(input: HealthAdvisorInput): Promise<Heal
     const legalClp = legalContributionClp(input.taxableIncome, uf.value);
     const plans = eligiblePlans(await loadCandidates(input.region), input);
 
-    const reportedClp = input.currentMonthlyUf != null ? Math.round(input.currentMonthlyUf * uf.value) : null;
+    const reportedClp = input.currentMonthlyClp ?? (input.currentMonthlyUf != null ? Math.round(input.currentMonthlyUf * uf.value) : null);
     let current: HealthPlanQuote | null = null;
     if (input.currentPlan) {
         const plan = await findHealthPlan(input.currentPlan.isapreCode, input.currentPlan.code);
         if (plan) {
             current = quotePlan(plan, input, uf.value, legalClp);
-            if (input.currentMonthlyUf) {
-                current = { ...current, monthlyUf: input.currentMonthlyUf, monthlyClp: Math.round(input.currentMonthlyUf * uf.value),
-                    outOfPocketClp: Math.max(0, Math.round(input.currentMonthlyUf * uf.value) - legalClp), reasons: ['Precio tomado de tu cartola.'] };
+            if (reportedClp !== null) {
+                current = { ...current, monthlyUf: input.currentMonthlyUf ?? reportedClp / uf.value, monthlyClp: reportedClp,
+                    outOfPocketClp: Math.max(0, reportedClp - legalClp), reasons: ['Precio informado por ti.'] };
             }
         }
     }
     const quotes = plans.map(plan => quotePlan(plan, input, uf.value, legalClp));
-    const alternatives = pickAlternatives(quotes, current, legalClp, uf.value, input.usage);
+    const alternatives = pickAlternatives(quotes, current, legalClp, uf.value, input.usage, reportedClp);
     const dependents = input.beneficiaries.filter(item => item.role === 'carga').length;
     const fonasa = fonasaQuote(input.taxableIncome, dependents, uf.value);
     const fonasaWithInsurance = fonasaInsuranceScenarios(input, uf.value);

@@ -8,6 +8,7 @@ import { AlertTriangle, ExternalLink, HeartPulse, Loader2, Lock, Plus, Search, S
 import { Button } from "@/components/ui/Button";
 import { Eyebrow, DisplayHeading } from "@/components/cc/Eyebrow";
 import { HealthAdvisorService } from "@/lib/api";
+import { parseHealthCurrentPrice, type HealthPriceInputUnit } from "@/lib/health/currentPlan";
 import { HEALTH_TOPICS } from "@/lib/health/knowledge";
 import { CARE_MODE_INFO, ISAPRES } from "@/lib/health/rules";
 import type { HealthAdvice, HealthClinicSelection, HealthCurrentSituation, HealthCareMode, HealthPlanQuote, HealthPlanSearchResult } from "@/lib/types";
@@ -33,8 +34,9 @@ export function HealthAdvisor() {
     const [searchState, setSearchState] = useState<"idle" | "loading" | "found" | "empty" | "error">("idle");
     const [compareError, setCompareError] = useState("");
     const [planResults, setPlanResults] = useState<HealthPlanSearchResult[]>([]);
-    const [plan, setPlan] = useState<HealthPlanSearchResult | null>(null);
-    const [currentUf, setCurrentUf] = useState("");
+    const [plan, setPlan] = useState<Pick<HealthPlanSearchResult, "isapreCode" | "code" | "name"> | null>(null);
+    const [currentPrice, setCurrentPrice] = useState("");
+    const [currentUnit, setCurrentUnit] = useState<HealthPriceInputUnit>("UF");
     const [age, setAge] = useState("");
     const [dependents, setDependents] = useState<string[]>([]);
     const [income, setIncome] = useState("");
@@ -48,6 +50,7 @@ export function HealthAdvisor() {
     const [result, setResult] = useState<{ data: HealthAdvice; situation: HealthCurrentSituation } | null>(null);
     const advice = result?.data;
     const resultRef = useRef<HTMLDivElement>(null);
+    const compareTitle = useRef<HTMLHeadingElement>(null);
 
     // Discard delayed responses when the search text or insurer changed.
     useEffect(() => {
@@ -80,6 +83,11 @@ export function HealthAdvisor() {
             setCompareError("Selecciona tu plan en la lista o elige «Seguir sin identificar el plan». Puedes conservar el precio que ingresaste.");
             return;
         }
+        const reported = situation === "isapre" ? parseHealthCurrentPrice(currentPrice, currentUnit) : null;
+        if (situation === "isapre" && currentPrice.trim() && reported === null) {
+            setCompareError(currentUnit === "CLP" ? "Ingresa el precio en pesos enteros, por ejemplo 134.500." : "Ingresa el precio en UF, por ejemplo 4,85.");
+            return;
+        }
         setLoading(true);
         try {
             const result = await HealthAdvisorService.getAdvice({
@@ -91,7 +99,8 @@ export function HealthAdvisor() {
                 careModes: modes,
                 needsBirthCoverage: birth,
                 currentPlan: situation === "isapre" && plan ? { isapreCode: plan.isapreCode, code: plan.code } : null,
-                currentMonthlyUf: situation === "isapre" && currentUf ? Number(currentUf.replace(",", ".")) : null,
+                currentMonthlyUf: currentUnit === "UF" ? reported : null,
+                currentMonthlyClp: currentUnit === "CLP" ? reported : null,
                 supplementaryPremiumUf: premium ? Number(premium.replace(",", ".")) : null,
             });
             setResult({ data: result, situation });
@@ -100,6 +109,16 @@ export function HealthAdvisor() {
         } finally {
             setLoading(false);
         }
+    }
+
+    function useCatalogPlan(candidate: { isapreCode: number; code: string; name: string }) {
+        setSituation("isapre");
+        setIsapre(candidate.isapreCode);
+        setPlan(candidate);
+        setPlanQuery("");
+        setCompareError("");
+        setResult(null);
+        compareTitle.current?.focus();
     }
 
     const canCompare = Boolean(age) && income.replace(/\D/g, "") !== "" && !loading;
@@ -116,13 +135,18 @@ export function HealthAdvisor() {
                 <p className="flex items-center gap-1.5 text-xs cc-text-tertiary">
                     <Lock className="h-3.5 w-3.5" /> No guardamos lo que escribes ni pedimos diagnósticos. Convive compara: no vende planes ni cobra comisión.
                 </p>
+                <a href="#comparar-mi-plan" className="inline-flex min-h-11 items-center font-semibold underline cc-text-primary">Comparar mi plan y encontrar alternativas</a>
             </div>
 
             <HealthClinicPicker selection={clinic} onSelect={setClinic} />
 
-            <HealthMarketCatalog clinic={clinic} />
+            <HealthMarketCatalog clinic={clinic} onUseAsCurrent={useCatalogPlan} />
 
-            <form onSubmit={compare} className="space-y-6 rounded-2xl border p-5" style={{ borderColor: "var(--cc-line)", background: "var(--cc-paper)" }}>
+            <form onSubmit={compare} aria-labelledby="comparar-mi-plan" className="space-y-6 rounded-2xl border p-5" style={{ borderColor: "var(--cc-line)", background: "var(--cc-paper)" }}>
+                <div className="space-y-1">
+                    <h2 id="comparar-mi-plan" ref={compareTitle} tabIndex={-1} className="scroll-mt-6 text-xl font-semibold cc-text-primary">Compara con tu plan actual</h2>
+                    <p className="text-sm cc-text-secondary">Indica qué plan tienes y lo que pagas para buscar alternativas en tu región. Si no encuentras tu plan, igual puedes comparar precios.</p>
+                </div>
                 <fieldset className="space-y-3">
                     <legend className="font-semibold cc-text-primary">¿Dónde estás hoy?</legend>
                     <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Sistema de salud actual">
@@ -179,10 +203,20 @@ export function HealthAdvisor() {
                                     </ul>
                                 )}
                             </div>
-                            <label className="space-y-1 text-xs cc-text-secondary">Lo que pagas hoy (UF, opcional)
-                                <input inputMode="decimal" value={currentUf} onChange={event => setCurrentUf(event.target.value)} placeholder="Ej: 4,85" className={field} style={fieldStyle} />
-                                <span className="block">Usaremos el precio pactado de tu cartola, incluso si no encuentras el plan. Sin identificarlo, no compararemos su cobertura.</span>
-                            </label>
+                            <div className="space-y-1 text-xs cc-text-secondary">
+                                <label htmlFor="health-current-price">Lo que pagas al mes (opcional)</label>
+                                <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-1">
+                                    <input id="health-current-price" aria-describedby="health-current-price-note" inputMode={currentUnit === "CLP" ? "numeric" : "decimal"}
+                                        value={currentPrice} onChange={event => setCurrentPrice(event.target.value)}
+                                        placeholder={currentUnit === "CLP" ? "Ej: 134.500" : "Ej: 4,85"} className={field} style={fieldStyle} />
+                                    <select aria-label="Moneda de tu precio actual" value={currentUnit} onChange={event => {
+                                        setCurrentPrice(""); setCurrentUnit(event.target.value === "CLP" ? "CLP" : "UF");
+                                    }} className="min-h-10 rounded-lg border px-2 text-sm" style={fieldStyle}>
+                                        <option value="UF">UF</option><option value="CLP">Pesos</option>
+                                    </select>
+                                </div>
+                                <p id="health-current-price-note">Usa el precio de tu cartola. Si no identificas el plan, solo podremos comparar precios.</p>
+                            </div>
                         </div>
                     )}
                 </fieldset>
@@ -275,7 +309,7 @@ export function HealthAdvisor() {
                 </fieldset>
 
                 <Button type="submit" disabled={!canCompare} leadingIcon={loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <HeartPulse className="h-4 w-4" />}>
-                    {loading ? "Comparando planes…" : "Comparar"}
+                    {loading ? "Buscando alternativas…" : "Buscar alternativas"}
                 </Button>
                 {compareError && <p role="alert" className="text-sm font-semibold text-danger-fg">{compareError}</p>}
             </form>

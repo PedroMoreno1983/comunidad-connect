@@ -217,8 +217,8 @@ const money = (value: number) => `$${Math.round(value).toLocaleString('es-CL')}`
  * - más cobertura: la que más cubre sin subir más de 30% (o de 2 UF sin plan actual).
  * Sin plan actual, la referencia es el 7% legal.
  */
-export function pickAlternatives(quotes: HealthPlanQuote[], current: HealthPlanQuote | null, legalClp: number, ufValue: number, usage: HealthUsageProfile = DEFAULT_USAGE): HealthPlanQuote[] {
-    const referencePrice = current?.monthlyClp ?? legalClp;
+export function pickAlternatives(quotes: HealthPlanQuote[], current: HealthPlanQuote | null, legalClp: number, ufValue: number, usage: HealthUsageProfile = DEFAULT_USAGE, reportedClp: number | null = null): HealthPlanQuote[] {
+    const referencePrice = current?.monthlyClp ?? reportedClp ?? legalClp;
     const referenceScore = current?.coverageScore ?? null;
     const scored = quotes.filter(quote => quote.coverageScore !== null
         && !(current && quote.plan.isapreCode === current.plan.isapreCode && quote.plan.code === current.plan.code));
@@ -235,7 +235,9 @@ export function pickAlternatives(quotes: HealthPlanQuote[], current: HealthPlanQ
         const saving = referencePrice - cheapest.monthlyClp;
         take(cheapest, current
             ? `En catálogo, ${money(saving)} menos al mes, en la misma modalidad y período de catálogo. Eso no confirma la misma red, prestaciones ni copagos.`
-            : 'El precio estimado de catálogo está bajo la referencia del 7%. La isapre confirma el mínimo contractual; no implica un excedente.');
+            : reportedClp !== null
+                ? `El precio estimado es ${money(saving)} menor al mes que el monto que ingresaste. Sin tu plan identificado no podemos comparar redes ni cobertura.`
+                : 'El precio estimado de catálogo está bajo la referencia del 7%. La isapre confirma el mínimo contractual; no implica un excedente.');
     } else if (cheapest) {
         take(cheapest, current ? 'El menor precio estimado entre las opciones de modalidad y período comparables que pasaron el filtro de porcentajes publicados.' : 'El menor precio estimado entre las opciones con datos de cobertura para tus filtros.');
     }
@@ -243,7 +245,7 @@ export function pickAlternatives(quotes: HealthPlanQuote[], current: HealthPlanQ
     const value = [...scored].sort((a, b) => (b.coverageScore ?? 0) / b.monthlyClp - (a.coverageScore ?? 0) / a.monthlyClp)[0];
     take(value, 'Opción para explorar por precio y porcentajes publicados. No es una recomendación de cambio.');
 
-    const ceiling = current ? current.monthlyClp * 1.3 : legalClp + 2 * ufValue;
+    const ceiling = current || reportedClp !== null ? referencePrice * 1.3 : legalClp + 2 * ufValue;
     const best = scored.filter(quote => quote.monthlyClp <= ceiling)
         .sort((a, b) => (b.coverageScore ?? 0) - (a.coverageScore ?? 0) || a.monthlyClp - b.monthlyClp)[0];
     if (best && (referenceScore === null || (best.coverageScore ?? 0) > referenceScore)) {
