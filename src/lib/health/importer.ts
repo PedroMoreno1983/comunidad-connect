@@ -19,11 +19,18 @@ import {
 
 const BATCH = 1000;
 
+/** Empieza con la firma de un ZIP («PK\x03\x04»). */
+export function isZip(data: Uint8Array): boolean {
+    return data.length >= 4 && data[0] === 0x50 && data[1] === 0x4b && data[2] === 0x03 && data[3] === 0x04;
+}
+
 async function download(url: string): Promise<Uint8Array | null> {
     const response = await fetch(url, { headers: { 'User-Agent': 'ConviveConnect/1.0 (datos abiertos)' } });
     if (response.status === 404) return null;
     if (!response.ok) throw new Error(`Superintendencia respondió ${response.status} para ${url}`);
-    return new Uint8Array(await response.arrayBuffer());
+    const data = new Uint8Array(await response.arrayBuffer());
+    // Un período aún no publicado no responde 404: responde 200 con una página HTML.
+    return isZip(data) ? data : null;
 }
 
 /** Líneas del único archivo de un ZIP, sin descomprimirlo entero en memoria. */

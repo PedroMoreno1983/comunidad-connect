@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { isZip } from '@/lib/health/importer';
 import { healthBenefitRows } from '@/lib/health/benefits';
 import {
     addArancelLine, addBenefitLine, addCoverageLine, planArancel, resolveArancelId, resolveBenefits, summarizeCoverage,
@@ -87,5 +88,13 @@ describe('bonificación por prestación', () => {
             { key: 'parto', label: 'Parto normal (honorarios médicos)', pct: 60, capClp: null, cap: 'unknown' },
         ]);
         expect(healthBenefitRows({ benefits: null }, 40_000)).toEqual([]);
+    });
+});
+
+describe('descarga de la Superintendencia', () => {
+    it('trata como no publicado lo que no es un ZIP', () => {
+        expect(isZip(new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x14]))).toBe(true);
+        expect(isZip(new TextEncoder().encode('<!DOCTYPE html><html>'))).toBe(false);
+        expect(isZip(new Uint8Array([]))).toBe(false);
     });
 });
