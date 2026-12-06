@@ -7783,3 +7783,6 @@ CREATE TRIGGER prune_resident_utility_receipts
 AFTER UPDATE OF paid_history ON public.resident_utility_accounts
 FOR EACH ROW WHEN (OLD.paid_history IS DISTINCT FROM NEW.paid_history)
 EXECUTE FUNCTION public.prune_resident_utility_receipts();
+
+-- Asesor de salud: cuánto devuelve cada plan por prestación frecuente (migración 20261206010000).
+ALTER TABLE IF EXISTS public.health_plans ADD COLUMN IF NOT EXISTS benefits JSONB CHECK (benefits IS NULL OR jsonb_typeof(benefits) = 'object');
