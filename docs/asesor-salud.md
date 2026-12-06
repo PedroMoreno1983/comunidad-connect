@@ -37,6 +37,7 @@ antes de copagos; sin el plan identificado no afirma una mejora de cobertura.
 |---|---|---|
 | Planes individuales en venta o con afiliados (unos 46 mil) | Datos abiertos de la Superintendencia de Salud, «Planes de Salud» | `health_plans`, carga mensual |
 | Cobertura de cada plan en venta por tipo de prestación (mediana) | «Cobertura Planes» (564 MB por mes, se lee en streaming) | `health_plans.coverage` |
+| Cuánto devuelve cada plan en 9 prestaciones frecuentes (porcentaje y tope por atención, libre elección) | «Cobertura Planes» + «Arancel Isapre» (anual, unos 10 MB): un tope en veces arancel se multiplica por el valor de la prestación en el arancel del plan (campo 25 del archivo de planes) | `health_plans.benefits` |
 | Tabla de Factores Única | Circular IF/N° 343 (revisada en el documento escaneado) | `src/lib/health/rules.ts` |
 | Prima GES 2026 por isapre | Resolución Exenta 1.541, Diario Oficial del 29-12-2025 | `rules.ts` |
 | Tope imponible: 90 UF | Superintendencia de Salud, desde febrero de 2026 | `rules.ts` |
@@ -47,6 +48,10 @@ antes de copagos; sin el plan identificado no afirma una mejora de cobertura.
 **Valores que cambian cada año y hay que actualizar en `rules.ts` y en su prueba:** prima GES (cada decreto GES), tope imponible (febrero), ingreso mínimo (mayo y enero) y el rango de seguros.
 
 La actualización automática está desactivada. Mostrar siempre el período cargado. Antes de programar el importador, validar datos en una tabla de preparación y publicar el período completo de forma atómica sin perder cobertura por archivos faltantes.
+
+### Cuánto devuelve por atención
+
+En el corte 202609 se calculó el tope en pesos o UF de 16.979 de las 17.051 bonificaciones con tope (99,6 %). Colmena no informa líneas en «Cobertura Planes» en ese corte, así que sus planes no muestran este bloque. Nueva Masvida nombra su arancel distinto en el archivo de planes («… (EX MVPC#3 PESOS)»); se reconoce por el nombre antiguo solo si coincide con un único arancel. En parto y cirugías el arancel es el de los honorarios médicos, no la cuenta de la clínica. No se calcula copago: depende del precio que cobre cada prestador.
 
 ## Cálculo
 
