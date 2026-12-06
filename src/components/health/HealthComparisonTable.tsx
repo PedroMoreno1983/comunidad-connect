@@ -2,6 +2,7 @@
 
 import { HealthClinicCoverageDetail } from "./HealthClinicCoverage";
 import { HealthCoverageChange } from "./HealthCoverageChange";
+import { HealthPlanBenefits } from "./HealthPlanBenefits";
 import { useState } from "react";
 import { healthAnnualCost, parseAnnualCopaysClp } from "@/lib/health/annualCosts";
 import { healthClinicLabel, matchHealthClinicCoverage } from "@/lib/health/clinicCoverage";
@@ -220,6 +221,7 @@ export function HealthComparisonTable({ advice, situation, clinic, manualCoverag
                             {column.plan && situation === "isapre" && !manualCoverage && column.key !== baseline?.key && (
                                 <HealthCoverageChange current={advice.current?.plan ?? null} candidate={column.plan} />
                             )}
+                            {column.plan && <HealthPlanBenefits plan={column.plan} ufValue={advice.ufValue} />}
                             {baseline && column.key !== baseline.key && (situation === "fonasa" || column.key === "fonasa") && (
                                 <p className="text-sm cc-text-secondary">Fonasa e isapre no se comparan por porcentajes. Revisa la modalidad de atención y confirma dónde te puedes atender.</p>
                             )}

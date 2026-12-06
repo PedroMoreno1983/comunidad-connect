@@ -3,7 +3,7 @@ import 'server-only';
 import { isNormaConfigured, researchChileanLaw } from '@/lib/coco/normaResearch';
 import { supabaseAdmin } from '@/lib/supabase/supabaseAdmin';
 import type {
-    HealthAdvice, HealthAdvisorInput, HealthCareMode, HealthCoverageSummary, HealthPlan, HealthPlanFilters, HealthPlanListing, HealthPlanQuote,
+    HealthAdvice, HealthAdvisorInput, HealthCareMode, HealthCoverageSummary, HealthPlan, HealthPlanBenefits, HealthPlanFilters, HealthPlanListing, HealthPlanQuote,
     HealthPlanSearchResult,
 } from '@/lib/types';
 import {
@@ -23,13 +23,28 @@ export class HealthAdvisorError extends Error {
     constructor(message: string, public status = 400) { super(message); }
 }
 
-const PLAN_COLUMNS = 'isapre_code, plan_code, name, period, selling, care_mode, regions, price_unit, base_price, ambulatory_pct, hospital_pct, annual_cap_uf, restricts_birth, restricted_services, coverage, last_adjustment, members';
+const PLAN_COLUMNS = 'isapre_code, plan_code, name, period, selling, care_mode, regions, price_unit, base_price, ambulatory_pct, hospital_pct, annual_cap_uf, restricts_birth, restricted_services, coverage, benefits, last_adjustment, members';
+let benefitsColumn = true;
+
+/**
+ * Corre una lectura de planes con todas las columnas. Si la base todavía no
+ * tiene «benefits» (migración 20261206010000 sin aplicar), repite sin ella
+ * para que el asesor siga funcionando mientras tanto.
+ */
+async function withPlanColumns<R extends { error: { code?: string; message: string } | null }>(run: (columns: string) => PromiseLike<R>): Promise<R> {
+    if (benefitsColumn) {
+        const result = await run(PLAN_COLUMNS);
+        if (!(result.error?.code === '42703' && result.error.message.includes('benefits'))) return result;
+        benefitsColumn = false;
+    }
+    return run(PLAN_COLUMNS.replace(' benefits,', ''));
+}
 
 type PlanRow = {
     isapre_code: number; plan_code: string; name: string; period: string; selling: boolean; care_mode: string;
     regions: number[] | null; price_unit: string; base_price: number; ambulatory_pct: number | null; hospital_pct: number | null;
     annual_cap_uf: number | null; restricts_birth: boolean; restricted_services: string[] | null; coverage: HealthCoverageSummary | null;
-    last_adjustment: string | null; members: number;
+    benefits: HealthPlanBenefits | null; last_adjustment: string | null; members: number;
 };
 
 function mapPlan(row: PlanRow): HealthPlan {
@@ -50,6 +65,7 @@ function mapPlan(row: PlanRow): HealthPlan {
         restrictsBirth: row.restricts_birth,
         restrictedServices: row.restricted_services ?? [],
         coverage: row.coverage,
+        benefits: row.benefits ?? null,
         lastAdjustment: row.last_adjustment,
         members: row.members,
         period: row.period,
@@ -95,10 +111,10 @@ export async function getUfValue(): Promise<{ value: number; date: string; fallb
 }
 
 export async function findHealthPlan(isapreCode: number, code: string): Promise<HealthPlan | null> {
-    const { data, error } = await supabaseAdmin.from('health_plans').select(PLAN_COLUMNS)
-        .eq('isapre_code', isapreCode).eq('plan_code', code.trim()).maybeSingle();
+    const { data, error } = await withPlanColumns(columns => supabaseAdmin.from('health_plans').select(columns)
+        .eq('isapre_code', isapreCode).eq('plan_code', code.trim()).maybeSingle());
     if (error) throw error;
-    return data ? mapPlan(data as PlanRow) : null;
+    return data ? mapPlan(data as unknown as PlanRow) : null;
 }
 
 /** Busca por código o por nombre (para que la persona encuentre el plan de su cartola). */
@@ -120,11 +136,11 @@ async function loadCandidates(region: number): Promise<HealthPlan[]> {
     const open = ISAPRES.filter(isapre => isapre.open).map(isapre => isapre.code);
     const plans: HealthPlan[] = [];
     for (let from = 0; ; from += 1000) {
-        const { data, error } = await supabaseAdmin.from('health_plans').select(PLAN_COLUMNS)
+        const { data, error } = await withPlanColumns(columns => supabaseAdmin.from('health_plans').select(columns)
             .eq('selling', true).eq('price_unit', 'UF').in('isapre_code', open).contains('regions', [region])
-            .order('plan_code').order('isapre_code').range(from, from + 999);
+            .order('plan_code').order('isapre_code').range(from, from + 999));
         if (error) throw error;
-        plans.push(...(data as PlanRow[]).map(mapPlan));
+        plans.push(...(data as unknown as PlanRow[]).map(mapPlan));
         if (!data || data.length < 1000) break;
     }
     return plans;

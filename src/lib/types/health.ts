@@ -11,6 +11,25 @@ export interface HealthCoverageSummary {
     cirugia: number | null;
 }
 
+/** Prestaciones frecuentes para las que se muestra cuánto devuelve cada plan. */
+export type HealthBenefitKey =
+    | 'consulta_general' | 'hemograma' | 'perfil_lipidico' | 'ecografia_abdominal' | 'mamografia' | 'papanicolau'
+    | 'parto' | 'cesarea' | 'colecistectomia';
+
+/**
+ * Bonificación de libre elección de un plan para una prestación, del archivo
+ * «Cobertura Planes». El tope se guarda en la unidad en que se puede pagar:
+ * un tope «veces arancel» se convierte con el valor del arancel del plan
+ * («Arancel Isapre»). capped sin cap: el plan tiene tope pero no se pudo calcular.
+ */
+export interface HealthPlanBenefit {
+    pct: number;
+    capped: boolean;
+    cap: { unit: 'UF' | 'CLP'; value: number } | null;
+}
+
+export type HealthPlanBenefits = Partial<Record<HealthBenefitKey, HealthPlanBenefit>>;
+
 /** Un plan de isapre, tal como lo publica la Superintendencia de Salud. */
 export interface HealthPlan {
     isapreCode: number;
@@ -30,6 +49,8 @@ export interface HealthPlan {
     restrictsBirth: boolean;
     restrictedServices: string[];
     coverage: HealthCoverageSummary | null;
+    /** Cuánto devuelve por prestación frecuente (libre elección). null: sin datos cargados. */
+    benefits?: HealthPlanBenefits | null;
     lastAdjustment: string | null;
     members: number;
     period: string;
