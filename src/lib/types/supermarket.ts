@@ -561,3 +561,37 @@ export interface SupermarketBasketOptimizationRecord {
   proven_optimal: boolean;
   constraints: Record<string, unknown>;
 }
+
+export interface BasketDecisionInput {
+  requested: SupermarketRequestedItem[];
+  baskets: SupermarketBasketCandidate[];
+  sources: SupermarketComparisonSource[];
+  deliveryByStore: Readonly<Record<string, number | undefined>>;
+  budget?: number;
+  now: number;
+}
+
+export type BasketDecisionResult =
+  | { status: 'incomplete' | 'over_budget' | 'needs_delivery'; mode: 'subtotal' | 'with_delivery' }
+  | {
+      status: 'ready';
+      mode: 'subtotal' | 'with_delivery';
+      cheapest: BasketOptimizerPlan<SupermarketSearchCandidate & { store: string }>;
+      simpler: BasketOptimizerPlan<SupermarketSearchCandidate & { store: string }> | null;
+      provenOptimal: boolean;
+      comparedStores: string[];
+    };
+
+export interface BasketDecisionSnapshot {
+  requested: SupermarketRequestedItem[];
+  baskets: SupermarketBasketCandidate[];
+  sources: SupermarketComparisonSource[];
+}
+
+export interface BasketDecisionProps extends BasketDecisionSnapshot {
+  reloadComparison: (signal: AbortSignal) => Promise<BasketDecisionSnapshot>;
+}
+
+export type BasketDecisionRevision =
+  | { status: 'initial' | 'unchanged' | 'unavailable' | 'restored' }
+  | { status: 'changed'; beforeTotal?: number; afterTotal: number; ordersChanged: boolean };

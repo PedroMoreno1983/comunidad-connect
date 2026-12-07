@@ -23,6 +23,8 @@ import {
 } from 'lucide-react';
 import { useToast } from '@/components/ui/Toast';
 import { DisplayHeading } from '@/components/cc/Eyebrow';
+import { BasketDecisionCard } from '@/components/resident/supermarket/BasketDecisionCard';
+import { sameBasketDecisionRequests } from '@/lib/supermarket/basketDecision';
 import { RemoteCartButton } from '@/components/resident/supermarket/RemoteCartButton';
 import { SupermarketProductThumbnail } from '@/components/resident/supermarket/SupermarketProductThumbnail';
 import { SUPERMARKET_STORES } from '@/lib/supermarket/basket';
@@ -159,10 +161,13 @@ export default function SupermarketPage() {
   const [historyEnabled, setHistoryEnabled] = useState<boolean | null>(null);
   const [repurchases, setRepurchases] = useState<NonNullable<SupermarketHistoryResponse['suggestions']>>([]);
   const [basketRevision, setBasketRevision] = useState(0);
+  const [decisionRevision, setDecisionRevision] = useState(0);
+  const [decisionRefresh, setDecisionRefresh] = useState<'idle' | 'checking' | 'fresh' | 'failed'>('idle');
   const [recordingPurchase, setRecordingPurchase] = useState(false);
   const [recordedBasket, setRecordedBasket] = useState<string | null>(null);
 
   const invalidateComparison = () => {
+    setDecisionRefresh('idle');
     setBasketOptions([]);
     setProductOptions({});
     setList([]);
@@ -323,6 +328,8 @@ export default function SupermarketPage() {
   );
   const completeBaskets = basketOptions.filter(basket => basket.complete);
   const hasResults = basketOptions.some(basket => basket.coveredCount > 0);
+  const canUseComparison = comparisonMatchesInput && !loading
+    && decisionRefresh !== 'checking' && decisionRefresh !== 'failed';
   const winner = basketOptions.find(basket => basket.store === ranking.winnerStore) ?? null;
   const winnerSavings = ranking.savings;
   const selectedStanding = selectedBasket
@@ -370,12 +377,15 @@ export default function SupermarketPage() {
       ? { ...candidate, checked: false, available: true, source: 'catalog' as const }
       : item));
     setBasketRevision(value => value + 1);
+    setDecisionRevision(value => value + 1);
   };
 
   const processShoppingList = async () => {
     if (!shoppingInput.trim()) return;
+    invalidateComparison();
     setLoading(true);
     setBasketRevision(value => value + 1);
+    setDecisionRevision(value => value + 1);
     try {
       const data = await SupermarketCatalogService.compare(shoppingInput, undefined, 'No fue posible comparar la lista.');
 
@@ -993,7 +1003,42 @@ export default function SupermarketPage() {
         </div>
       </section>
 
-      {basketOptions.length > 0 && hasResults && (
+      {comparisonMatchesInput && !loading && (hasResults || decisionRefresh !== 'idle') && (
+        <BasketDecisionCard
+          key={decisionRevision}
+          requested={requestedItems}
+          baskets={basketOptions}
+          sources={sources}
+          reloadComparison={async signal => {
+            setDecisionRefresh('checking');
+            try {
+              const data = await SupermarketCatalogService.compare(shoppingInput, signal, 'No fue posible revisar la lista.');
+              signal.throwIfAborted();
+              if (!Array.isArray(data.requestedItems) || !Array.isArray(data.sources)
+                || !sameBasketDecisionRequests(requestedItems, data.requestedItems)) {
+                throw new Error('La respuesta de catálogo no corresponde a esta lista.');
+              }
+              const baskets = data.basketOptions ?? [];
+              // Las acciones del comparador inferior tampoco deben usar la
+              // canasta anterior. No toca ningún carro remoto ni confirma compras.
+              setBasketOptions(baskets);
+              setProductOptions(data.alternativesByTerm ?? {});
+              setSources(data.sources);
+              setSelectedStore(data.recommendedStore ?? baskets.find(option => option.coveredCount > 0)?.store ?? null);
+              setList(data.items);
+              setQuotes({});
+              setBasketRevision(value => value + 1);
+              setDecisionRefresh('fresh');
+              return { requested: data.requestedItems, baskets, sources: data.sources };
+            } catch (error) {
+              if (!signal.aborted) setDecisionRefresh('failed');
+              throw error;
+            }
+          }}
+        />
+      )}
+
+      {canUseComparison && hasResults && (
         <>
           <section className="rounded-2xl border p-5 md:p-6" style={{ borderColor: 'var(--cc-line)', background: 'var(--cc-paper)' }}>
             <div className="flex flex-wrap items-end justify-between gap-3">
@@ -1477,7 +1522,7 @@ export default function SupermarketPage() {
         </>
       )}
 
-      {basketOptions.length > 0 && !hasResults && !loading && compared && (
+      {canUseComparison && basketOptions.length > 0 && !hasResults && compared && (
         <section className="rounded-2xl border px-6 py-12 text-center" style={{ borderColor: 'var(--cc-line)', background: 'var(--cc-paper)' }}>
           <AlertTriangle className="mx-auto h-10 w-10" style={{ color: 'var(--cc-amber)' }} />
           <p className="mt-3 font-bold cc-text-secondary">Las {SUPERMARKET_STORES.length} cadenas quedaron sin resultados vigentes para esta lista.</p>
