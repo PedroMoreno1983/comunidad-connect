@@ -1962,6 +1962,8 @@ ALTER TABLE public.supermarket_products
 CREATE TABLE IF NOT EXISTS public.supermarket_store_policies (
   store TEXT PRIMARY KEY,
   minimum_order INTEGER,
+  delivery_fee INTEGER,
+  free_delivery_from INTEGER,
   source TEXT,
   observed_at TIMESTAMPTZ,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -7784,5 +7786,93 @@ AFTER UPDATE OF paid_history ON public.resident_utility_accounts
 FOR EACH ROW WHEN (OLD.paid_history IS DISTINCT FROM NEW.paid_history)
 EXECUTE FUNCTION public.prune_resident_utility_receipts();
 
+-- Asesor de salud (20261201170000_health_plans.sql): planes de isapre de los datos abiertos
+-- de la Superintendencia de Salud. Lectura para cualquier sesión; solo el servidor escribe.
+CREATE TABLE IF NOT EXISTS public.health_plans (
+    isapre_code INTEGER NOT NULL,
+    plan_code TEXT NOT NULL CHECK (length(plan_code) BETWEEN 1 AND 100),
+    name TEXT NOT NULL DEFAULT '' CHECK (length(name) <= 100),
+    -- Período del archivo de la Superintendencia (AAAAMM).
+    period TEXT NOT NULL CHECK (period ~ '^\d{6}$'),
+    selling BOOLEAN NOT NULL DEFAULT FALSE,
+    care_mode TEXT NOT NULL CHECK (care_mode IN ('libre_eleccion', 'preferente', 'cerrado')),
+    -- Regiones donde se vende: 1-16, con 13 = Metropolitana.
+    regions SMALLINT[] NOT NULL DEFAULT '{}',
+    price_unit TEXT NOT NULL CHECK (price_unit IN ('UF', 'Pesos', '7%', 'Otra')),
+    base_price NUMERIC(14, 4) NOT NULL CHECK (base_price >= 0),
+    ambulatory_pct NUMERIC(6, 2),
+    hospital_pct NUMERIC(6, 2),
+    annual_cap_uf NUMERIC(12, 2),
+    restricts_birth BOOLEAN NOT NULL DEFAULT FALSE,
+    restricted_services TEXT[] NOT NULL DEFAULT '{}',
+    -- Mediana de cobertura por tipo de prestación (consultas, laboratorio, imagenes, hospitalizacion, cirugia).
+    coverage JSONB CHECK (coverage IS NULL OR jsonb_typeof(coverage) = 'object'),
+    last_adjustment TEXT,
+    members INTEGER NOT NULL DEFAULT 0,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (isapre_code, plan_code)
+);
+CREATE INDEX IF NOT EXISTS health_plans_selling_idx ON public.health_plans (selling, price_unit) WHERE selling;
+CREATE INDEX IF NOT EXISTS health_plans_regions_idx ON public.health_plans USING GIN (regions);
+
+CREATE TABLE IF NOT EXISTS public.health_data_loads (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    period TEXT NOT NULL CHECK (period ~ '^\d{6}$'),
+    plans INTEGER NOT NULL,
+    selling INTEGER NOT NULL,
+    with_coverage INTEGER NOT NULL,
+    loaded_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE public.health_plans ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.health_data_loads ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "health_plans_read" ON public.health_plans;
+CREATE POLICY "health_plans_read" ON public.health_plans FOR SELECT TO authenticated USING (true);
+DROP POLICY IF EXISTS "health_plans_service_role" ON public.health_plans;
+CREATE POLICY "health_plans_service_role" ON public.health_plans TO service_role USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "health_data_loads_read" ON public.health_data_loads;
+CREATE POLICY "health_data_loads_read" ON public.health_data_loads FOR SELECT TO authenticated USING (true);
+DROP POLICY IF EXISTS "health_data_loads_service_role" ON public.health_data_loads;
+CREATE POLICY "health_data_loads_service_role" ON public.health_data_loads TO service_role USING (true) WITH CHECK (true);
+
+GRANT SELECT ON public.health_plans, public.health_data_loads TO authenticated;
+GRANT ALL ON public.health_plans, public.health_data_loads TO service_role;
 -- Asesor de salud: cuánto devuelve cada plan por prestación frecuente (migración 20261206010000).
 ALTER TABLE IF EXISTS public.health_plans ADD COLUMN IF NOT EXISTS benefits JSONB CHECK (benefits IS NULL OR jsonb_typeof(benefits) = 'object');
+
+-- Optimizador de canasta de CoCo (migración 20261207030000): despacho por tienda
+-- y registro de cada optimización con su ahorro.
+ALTER TABLE IF EXISTS public.supermarket_store_policies
+  ADD COLUMN IF NOT EXISTS delivery_fee INTEGER,
+  ADD COLUMN IF NOT EXISTS free_delivery_from INTEGER;
+
+CREATE TABLE IF NOT EXISTS public.supermarket_basket_optimizations (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  community_id UUID,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  requested_count INTEGER NOT NULL CHECK (requested_count >= 0),
+  covered_count INTEGER NOT NULL CHECK (covered_count >= 0),
+  store_count INTEGER NOT NULL CHECK (store_count >= 0),
+  max_stores INTEGER NOT NULL CHECK (max_stores BETWEEN 1 AND 10),
+  total INTEGER NOT NULL CHECK (total >= 0),
+  items_total INTEGER NOT NULL CHECK (items_total >= 0),
+  delivery_total INTEGER NOT NULL CHECK (delivery_total >= 0),
+  delivery_estimated BOOLEAN NOT NULL DEFAULT false,
+  stores TEXT[] NOT NULL DEFAULT '{}',
+  best_single_store TEXT,
+  best_single_total INTEGER CHECK (best_single_total IS NULL OR best_single_total >= 0),
+  savings INTEGER CHECK (savings IS NULL OR savings >= 0),
+  proven_optimal BOOLEAN NOT NULL,
+  constraints JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(constraints) = 'object')
+);
+
+ALTER TABLE public.supermarket_basket_optimizations ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "supermarket_basket_optimizations_own_read" ON public.supermarket_basket_optimizations;
+CREATE POLICY "supermarket_basket_optimizations_own_read"
+  ON public.supermarket_basket_optimizations
+  FOR SELECT
+  TO authenticated
+  USING (user_id = (SELECT auth.uid()));

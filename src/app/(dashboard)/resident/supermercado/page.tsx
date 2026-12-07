@@ -9,6 +9,7 @@ import { SupermarketCatalogService } from '@/lib/api';
 import { SUPERMARKET_STORES } from '@/lib/supermarket/basket';
 import { comparableProduct, comparisonTerm } from '@/lib/supermarket/equivalence';
 import { MAX_SHOPPING_LIST_CHARS, MAX_SHOPPING_LIST_ITEMS, parseGroupShoppingList } from '@/lib/supermarket/groupDomain';
+import { listItemsForStore, onlyTermsFromLink } from '@/lib/supermarket/savedLists';
 import { reviewSearchSuggestions } from '@/lib/supermarket/text';
 import { extractShoppingListFromCsv } from '@/lib/supermarket/spreadsheet';
 import type {
@@ -86,6 +87,8 @@ export default function SupermarketPage() {
   const activeListIdRef = useRef<string | null>(null);
   const [listLoading, setListLoading] = useState(false);
   const [listError, setListError] = useState('');
+  /** Compra repartida desde CoCo: este carro lleva solo parte de la lista. */
+  const [splitNote, setSplitNote] = useState('');
   const [unresolved, setUnresolved] = useState<string[]>([]);
   const [pendingReviewTerm, setPendingReviewTerm] = useState<string | null>(null);
   const listRequest = useRef<AbortController | null>(null);
@@ -211,7 +214,7 @@ export default function SupermarketPage() {
         // se abre esa lista ya comparada, con el botón del carro a la vista.
         const params = new URLSearchParams(window.location.search);
         const linked = lists.find(list => list.id === params.get('list'));
-        if (linked) void openSavedList(linked, params.get('store') ?? undefined);
+        if (linked) void openSavedList(linked, params.get('store') ?? undefined, onlyTermsFromLink(params.get('only')));
       })
       .catch(() => { if (!cancelled) setSaveNote('No se pudieron leer tus listas guardadas.'); });
     return () => { cancelled = true; };
@@ -247,14 +250,18 @@ export default function SupermarketPage() {
     return () => window.removeEventListener('pagehide', persistNow);
   }, [listInput, primaryStore]);
 
-  const loadList = async (value: string, storeName = primaryStore) => {
+  const loadList = async (value: string, storeName = primaryStore, onlyTerms: string[] = []) => {
     if (!storeName) return;
     const input = value.trim();
     if (!input || input.length > MAX_SHOPPING_LIST_CHARS) {
       setListError(`La lista admite hasta ${MAX_SHOPPING_LIST_CHARS.toLocaleString('es-CL')} caracteres.`);
       return;
     }
-    const requested = parseGroupShoppingList(input, true);
+    const fullList = parseGroupShoppingList(input, true);
+    const requested = listItemsForStore(fullList, onlyTerms);
+    setSplitNote(requested.length < fullList.length && requested.length > 0
+      ? `CoCo repartió esta compra: en ${storeName} van ${requested.length} de los ${fullList.length} productos de la lista.`
+      : '');
     if (!requested.length || requested.length > MAX_SHOPPING_LIST_ITEMS) {
       setListError('No encontramos productos legibles en la lista.');
       return;
@@ -302,7 +309,7 @@ export default function SupermarketPage() {
     }
   };
 
-  const openSavedList = async (list: SavedShoppingList, storeOverride?: string) => {
+  const openSavedList = async (list: SavedShoppingList, storeOverride?: string, onlyTerms: string[] = []) => {
     setActiveListId(list.id);
     setListInput(list.body);
     const isStore = (value?: string | null): value is string =>
@@ -311,7 +318,7 @@ export default function SupermarketPage() {
       : isStore(list.store) ? list.store
       : primaryStore ?? SUPERMARKET_STORES[0];
     if (store && store !== primaryStore) changeStore(store);
-    if (store) await loadList(list.body, store);
+    if (store) await loadList(list.body, store, onlyTerms);
   };
 
   const startNewList = () => {
@@ -494,6 +501,7 @@ export default function SupermarketPage() {
                 )}
                 {listLoading ? <span role="status" className="flex items-center gap-1 text-xs cc-text-secondary"><Loader2 className="h-4 w-4 animate-spin" /> Cargando productos…</span> : null}
               </div>
+              {splitNote ? <p className="mt-2 text-xs cc-text-secondary">{splitNote}</p> : null}
               {listError ? <p role="alert" className="mt-2 text-xs text-red-700">{listError}</p> : null}
               {unresolved.length > 0 ? <div className="mt-3 text-xs text-amber-800"><p className="font-bold">Revisa {unresolved.length} productos sin coincidencia segura:</p>
                 <ul className="mt-1 space-y-1">{unresolved.map(term => <li key={term} className="flex flex-wrap items-center gap-2"><button type="button" className="underline" onClick={() => { setPendingReviewTerm(term); changeQuery(term); }}>{term} · buscar en catálogo</button>{reviewSearchSuggestions(term).map(suggestion => <button key={suggestion} type="button" className="underline" onClick={() => { setPendingReviewTerm(term); changeQuery(suggestion); }}>Buscar {suggestion}</button>)}</li>)}</ul>

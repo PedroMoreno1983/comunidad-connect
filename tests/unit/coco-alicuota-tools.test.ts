@@ -27,6 +27,9 @@ vi.mock('@/lib/operations/audit', () => ({
     recordOperationEvent: async (event: Row) => { mocks.events.push(event); },
 }));
 
+// Este archivo prueba los ejecutores, no el interruptor de autonomía (ver coco-autonomy-gate.test.ts).
+vi.mock('@/lib/coco/autonomyGate', () => ({ blockCoCoWrite: vi.fn(async () => null) }));
+
 vi.mock('@/lib/supabase/supabaseAdmin', () => {
     const from = (table: string) => {
         const filters: Row = {};

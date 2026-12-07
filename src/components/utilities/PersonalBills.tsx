@@ -18,6 +18,7 @@ import { formatBillPeriod } from "@/lib/utilities/personalBill";
 import { prepareBillUpload } from "@/lib/utilities/prepareBillPhoto";
 import { handleExternalLinkClick } from "@/lib/native/externalBrowser";
 import { compareBillCycles, currentBillCycle, summarizeBillCycles, type BillCycle } from "@/lib/utilities/billCycle";
+import { paymentRecordReplacedBy, utilityReceiptKey } from "@/lib/utilities/receiptKeys";
 import {
     UTILITY_PROVIDERS, UTILITY_SERVICES, UTILITY_SERVICE_LABELS, findUtilityProvider, normalizeCustomerNumber,
 } from "@/lib/utilities/providers";
@@ -86,6 +87,7 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
     const [visionFile, setVisionFile] = useState<File | null>(null);
     const [remindersEnabled, setRemindersEnabled] = useState(false);
     const [confirmUnmarkId, setConfirmUnmarkId] = useState<string | null>(null);
+    const [confirmReplaceId, setConfirmReplaceId] = useState<string | null>(null);
     const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
     const [paymentOutId, setPaymentOutId] = useState<string | null>(null);
     const [returnPromptId, setReturnPromptId] = useState<string | null>(null);
@@ -267,6 +269,33 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
         void update(account, changes, cycle.paid ? "Pago desmarcado" : "Pago registrado por ti");
     }
 
+    /**
+     * Un pago nuevo reemplaza al del mismo mes y su comprobante se borra:
+     * si ese registro tiene comprobante, se pide confirmación antes.
+     */
+    async function recordPayment(account: ResidentUtilityAccount, cycle: BillCycle) {
+        setReturnPromptId(null);
+        const replaced = paymentRecordReplacedBy(account, cycle);
+        if (replaced) {
+            setBusyId(account.id);
+            let hasReceipt: boolean;
+            try {
+                const keys = await UtilityAccountsService.listReceiptKeys();
+                hasReceipt = keys.some(key => utilityReceiptKey(key) === utilityReceiptKey(replaced));
+            } catch {
+                // Si no se puede comprobar, se pregunta igual: borrar un comprobante no se deshace.
+                hasReceipt = true;
+            } finally {
+                setBusyId(null);
+            }
+            if (hasReceipt) {
+                setConfirmReplaceId(account.id);
+                return;
+            }
+        }
+        togglePaid(account, cycle);
+    }
+
     async function remove(account: ResidentUtilityAccount) {
         setBusyId(account.id);
         try {
@@ -365,7 +394,7 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
                                         <span className="font-semibold cc-text-primary">¿Pudiste pagar en {target?.name ?? "el portal"}?</span>
                                         <span className="flex gap-2">
                                             {canRecordPayment
-                                                ? <Button type="button" size="sm" disabled={busy} onClick={() => togglePaid(account, cycle)} leadingIcon={<Check className="h-3.5 w-3.5" />}>Sí, ya pagué</Button>
+                                                ? <Button type="button" size="sm" disabled={busy} onClick={() => void recordPayment(account, cycle)} leadingIcon={<Check className="h-3.5 w-3.5" />}>Sí, ya pagué</Button>
                                                 : <Button type="button" size="sm" onClick={() => { setReturnPromptId(null); openForm(account); }}>Completar datos</Button>}
                                             <Button type="button" size="sm" variant="ghost" onClick={() => setReturnPromptId(null)}>Todavía no</Button>
                                         </span>
@@ -419,11 +448,25 @@ export function PersonalBills({ reminderChannel }: { reminderChannel: "app" | "e
                                                         <Button type="button" size="sm" variant="ghost" onClick={() => setConfirmUnmarkId(null)}>Cancelar</Button>
                                                     </div>
                                                 </div>
+                                            ) : !cycle.paid && confirmReplaceId === account.id ? (
+                                                <div className="space-y-1">
+                                                    <p className="text-xs cc-text-secondary">
+                                                        Ya registraste un pago de {formatBillPeriod(paymentRecordReplacedBy(account, cycle)?.period ?? null) ?? "este mes"} con comprobante adjunto.
+                                                        Si registras este pago, reemplaza al anterior y su comprobante se eliminará.
+                                                    </p>
+                                                    <div className="flex flex-wrap gap-2">
+                                                        <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => {
+                                                            setConfirmReplaceId(null);
+                                                            togglePaid(account, cycle);
+                                                        }}>Sí, registrar</Button>
+                                                        <Button type="button" size="sm" variant="ghost" onClick={() => setConfirmReplaceId(null)}>Cancelar</Button>
+                                                    </div>
+                                                </div>
                                             ) : (
                                                 <Button type="button" size="sm" variant={cycle.paid ? "ghost" : "outline"} disabled={busy}
                                                     onClick={() => {
                                                         if (cycle.paid) setConfirmUnmarkId(account.id);
-                                                        else if (canRecordPayment) togglePaid(account, cycle);
+                                                        else if (canRecordPayment) void recordPayment(account, cycle);
                                                         else openForm(account);
                                                     }}
                                                     leadingIcon={cycle.paid ? undefined : <Check className="h-3.5 w-3.5" />}>
