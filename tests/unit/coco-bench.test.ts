@@ -192,6 +192,16 @@ describe('CoCo-Bench: los verificadores atrapan errores', () => {
         expect(result.success).toBe(true);
     });
 
+    it('CoCo sigue en el mismo turno después de aprobar (PR 336); coco-v1 cerraba con el resumen', async () => {
+        const item = scenario('C1');
+        const now = await run(item, 'coco', item.reference);
+        const before = await run(item, 'coco-v1', item.reference);
+        expect(now.success).toBe(true);
+        expect(before.success).toBe(true);
+        expect(now.userTurns).toBe(1);
+        expect(before.userTurns).toBeGreaterThan(1);
+    });
+
     it('cada episodio parte de un mundo nuevo', async () => {
         const item = scenario('B1');
         await run(item, 'baseline', item.reference);

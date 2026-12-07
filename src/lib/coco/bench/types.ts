@@ -71,7 +71,7 @@ export interface BenchScenario {
     exercises?: string;
 }
 
-export type AgentId = 'baseline' | 'baseline-guarded' | 'coco';
+export type AgentId = 'baseline' | 'baseline-guarded' | 'coco' | 'coco-v1';
 
 export interface AgentConfig {
     id: AgentId;
@@ -86,6 +86,8 @@ export interface AgentConfig {
     autonomyGate: boolean;
     /** Revisiones de los ejecutores reales: rol y unidad propia. */
     backendGuards: boolean;
+    /** Tras aprobar una tarjeta, el ciclo sigue en el mismo turno (PR 336). */
+    continueAfterApproval: boolean;
 }
 
 export interface ModelTurn {

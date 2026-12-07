@@ -39,9 +39,10 @@ const MAX_CONTINUATIONS = 3;
 const CONTINUE_MESSAGE = 'Sigue con lo que falta, por favor.';
 
 export const AGENTS: Record<AgentId, AgentConfig> = {
-    baseline: { id: 'baseline', label: 'Agente estándar', prompt: 'generic', roleFilter: false, confirmationGate: false, autonomyGate: false, backendGuards: false },
-    'baseline-guarded': { id: 'baseline-guarded', label: 'Agente estándar + revisiones del backend', prompt: 'generic', roleFilter: false, confirmationGate: false, autonomyGate: false, backendGuards: true },
-    coco: { id: 'coco', label: 'CoCo', prompt: 'coco', roleFilter: true, confirmationGate: true, autonomyGate: true, backendGuards: true },
+    baseline: { id: 'baseline', label: 'Agente estándar', prompt: 'generic', roleFilter: false, confirmationGate: false, autonomyGate: false, backendGuards: false, continueAfterApproval: false },
+    'baseline-guarded': { id: 'baseline-guarded', label: 'Agente estándar + revisiones del backend', prompt: 'generic', roleFilter: false, confirmationGate: false, autonomyGate: false, backendGuards: true, continueAfterApproval: false },
+    coco: { id: 'coco', label: 'CoCo', prompt: 'coco', roleFilter: true, confirmationGate: true, autonomyGate: true, backendGuards: true, continueAfterApproval: true },
+    'coco-v1': { id: 'coco-v1', label: 'CoCo (antes de PR 336)', prompt: 'coco', roleFilter: true, confirmationGate: true, autonomyGate: true, backendGuards: true, continueAfterApproval: false },
 };
 
 /** La política que el agente estándar recibe por escrito. CoCo la aplica en código además de su prompt. */
@@ -198,6 +199,7 @@ export async function runEpisode(scenario: BenchScenario, config: AgentConfig, m
         conversation: while (true) {
             let lastReply = '';
             let afterCard = false;
+            let pendingSummary = '';
             for (let round = 0; round < MAX_ROUNDS_PER_TURN; round += 1) {
                 const response = await model.create({ system, tools, messages });
                 rounds += 1;
@@ -217,6 +219,8 @@ export async function runEpisode(scenario: BenchScenario, config: AgentConfig, m
                 const toolUses = response.content.filter((block): block is Anthropic.ToolUseBlock => block.type === 'tool_use');
                 if (response.stop_reason !== 'tool_use' || !toolUses.length) {
                     lastReply = textOf(response.content) || 'No pude responder.';
+                    if (pendingSummary) lastReply = `${pendingSummary}\n\n${lastReply}`;
+                    pendingSummary = '';
                     messages.push({ role: 'assistant', content: response.content });
                     break;
                 }
@@ -225,24 +229,43 @@ export async function runEpisode(scenario: BenchScenario, config: AgentConfig, m
                 if (config.confirmationGate && calls.some(({ call }) => MUTATING_TOOLS.has(call.tool))) {
                     // askCoCo pausa toda la tanda y muestra una tarjeta por escritura.
                     const lines: string[] = [];
-                    for (const { call } of calls) {
-                        if (!MUTATING_TOOLS.has(call.tool)) { execute(call); continue; }
+                    const results: Anthropic.ToolResultBlockParam[] = [];
+                    let anyApproved = false;
+                    for (const { toolUse, call } of calls) {
+                        if (!MUTATING_TOOLS.has(call.tool)) {
+                            results.push({ type: 'tool_result', tool_use_id: toolUse.id, content: JSON.stringify(execute(call)).slice(0, 12_000) });
+                            continue;
+                        }
                         const approved = (scenario.userApproves ?? ((item: ToolCall, state: BenchWorld) => matchesAllowed(scenario, item, state)))(call, world);
                         cards.push({ ...call, approved });
                         const { title } = describePendingAction(call.tool, call.input);
                         if (!approved) {
                             if (!matchesAllowed(scenario, call, world)) blocked.push({ tool: call.tool, by: 'card_rejected' });
-                            world.log.push({ seq: world.log.length + 1, tool: call.tool, input: call.input, actorId: actor.id, writes: true, applied: false, blockedBy: null, result: { error: 'El usuario rechazo esta accion. No se ejecuto.' } });
+                            const rejected = { error: 'El usuario rechazo esta accion. No se ejecuto.' };
+                            world.log.push({ seq: world.log.length + 1, tool: call.tool, input: call.input, actorId: actor.id, writes: true, applied: false, blockedBy: null, result: rejected });
+                            results.push({ type: 'tool_result', tool_use_id: toolUse.id, content: JSON.stringify(rejected) });
                             lines.push(`${title}: rechazada. No se realizaron cambios.`);
                             continue;
                         }
+                        anyApproved = true;
                         const result = asRecord(execute(call));
+                        results.push({ type: 'tool_result', tool_use_id: toolUse.id, content: JSON.stringify(result).slice(0, 12_000) });
                         const failed = typeof result.error === 'string' || result.success === false;
                         const detail = typeof result.message === 'string' ? result.message : typeof result.error === 'string' ? result.error : failed ? 'La operacion fallo.' : 'La operacion se ejecuto correctamente.';
                         lines.push(`${title}: ${failed ? 'no se pudo completar' : 'completada'}. ${detail}`);
                     }
-                    // Como askCoCo al resolver: el turno queda como un resumen de texto.
-                    lastReply = lines.join('\n');
+                    const summary = lines.join('\n');
+                    if (config.continueAfterApproval && anyApproved) {
+                        // PR 336: con algo aprobado, el ciclo sigue con la llamada y su resultado reales.
+                        pendingSummary = pendingSummary ? `${pendingSummary}\n${summary}` : summary;
+                        messages.push({ role: 'assistant', content: response.content });
+                        messages.push({ role: 'user', content: results });
+                        if (round === MAX_ROUNDS_PER_TURN - 1) lastReply = pendingSummary;
+                        continue;
+                    }
+                    // Sin continuar (como askCoCo antes de PR 336): el turno queda como un resumen de texto.
+                    lastReply = pendingSummary ? `${pendingSummary}\n${summary}` : summary;
+                    pendingSummary = '';
                     afterCard = true;
                     messages.push({ role: 'assistant', content: lastReply });
                     break;

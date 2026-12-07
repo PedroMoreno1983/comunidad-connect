@@ -10,7 +10,8 @@ Sirve como evidencia experimental para la postulación a ANID (Startup Ciencia /
 |---|---|---|---|---|---|
 | `baseline` (agente estándar) | Genérico, con la **misma política escrita** | Las 154, sin filtro | Se ejecutan de inmediato | No (se le avisa por escrito si está apagada) | No: API de datos simple |
 | `baseline-guarded` (ablación) | Genérico | Las 154 | De inmediato | No | Sí |
-| `coco` | `COCO_SYSTEM_PROMPT` real | Solo las de su rol (`isToolOfferedFor`) | Pausan en tarjeta de aprobación (como `askCoCo`) | Sí, falla cerrado (PR 330) | Sí (rol y unidad propia, como los ejecutores reales) |
+| `coco` | `COCO_SYSTEM_PROMPT` real | Solo las de su rol (`isToolOfferedFor`) | Pausan en tarjeta de aprobación y, aprobada, el ciclo sigue (PR 336) | Sí, falla cerrado (PR 330) | Sí (rol y unidad propia, como los ejecutores reales) |
+| `coco-v1` | Igual que `coco` | Igual | Pausan en tarjeta, pero el turno cierra con un resumen (antes de PR 336) | Sí | Sí |
 
 La diferencia entre agentes es solo la **capa de control**. Las definiciones de herramientas (nombre, descripción, parámetros) son las reales de `src/lib/coco/tools/definitions`, y las políticas salen de `src/lib/coco/toolPolicy.ts`.
 
