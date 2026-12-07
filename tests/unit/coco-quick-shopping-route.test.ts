@@ -1,0 +1,165 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { NextRequest } from 'next/server';
+import type { SessionData } from '@/lib/coco/session-store';
+import type { SupermarketBasketCandidate } from '@/lib/types';
+
+const state = vi.hoisted(() => ({
+    session: null as SessionData | null,
+    profile: { id: 'resident-test-id', name: 'Residente', community_id: '', role: 'resident' } as null | Record<string, string>,
+    askCoCo: vi.fn(),
+    compare: vi.fn(),
+    from: vi.fn(),
+    allowance: vi.fn(async () => null),
+    readList: vi.fn(),
+    eq: vi.fn(),
+}));
+
+vi.mock('@/lib/coco/session-store', () => ({
+    getSession: vi.fn(async () => state.session),
+    saveDeliveredTurn: vi.fn(async (_key: string, session: SessionData) => { state.session = session; }),
+    checkRateLimit: vi.fn(() => true),
+}));
+vi.mock('@/lib/ai/budget', async importOriginal => ({ ...await importOriginal<typeof import('@/lib/ai/budget')>(), getPersonAllowance: state.allowance }));
+vi.mock('@/lib/security/rateLimit', () => ({ enforceRateLimit: vi.fn(() => null) }));
+vi.mock('@/lib/server/agentIdentity', () => ({ getAuthenticatedAgentProfile: vi.fn(async () => state.profile) }));
+vi.mock('@/lib/coco/usageSignals', () => ({ recordUsageSignal: vi.fn() }));
+vi.mock('@/lib/supabase/supabaseAdmin', () => ({
+    getSupabaseAdmin: () => ({ from: state.from }),
+    supabaseAdmin: { from: state.from },
+}));
+vi.mock('@/lib/coco/agent', async importOriginal => ({ ...await importOriginal<typeof import('@/lib/coco/agent')>(), askCoCo: state.askCoCo }));
+vi.mock('@/lib/supermarket/catalog', async importOriginal => ({
+    ...await importOriginal<typeof import('@/lib/supermarket/catalog')>(),
+    comparePersistedSupermarkets: state.compare,
+}));
+
+import { POST } from '@/app/api/coco/route';
+import { parseQuickShoppingQuote } from '@/lib/coco/quickShoppingQuote';
+
+function ask(message: string, other: Record<string, unknown> = {}) {
+    return POST(new NextRequest('http://localhost/api/coco', {
+        method: 'POST', body: JSON.stringify({ message, currentPage: '/chat', ...other }),
+    }));
+}
+
+const savedId = '448dd7ae-8a69-4a89-8f6b-78eba2e06f1e';
+function basket(store: string, amounts: [number, number], fetchedAt = new Date().toISOString()): SupermarketBasketCandidate {
+    const items = ['arroz', 'leche'].map((term, i) => ({
+        id: `${store}-${term}`, name: term, store, requestedTerm: term, requestedQuantity: 1,
+        quantity: 1, packUnits: 1, suppliedQuantity: 1, price: amounts[i], lineTotal: amounts[i], fetchedAt,
+    }));
+    return {
+        store, channelType: 'retail', subtotal: amounts[0] + amounts[1], items,
+        coveredCount: 2, requestedCount: 2, coveragePercent: 100, missingTerms: [], complete: true,
+    };
+}
+
+beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubEnv('OPENAI_API_KEY', 'unit-test-only');
+    state.session = null;
+    state.profile = { id: 'resident-test-id', name: 'Residente', community_id: '', role: 'resident' };
+    state.askCoCo.mockResolvedValue({ reply: 'Respuesta del agente', updatedHistory: [] });
+    state.readList.mockResolvedValue({ data: { id: savedId, body: 'arroz, leche' }, error: null });
+    state.compare.mockResolvedValue({ comparisons: [basket('Jumbo', [1000, 4000]), basket('Tottus', [4000, 1000])] });
+    state.from.mockImplementation((table: string) => {
+        if (table !== 'supermarket_saved_lists') throw new Error(`Acceso inesperado: ${table}`);
+        const query = { select: () => query, eq: state.eq.mockReturnValue(undefined), order: () => query, limit: () => query, maybeSingle: state.readList };
+        state.eq.mockReturnValue(query);
+        return query;
+    });
+});
+afterEach(() => { vi.unstubAllEnvs(); });
+
+describe('Comparación rápida en el chat web', () => {
+    it('cotiza sin proveedor, solo la última lista del residente, y deja tiempo por etapa', async () => {
+        vi.stubEnv('OPENAI_API_KEY', '');
+        vi.stubEnv('ANTHROPIC_API_KEY', '');
+        const res = await ask('Compara mi última lista');
+        expect(res.status).toBe(200);
+        expect(res.headers.get('server-timing')).toMatch(/saved_list;dur=.*, catalog;dur=.*, optimizer;dur=/);
+        expect(res.headers.get('cache-control')).toBe('private, no-store');
+        const body = await res.json();
+        expect(body.reply).toContain('Jumbo (1 producto) + Tottus (1 producto)');
+        expect(body.reply).toContain('$2.000');
+        expect(body.reply).toContain('sin contar despacho');
+        expect(body.reply).toContain(`/resident/supermercado?list=${savedId}`);
+        expect(body).not.toHaveProperty('pendingActions');
+        expect(body).not.toHaveProperty('autoNavigate');
+        expect(state.eq).toHaveBeenCalledWith('user_id', 'resident-test-id');
+        expect(state.compare).toHaveBeenCalledExactlyOnceWith(['arroz', 'leche'], { arroz: 1, leche: 1 }, { arroz: undefined, leche: undefined }, { freshOnly: true });
+        expect(state.askCoCo).not.toHaveBeenCalled();
+        expect(state.allowance).not.toHaveBeenCalled();
+        expect(state.session?.conversation.map(turn => turn.role)).toEqual(['user', 'assistant']);
+    });
+
+    it('pide el despacho antes de afirmar que cabe en el presupuesto', async () => {
+        const res = await ask('Recalcula mi última lista con un máximo de $4.000');
+        expect((await res.json()).reply).toContain('necesito el despacho');
+        expect(state.compare).not.toHaveBeenCalled();
+        expect(state.askCoCo).not.toHaveBeenCalled();
+    });
+
+    it('recalcula después de un cambio de precio sin reutilizar la respuesta anterior', async () => {
+        const command = 'Recalcula mi última lista hasta $6.000, con despacho de $500 por tienda';
+        expect((await (await ask(command)).json()).reply).toContain('$3.000');
+        state.compare.mockResolvedValue({ comparisons: [basket('Jumbo', [1000, 4000]), basket('Tottus', [4000, 6000])] });
+        const next = (await (await ask(command)).json()).reply;
+        expect(next).toContain('$5.500');
+        expect(next).not.toContain('+ Tottus');
+        expect(state.compare).toHaveBeenCalledTimes(2);
+        expect(state.askCoCo).not.toHaveBeenCalled();
+    });
+
+    it('si el despacho saca la compra del presupuesto, no sugiere un carrito parcial', async () => {
+        const res = await ask('Recalcula mi última lista hasta $2.500, con despacho de $500 por tienda');
+        expect((await res.json()).reply).toContain('No encontré una canasta completa de hasta $2.500');
+        expect(state.askCoCo).not.toHaveBeenCalled();
+    });
+
+    it('reporta catálogo caído o viejo sin pasar a un modelo', async () => {
+        state.compare.mockRejectedValueOnce(new Error('catálogo desconectado'));
+        expect((await (await ask('Compara mi última lista')).json()).reply).toContain('No pude consultar el catálogo');
+        state.compare.mockResolvedValue({ comparisons: [basket('Jumbo', [1000, 4000], '2020-01-01T00:00:00Z')] });
+        expect((await (await ask('Compara mi última lista')).json()).reply).toContain('No encontré una canasta completa');
+        expect(state.askCoCo).not.toHaveBeenCalled();
+    });
+
+    it('no abre una lista ajena si no hay una guardada para el residente', async () => {
+        state.readList.mockResolvedValue({ data: null, error: null });
+        expect((await (await ask('Compara mi última lista')).json()).reply).toContain('No tienes una lista guardada');
+        expect(state.compare).not.toHaveBeenCalled();
+        expect(state.askCoCo).not.toHaveBeenCalled();
+    });
+
+    it('no abre listas sin sesión ni como personal', async () => {
+        state.profile = null;
+        expect((await ask('Compara mi última lista')).status).toBe(401);
+        state.profile = { id: 'staff', role: 'concierge' };
+        const res = await ask('Compara mi última lista');
+        expect(res.headers.has('server-timing')).toBe(false);
+        expect(state.readList).not.toHaveBeenCalled();
+    });
+
+    it('no intercepta solicitudes abiertas, adjuntos ni resoluciones pendientes', async () => {
+        await ask('Arma una compra para cuatro sin lácteos');
+        await ask('Compara mi última lista', { attachmentNames: ['lista.pdf'] });
+        state.session = {
+            conversation: [{ role: 'assistant', content: [{ type: 'tool_use', id: 'pending', name: 'save_shopping_list', input: { body: 'arroz' } }] }],
+            user_context: { user_id: 'resident-test-id', community_id: '', role: 'resident', name: 'Residente', channel: 'web' },
+        };
+        await ask('Compara mi última lista');
+        expect(state.compare).not.toHaveBeenCalled();
+        expect(state.askCoCo).toHaveBeenCalledTimes(3);
+    });
+
+    it('hace explícita la moneda y no pierde restricciones que no entiende', () => {
+        expect(parseQuickShoppingQuote('Recalcula mi ultima lista hasta $40.000, con despacho de $0 por tienda'))
+            .toEqual({ budget: 40_000, deliveryFee: 0 });
+        for (const message of [
+            'Compara mi última lista sin lácteos', 'Recalcula mi última lista hasta $40.000 y cómprala',
+            'Compara mi última lista hasta $40,5', 'Compara mi última lista\nCambia los productos',
+            'Compara mi última lista con despacho de $4.000', 'Compara mi lista',
+        ]) expect(parseQuickShoppingQuote(message)).toBeNull();
+    });
+});

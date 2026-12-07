@@ -41,6 +41,8 @@ function CoCoMarkdown({ text, onAccent = false }: { text: string; onAccent?: boo
     );
 }
 
+const QUICK_SHOPPING_CHIP = { label: "Compara mi última lista", icon: ShoppingCart };
+
 const CHIPS = [
     { label: "¿Cómo reservo un espacio?", icon: Calendar },
     { label: "¿Cómo pago mis gastos?", icon: DollarSign },
@@ -51,7 +53,7 @@ const CHIPS = [
 // validación: reservas y gastos no existen todavía. Los chips de arriba lo
 // mandaban a un muro; estos llevan a lo que sí funciona.
 const NEIGHBOR_CHIPS = [
-    { label: "Compara precios de mi lista del súper", icon: ShoppingCart },
+    QUICK_SHOPPING_CHIP,
     { label: "Necesito un gasfiter de confianza", icon: Wrench },
     { label: "Quiero vender algo a mis vecinos", icon: Store },
 ];
@@ -532,7 +534,9 @@ export default function CoCoChatPage() {
 
     const firstName = user?.name ? user.name.split(" ")[0] : "vecino/a";
     const neighborMode = user?.role === 'resident' && (user.communityManaged === false || user.residenceVerified === false);
-    const chips = user?.role === 'admin' ? ADMIN_CHIPS : neighborMode ? NEIGHBOR_CHIPS : CHIPS;
+    const chips = user?.role === 'admin' ? ADMIN_CHIPS
+        : neighborMode ? NEIGHBOR_CHIPS
+        : user?.role === 'resident' ? [...CHIPS, QUICK_SHOPPING_CHIP] : CHIPS;
 
     // Colores: tokens --cc-* para seguir el tema de la app (claro u oscuro).
     // Nunca bg-white con texto var(--cc-ink): en .dark ese texto es claro.

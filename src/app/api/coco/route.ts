@@ -29,6 +29,7 @@ import { SHOPPING_COMPARE_INTENT, latestShoppingListLink, recentSavedListId, sup
 import { supabaseAdmin } from '@/lib/supabase/supabaseAdmin';
 import { attachmentNote, ATTACHMENT_TOOLS, canAttachToProviders, chatAttachmentAvailable, currentChatAttachment, stashChatImage, withAttachmentPreviews } from '@/lib/coco/chatAttachments';
 import { recordUsageSignal } from '@/lib/coco/usageSignals';
+import { parseQuickShoppingQuote, quoteLatestSavedShoppingList } from '@/lib/coco/quickShoppingQuote';
 
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 // Un PDF escaneado que el modelo lee con visión (40 páginas) tarda más que un mensaje normal.
@@ -726,19 +727,6 @@ export async function POST(req: NextRequest) {
         const unitId = profile.unit_id || '';
         const communityId = profile.community_id || '';
         visualOwner = { communityId, userId };
-        // Cupo de CoCo antes del turno: al final se avisa si este turno cruzó el 50, 75 o 90 %.
-        // Nunca retrasa la respuesta: si la base tarda, se responde sin el dato.
-        const readAllowance = () => Promise.race([
-            getPersonAllowance({ communityId, userId, role: safeRole }).catch(() => null),
-            new Promise<null>(resolve => setTimeout(() => resolve(null), 800)),
-        ]);
-        const allowanceBefore = readAllowance();
-        const withAllowance = async (text: string) => {
-            const before = await allowanceBefore;
-            const after = await readAllowance();
-            const notice = allowanceNotice(before, after);
-            return { reply: notice ? `${text}\n\n_${notice}_` : text, ...(after ? { allowance: after } : {}) };
-        };
         visualCleanup = legalDocuments.flatMap(document => document.visualPdfPath ? [document.visualPdfPath] : []);
         // Solo el tema del mensaje, para los datos agregados de la administración. Nunca el texto.
         if (message) void recordUsageSignal({ communityId, userId, role: safeRole, channel: 'web', message });
@@ -750,13 +738,20 @@ export async function POST(req: NextRequest) {
         }
         const session = storedSession?.user_context.community_id === communityId ? storedSession : null;
         const recentConversation = session?.conversation.slice(-20) || [];
+        const pending = restorePendingActions(session);
+        const quickQuote = !resolutions && rawImages.length === 0 && rawDocuments.length === 0
+            && !attachmentNames.length && !attachmentFailures.length && !pending.length
+            && typeof body.message === 'string' && body.message.length <= 1000 && safeRole === 'resident'
+            && isToolAllowedForRole('optimize_shopping_list', safeRole)
+            ? parseQuickShoppingQuote(message)
+            : null;
 
         // Una lista concreta no necesita el modelo para convertirse en una accion
         // real. Se conserva la misma confirmacion y ejecucion auditada de CoCo.
-        if (!resolutions && !imageAttachment && !legalDocument && !attachmentFailures.length && !restorePendingActions(session).length
+        if (!resolutions && !imageAttachment && !legalDocument && !attachmentFailures.length && !pending.length
             && isToolAllowedForRole('save_shopping_list', safeRole)
             // "Compara mi lista: arroz, pan" pide precios: lo resuelve el modelo con compare_shopping_list.
-            && !SHOPPING_COMPARE_INTENT.test(message)) {
+            && !quickQuote && !SHOPPING_COMPARE_INTENT.test(message)) {
             const shoppingList = shoppingListFromConversation(message, recentConversation);
             if (shoppingList) {
                 const toolUseId = `shopping_${randomUUID()}`;
@@ -783,7 +778,7 @@ export async function POST(req: NextRequest) {
         // fallaba, se agotaba el presupuesto o la función se cortaba leyendo un
         // PDF, la persona volvía y su mensaje no estaba. Con acciones pendientes
         // no se agrega nada (el historial debe seguir terminando en el tool_use).
-        if (!resolutions && storedMessage && !restorePendingActions(session).length) {
+        if (!resolutions && storedMessage && !pending.length) {
             const baseConversation = session?.conversation || [];
             const userTurn = { role: 'user' as const, content: storedMessage };
             const pendingContext: SessionData['user_context'] = {
@@ -800,6 +795,44 @@ export async function POST(req: NextRequest) {
             }, false);
         }
 
+        // Solicitud explícita y de solo lectura: no invoca el agente ni sus
+        // fallbacks, no acepta resoluciones y no modifica listas, carritos o pedidos.
+        if (quickQuote) {
+            const started = performance.now();
+            const result = await quoteLatestSavedShoppingList(supabaseAdmin, userId, quickQuote);
+            await saveDeliveredTurn(selectedThreadKey, {
+                conversation: [...(session?.conversation || []), { role: 'user', content: storedMessage }, { role: 'assistant', content: result.reply }],
+                user_context: {
+                    ...session?.user_context,
+                    user_id: userId, community_id: communityId, role: safeRole, name: userName, channel: 'web',
+                    title: session?.user_context.title && session.user_context.title !== 'Nueva conversación'
+                        ? session.user_context.title : 'Comparación de supermercado',
+                },
+            }, false);
+            const timings = [
+                ['coco_quick_quote', performance.now() - started], ['saved_list', result.listMs],
+                ['catalog', result.catalogMs], ['optimizer', result.optimizerMs],
+            ] as const;
+            const headers = new Headers({
+                'Cache-Control': 'private, no-store',
+                'Server-Timing': timings.flatMap(([name, ms]) => ms === undefined ? [] : [name + ';dur=' + ms.toFixed(1)]).join(', '),
+            });
+            return NextResponse.json({ reply: result.reply } satisfies CoCoApiResponse, { headers });
+        }
+
+        // Cupo de CoCo antes del turno: al final se avisa si este turno cruzó el 50, 75 o 90 %.
+        // Nunca retrasa la respuesta: si la base tarda, se responde sin el dato.
+        const readAllowance = () => Promise.race([
+            getPersonAllowance({ communityId, userId, role: safeRole }).catch(() => null),
+            new Promise<null>(resolve => setTimeout(() => resolve(null), 800)),
+        ]);
+        const allowanceBefore = readAllowance();
+        const withAllowance = async (text: string) => {
+            const before = await allowanceBefore;
+            const after = await readAllowance();
+            const notice = allowanceNotice(before, after);
+            return { reply: notice ? `${text}\n\n_${notice}_` : text, ...(after ? { allowance: after } : {}) };
+        };
         if (resolutions && !process.env.OPENAI_API_KEY && !process.env.ANTHROPIC_API_KEY && !restorePendingActions(session).length) {
             return NextResponse.json(
                 { reply: 'No pude confirmar la acción porque el motor principal no está disponible en este momento. Intenta de nuevo en unos segundos.' },

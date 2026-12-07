@@ -619,7 +619,7 @@ export function buildBasketComparison(
 
     return {
       store,
-      channelType: WHOLESALE_STORES.has(store) ? 'wholesale' : 'retail',
+      channelType: WHOLESALE_STORES.has(store) ? 'wholesale' as const : 'retail' as const,
       items: pricedItems,
       subtotal,
       coveredCount: pricedItems.length,

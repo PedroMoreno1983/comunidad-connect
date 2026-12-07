@@ -271,6 +271,7 @@ export async function comparePersistedSupermarkets(
   terms: string[],
   requestedQuantities: Record<string, number> = {},
   requestedUnits: Record<string, SupermarketMeasurementUnit | undefined> = {},
+  { freshOnly = false }: { freshOnly?: boolean } = {},
 ) {
   const freshCutoff = new Date(Date.now() - FRESH_PRICE_AGE_MS).toISOString();
   const staleCutoff = new Date(Date.now() - STALE_PRICE_AGE_MS).toISOString();
@@ -282,7 +283,9 @@ export async function comparePersistedSupermarkets(
       await ilikeTermRows(term, freshCutoff, requestedUnits[term]),
     ] as const)));
 
-  const gapTerms = termsMissingAnyStore(rowsByTerm, terms);
+  // La cotización rápida no consulta tiendas externas ni actualiza el catálogo.
+  // Usa solo la ventana reciente de la base y deja lo incompleto al comparador.
+  const gapTerms = freshOnly ? [] : termsMissingAnyStore(rowsByTerm, terms);
   if (gapTerms.length > 0) {
     const staleBatch = await fetchBatchSupermarketRows(gapTerms, staleCutoff, requestedUnits);
     if (staleBatch) {
@@ -302,8 +305,8 @@ export async function comparePersistedSupermarkets(
 
   // Mismo GTIN en otras cadenas antes de salir a buscar en vivo: el nombre de
   // Lider o aCuenta no calza con el de Santa Isabel, pero el código sí.
-  rowsByTerm = await attachSameProductRows(rowsByTerm, terms, staleCutoff, PRODUCT_COLUMNS);
-  if (termsMissingAnyStore(rowsByTerm, terms).length > 0) {
+  rowsByTerm = await attachSameProductRows(rowsByTerm, terms, freshOnly ? freshCutoff : staleCutoff, PRODUCT_COLUMNS);
+  if (!freshOnly && termsMissingAnyStore(rowsByTerm, terms).length > 0) {
     rowsByTerm = await fillLiveGaps(rowsByTerm, terms, requestedUnits);
   }
 
