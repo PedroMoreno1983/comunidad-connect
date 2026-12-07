@@ -61,6 +61,7 @@ export const COCO_TOOL_POLICY: Record<string, CoCoToolPolicy> = {
     search_parking: { roles: 'resident', risk: 'read', neighborBlocked: true, module: 'parking' },
     get_my_storage: { roles: 'resident', risk: 'read', neighborBlocked: true, module: 'parking' },
     compare_shopping_list: { roles: 'resident', residentOnly: true, risk: 'read' },
+    optimize_shopping_list: { roles: 'resident', residentOnly: true, risk: 'read' },
     // Publicar y pedir un servicio quedan a nombre de la persona y otros los ven
     // (vecinos, el proveedor): se confirman siempre, también en el Agent Center.
     publish_marketplace_item: { roles: 'resident', residentOnly: true, writes: true, risk: 'write_high' },

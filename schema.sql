@@ -1962,6 +1962,8 @@ ALTER TABLE public.supermarket_products
 CREATE TABLE IF NOT EXISTS public.supermarket_store_policies (
   store TEXT PRIMARY KEY,
   minimum_order INTEGER,
+  delivery_fee INTEGER,
+  free_delivery_from INTEGER,
   source TEXT,
   observed_at TIMESTAMPTZ,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -7786,3 +7788,39 @@ EXECUTE FUNCTION public.prune_resident_utility_receipts();
 
 -- Asesor de salud: cuánto devuelve cada plan por prestación frecuente (migración 20261206010000).
 ALTER TABLE IF EXISTS public.health_plans ADD COLUMN IF NOT EXISTS benefits JSONB CHECK (benefits IS NULL OR jsonb_typeof(benefits) = 'object');
+
+-- Optimizador de canasta de CoCo (migración 20261207030000): despacho por tienda
+-- y registro de cada optimización con su ahorro.
+ALTER TABLE IF EXISTS public.supermarket_store_policies
+  ADD COLUMN IF NOT EXISTS delivery_fee INTEGER,
+  ADD COLUMN IF NOT EXISTS free_delivery_from INTEGER;
+
+CREATE TABLE IF NOT EXISTS public.supermarket_basket_optimizations (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  community_id UUID,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  requested_count INTEGER NOT NULL CHECK (requested_count >= 0),
+  covered_count INTEGER NOT NULL CHECK (covered_count >= 0),
+  store_count INTEGER NOT NULL CHECK (store_count >= 0),
+  max_stores INTEGER NOT NULL CHECK (max_stores BETWEEN 1 AND 10),
+  total INTEGER NOT NULL CHECK (total >= 0),
+  items_total INTEGER NOT NULL CHECK (items_total >= 0),
+  delivery_total INTEGER NOT NULL CHECK (delivery_total >= 0),
+  delivery_estimated BOOLEAN NOT NULL DEFAULT false,
+  stores TEXT[] NOT NULL DEFAULT '{}',
+  best_single_store TEXT,
+  best_single_total INTEGER CHECK (best_single_total IS NULL OR best_single_total >= 0),
+  savings INTEGER CHECK (savings IS NULL OR savings >= 0),
+  proven_optimal BOOLEAN NOT NULL,
+  constraints JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(constraints) = 'object')
+);
+
+ALTER TABLE public.supermarket_basket_optimizations ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "supermarket_basket_optimizations_own_read" ON public.supermarket_basket_optimizations;
+CREATE POLICY "supermarket_basket_optimizations_own_read"
+  ON public.supermarket_basket_optimizations
+  FOR SELECT
+  TO authenticated
+  USING (user_id = (SELECT auth.uid()));

@@ -28,6 +28,24 @@ export const SUPERMARKET_TOOL_DEFINITIONS = [
         },
     },
     {
+        name: 'optimize_shopping_list',
+        description: 'Arma la compra de menor costo total para la lista del usuario, repartiéndola entre supermercados si conviene: suma precios de productos equivalentes, despacho por tienda y pedido mínimo, y respeta presupuesto, tiendas permitidas y cosas a evitar. Devuelve qué comprar en cada tienda, el total, el ahorro contra la mejor tienda única y lo que no se encontró. Úsala cuando pida "lo más barato posible", "repartir entre supermercados", un presupuesto o restricciones ("sin azúcar", "solo Lider y Jumbo"). Para comparar tienda por tienda usa compare_shopping_list. Solo lectura.',
+        input_schema: {
+            type: 'object' as const,
+            properties: {
+                list_id: { type: 'string', description: 'ID de una lista guardada (lo devuelve save_shopping_list).' },
+                body: { type: 'string', description: 'Productos y cantidades, si aún no la guardó.' },
+                max_stores: { type: 'integer', description: 'Máximo de supermercados entre los que repartir la compra (1 a 4). Por defecto 2.' },
+                budget: { type: 'integer', description: 'Presupuesto total en pesos, si lo dio.' },
+                avoid: { type: 'string', description: 'Ingredientes o atributos a evitar, separados por comas: "azúcar", "lactosa". Un producto que dice "sin azúcar" no se excluye por "azúcar".' },
+                stores: { type: 'string', description: 'Solo estos supermercados, separados por comas, si los pidió.' },
+                delivery_fee: { type: 'integer', description: 'Costo de despacho por tienda en pesos, si el usuario lo sabe. Sin él se usa un estimado.' },
+                scale: { type: 'integer', description: 'Multiplica todas las cantidades (1 a 10), por ejemplo si la lista es por persona y compra para 4.' },
+            },
+            required: [],
+        },
+    },
+    {
         name: 'save_shopping_list',
         description: 'Guarda la lista personal de supermercado del usuario autenticado en Convive. No compra productos ni cobra dinero. Requiere confirmación. Después de guardarla, ofrece compararla con compare_shopping_list.',
         input_schema: {
