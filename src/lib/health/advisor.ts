@@ -11,8 +11,9 @@ import {
 } from './pricing';
 import { FALLBACK_UF, HEALTH_DISCLAIMER, HEALTH_SOURCES, ISAPRES, isapreInfo } from './rules';
 import { normalizeHealthPlanName } from './catalogText';
-import { readHealthClinicSelection } from './clinicCoverage';
+import { matchHealthClinicCoverage, readHealthClinicSelection } from './clinicCoverage';
 import { filterHealthComparisonGoal } from './comparisonGoal';
+import { healthHouseholdNotices } from './notices';
 
 /**
  * Asesor de salud del lado del servidor: lee los planes que carga
@@ -269,6 +270,10 @@ export async function buildHealthAdvice(input: HealthAdvisorInput): Promise<Heal
     const fonasa = fonasaQuote(input.taxableIncome, dependents, uf.value);
     const rank = filterHealthComparisonGoal(quotes, current, reportedClp, fonasa.monthlyClp, input);
     const alternatives = rank?.alternatives ?? pickAlternatives(quotes, current, legalClp, uf.value, input.usage, reportedClp);
+    const clinicScoped = input.goal === 'clinic' && Boolean(input.clinicId);
+    const noticeCandidates = clinicScoped && input.clinicId
+        ? quotes.filter(quote => matchHealthClinicCoverage(input.clinicId!, quote.plan))
+        : quotes;
     const fonasaWithInsurance = fonasaInsuranceScenarios(input, uf.value);
     const { data: load } = await supabaseAdmin.from('health_data_loads').select('period').order('loaded_at', { ascending: false }).limit(1).maybeSingle();
     return {
@@ -283,6 +288,18 @@ export async function buildHealthAdvice(input: HealthAdvisorInput): Promise<Heal
         fonasa,
         fonasaWithInsurance,
         verdict: verdictFor(current, reportedClp, alternatives, legalClp, input.usage),
+        notices: healthHouseholdNotices({
+            beneficiaries: input.beneficiaries,
+            onIsapre: input.baselineSystem === 'isapre' || Boolean(current),
+            plan: current?.plan ?? null,
+            ufValue: uf.value,
+            candidates: noticeCandidates,
+            current,
+            reportedClp,
+            usage: input.usage,
+            todayYearMonth: chileDate().slice(0, 7),
+            clinicScoped,
+        }),
         dataPeriod: load?.period ?? null,
         sources: [...HEALTH_SOURCES],
         disclaimer: HEALTH_DISCLAIMER + (uf.fallback ? ` UF de respaldo del ${uf.date}: no pudimos leer la del día.` : ''),
