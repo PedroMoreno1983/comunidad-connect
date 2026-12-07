@@ -466,3 +466,74 @@ export interface ShoppingReviewResponse {
     error?: string;
     items?: ShoppingTermReview[];
 }
+
+/**
+ * Optimizador de canasta (basketOptimizer.ts): arma la compra de menor costo
+ * total repartiendo la lista entre cadenas, con despacho y pedido mínimo.
+ */
+export interface BasketOptimizerOption {
+  store: string;
+  /** Lo que cuesta cubrir el pedido completo de ese producto en esa tienda. */
+  lineTotal: number;
+}
+
+export interface BasketOptimizerRequest<T extends BasketOptimizerOption = BasketOptimizerOption> {
+  term: string;
+  /** Equivalentes ya validados, a lo más uno por tienda (si hay más, gana el más barato). */
+  options: T[];
+}
+
+export interface BasketOptimizerStoreRule {
+  store: string;
+  minimumOrder?: number;
+  /** Costo de despacho conocido. Sin él se usa el estimado de la configuración. */
+  deliveryFee?: number;
+  /** Despacho gratis desde este subtotal. */
+  freeDeliveryFrom?: number;
+}
+
+export interface BasketOptimizerSettings {
+  /** Máximo de cadenas en que se reparte la compra. */
+  maxStores: number;
+  /** Despacho supuesto para una tienda sin costo conocido. */
+  defaultDeliveryFee: number;
+  /** Solo estas tiendas, si se indica. */
+  allowedStores?: string[];
+  budget?: number;
+  /** Nodos de la búsqueda exacta por combinación de tiendas (por defecto 150.000). */
+  searchNodeBudget?: number;
+}
+
+export interface BasketOptimizerStorePlan<T extends BasketOptimizerOption = BasketOptimizerOption> {
+  store: string;
+  items: Array<T & { requestedTerm: string }>;
+  subtotal: number;
+  deliveryFee: number;
+  /** El despacho es el estimado por defecto, no uno conocido de la tienda. */
+  deliveryEstimated: boolean;
+  minimumOrder?: number;
+  total: number;
+}
+
+export interface BasketOptimizerPlan<T extends BasketOptimizerOption = BasketOptimizerOption> {
+  status: 'complete' | 'partial' | 'empty';
+  stores: BasketOptimizerStorePlan<T>[];
+  coveredTerms: string[];
+  unresolvedTerms: string[];
+  itemsTotal: number;
+  deliveryTotal: number;
+  total: number;
+}
+
+export interface BasketOptimizerResult<T extends BasketOptimizerOption = BasketOptimizerOption> {
+  plan: BasketOptimizerPlan<T>;
+  /** La mejor compra en una sola tienda, para medir el ahorro. */
+  bestSingleStore: BasketOptimizerPlan<T> | null;
+  /** Ahorro contra la mejor tienda única que cubre lo mismo; null si ninguna lo cubre. */
+  savingsVsBestSingleStore: number | null;
+  budget: { limit: number; withinBudget: boolean; overBy: number } | null;
+  /** La búsqueda exacta terminó: no hay una compra más barata con estas reglas. */
+  provenOptimal: boolean;
+  /** Combinaciones de tiendas evaluadas. */
+  evaluatedCombinations: number;
+}

@@ -4,7 +4,7 @@ import 'server-only';
  * Ejecutores de herramientas de CoCo: supermarket. Movidos tal cual desde el switch
  * de executeTool (21-11-2026). Devuelven NOT_HANDLED si la herramienta no es de este dominio.
  */
-import { compareShoppingListForUser, supermarketListLink } from '../../shoppingTools';
+import { compareShoppingListForUser, optimizeShoppingListForUser, supermarketListLink } from '../../shoppingTools';
 import { PUBLIC_SITE_URL } from '@/lib/config';
 import { supabaseAdmin } from '@/lib/supabase/supabaseAdmin';
 import { SUPERMARKET_STORES } from '@/lib/supermarket/basket';
@@ -22,6 +22,14 @@ export async function executeSupermarketTool(name: string, input: Record<string,
                 // Por WhatsApp un enlace relativo no se puede abrir: va con el dominio.
                 return compareShoppingListForUser(
                     supabaseAdmin, userCtx.user_id, { list_id: input.list_id, body: input.body },
+                    userCtx.channel === 'whatsapp' ? PUBLIC_SITE_URL : '',
+                );
+            }
+
+            case 'optimize_shopping_list': {
+                if (!userCtx.user_id) return forbidden('No pude identificarte.');
+                return optimizeShoppingListForUser(
+                    supabaseAdmin, userCtx.user_id, input,
                     userCtx.channel === 'whatsapp' ? PUBLIC_SITE_URL : '',
                 );
             }
