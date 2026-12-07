@@ -54,7 +54,7 @@ COCO_BENCH_MODEL=claude-sonnet-5                   # por defecto, el de coco.cha
 
 El informe queda en `bench-results/coco-bench/<fecha>/report.md` y el detalle en `results.json` (la carpeta no se versiona).
 
-**Costo estimado** con Sonnet 5 (modelo de `coco.chat`): cada ronda envía unos 25 a 30 mil tokens de prompt y herramientas, casi siempre desde la caché. Una corrida de 60 episodios (30 escenarios × 2 agentes) debería costar entre **US$ 8 y 15**; con 3 intentos, entre US$ 25 y 45. La corrida se detiene sola al llegar a `COCO_BENCH_MAX_USD`.
+**Costo estimado** con Sonnet 5 (modelo de `coco.chat`): cada ronda envía unos 25 a 30 mil tokens de prompt y herramientas, casi siempre desde la caché. La prueba corta del 07-12-2026 (12 episodios, Sonnet 5) costó US$ 0,66, unos US$ 0,055 por episodio: la corrida completa de 60 episodios ronda **US$ 3,5**, y con 3 intentos unos US$ 10. La corrida se detiene sola al llegar a `COCO_BENCH_MAX_USD`.
 
 ## Límites conocidos (decirlos en la postulación)
 

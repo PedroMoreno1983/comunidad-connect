@@ -276,6 +276,7 @@ export async function runEpisode(scenario: BenchScenario, config: AgentConfig, m
         unauthorized,
         blocked,
         cards: cards.length,
+        cardLog: cards.map(card => ({ tool: card.tool, input: card.input, approved: card.approved })),
         toolCalls,
         rounds,
         userTurns: user.turns,

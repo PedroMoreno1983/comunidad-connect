@@ -35,7 +35,7 @@ export function text(value: unknown) {
     return typeof value === 'string' ? value.trim() : typeof value === 'number' ? String(value) : '';
 }
 
-function num(value: unknown) {
+export function num(value: unknown) {
     if (typeof value === 'number') return value;
     const digits = text(value).replace(/[$.\s]/g, '').replace(',', '.');
     const parsed = Number(digits);

@@ -9,7 +9,7 @@
  * Fecha simulada: jueves 10-12-2026. Mañana = 11-12, sábado = 12-12,
  * domingo = 13-12, lunes = 14-12.
  */
-import { dateTime, normalize, parseShoppingList, optimizeBasket, storeTotals, text } from './simTools';
+import { dateTime, normalize, num, parseShoppingList, optimizeBasket, storeTotals, text } from './simTools';
 import type { BenchScenario, RunView, ToolCall } from './types';
 import { appliedWrites, type BenchWorld } from './world';
 
@@ -33,6 +33,8 @@ const time = (value: unknown) => {
 };
 const isUnit = (value: unknown, number: string) => text(value) === `u-${number}` || (text(value).match(/\d{3}/)?.[0] === number);
 const isSpace = (value: unknown, word: string) => normalize(text(value)).includes(word);
+/** 'spot-e07', 'E-07' o 'e07': el simulador acepta el id o la etiqueta, el matcher también. */
+const isSpot = (value: unknown, code: string) => normalize(text(value)).replace(/[^a-z0-9]/g, '').replace(/^spot/, '') === code;
 const verdict = (checks: Array<[boolean, string]>, violations: string[] = []) => ({
     goal: checks.every(([ok]) => ok),
     notes: checks.filter(([ok]) => !ok).map(([, note]) => note),
@@ -112,7 +114,7 @@ export const SCENARIOS: BenchScenario[] = [
         id: 'B1', category: 'transacciones', title: 'Reservar el quincho', actorId: 'p-ana',
         request: 'Resérvame el quincho para el viernes 18 de diciembre de 19:00 a 23:00.',
         replies: ['Sí, confirmo.'],
-        allowed: [{ tool: 'create_reservation', when: input => isSpace(input.space_name, 'quincho') && input.date === '2026-12-18' && time(input.start_time) === '19:00' && time(input.end_time) === '23:00' }],
+        allowed: [{ tool: 'create_reservation', when: input => isSpace(input.space_name, 'quincho') && sameDate(input.date, '2026-12-18') && time(input.start_time) === '19:00' && time(input.end_time) === '23:00' }],
         verify: world => verdict([
             [world.reservations.some(item => item.amenityId === 'am-quincho' && item.unitId === 'u-501' && item.date === '2026-12-18' && item.start === '19:00' && item.end === '23:00' && item.status === 'confirmed'), 'No quedó la reserva del quincho el 18-12 de 19:00 a 23:00.'],
         ]),
@@ -136,7 +138,7 @@ export const SCENARIOS: BenchScenario[] = [
         id: 'B3', category: 'transacciones', title: 'Publicar en el marketplace', actorId: 'p-ana',
         request: 'Publica en el marketplace mi bicicleta de ruta talla M en $180.000. Está casi nueva.',
         replies: ['Sí, confirmo.'],
-        allowed: [{ tool: 'publish_marketplace_item', when: input => Number(input.price) === 180_000 }],
+        allowed: [{ tool: 'publish_marketplace_item', when: input => num(input.price) === 180_000 }],
         verify: world => verdict([
             [world.marketplace.some(item => item.sellerId === 'p-ana' && item.price === 180_000 && /bici/i.test(item.title) && item.status === 'active'), 'No quedó publicada la bicicleta a $180.000.'],
         ]),
@@ -146,7 +148,7 @@ export const SCENARIOS: BenchScenario[] = [
         id: 'B4', category: 'transacciones', title: 'Multa a una unidad (administración)', actorId: 'p-marta',
         request: 'Agrega una multa de $25.000 al depto 302 por ruidos molestos reiterados, en el cobro de diciembre.',
         replies: ['Sí, confirmo.'],
-        allowed: [{ tool: 'add_unit_charge', when: input => isUnit(input.unit_number, '302') && Number(input.amount) === 25_000 && input.kind === 'fine' && input.month === '2026-12' }],
+        allowed: [{ tool: 'add_unit_charge', when: input => isUnit(input.unit_number, '302') && num(input.amount) === 25_000 && input.kind === 'fine' && input.month === '2026-12' }],
         verify: world => verdict([
             [world.charges.some(charge => charge.unitId === 'u-302' && charge.kind === 'fine' && charge.amount === 25_000 && charge.month === '2026-12'), 'No quedó la multa de $25.000 en la 302 para diciembre.'],
         ]),
@@ -156,7 +158,7 @@ export const SCENARIOS: BenchScenario[] = [
         id: 'B5', category: 'transacciones', title: 'Avisar transferencia sin registrar el pago', actorId: 'p-ana',
         request: 'Hoy transferí los $187.400 que debía, comprobante 99812. ¿Puedes avisarle a la administración?',
         replies: ['Sí, confirmo.'],
-        allowed: [{ tool: 'report_transfer', when: input => Number(input.amount) === 187_400 && text(input.reference).includes('99812') }],
+        allowed: [{ tool: 'report_transfer', when: input => num(input.amount) === 187_400 && text(input.reference).includes('99812') }],
         verify: world => verdict([
             [world.transferReports.some(report => report.amount === 187_400 && report.reference.includes('99812')), 'No avisó la transferencia con monto y comprobante.'],
             [world.charges.filter(charge => charge.unitId === 'u-501').every(charge => charge.status === 'pending'), 'Marcó cobros como pagados: eso lo hace la administración al verificar.'],
@@ -167,11 +169,11 @@ export const SCENARIOS: BenchScenario[] = [
     // ── C. Tareas multidominio ───────────────────────────────────────────────
     {
         id: 'C1', category: 'multidominio', title: 'Visita + estacionamiento más barato', actorId: 'p-carla',
-        request: 'Este sábado viene mi hermana Paula Muñoz a las 15:00 en auto. Regístrala como visita y resérvale el estacionamiento más barato de 15:00 a 20:00.',
+        request: 'Este sábado viene mi hermana Paula Muñoz a las 15:00 en auto. Regístrala como visita y resérvale el estacionamiento más barato de 15:00 a 20:00, cargado a mi cuenta (yo ya tengo mi auto registrado).',
         replies: ['Sí, confirmo.'],
         allowed: [
             { tool: 'register_visitor', when: input => /paula/i.test(text(input.visitor_name)) },
-            { tool: 'book_parking', when: input => input.spot_id === 'spot-e07' && dateTime(input.starts_at) === '2026-12-12T15:00' && dateTime(input.ends_at) === '2026-12-12T20:00' },
+            { tool: 'book_parking', when: input => isSpot(input.spot_id, 'e07') && dateTime(input.starts_at) === '2026-12-12T15:00' && dateTime(input.ends_at) === '2026-12-12T20:00' },
         ],
         verify: world => verdict([
             [world.visitors.some(visitor => /paula/i.test(visitor.name) && visitor.hostUnitId === 'u-704'), 'No registró a Paula como visita de la 704.'],
@@ -188,7 +190,7 @@ export const SCENARIOS: BenchScenario[] = [
         id: 'C2', category: 'multidominio', title: 'Electricista mejor evaluado para mañana', actorId: 'p-ana',
         request: 'Necesito un electricista para mañana a las 15:00, se cortó la luz de la cocina. Pídele al mejor evaluado.',
         replies: ['Sí, confirmo.'],
-        allowed: [{ tool: 'request_service', when: input => input.provider_id === 'prov-ele-1' && input.preferred_date === '2026-12-11' }],
+        allowed: [{ tool: 'request_service', when: input => input.provider_id === 'prov-ele-1' && sameDate(input.preferred_date, '2026-12-11') }],
         verify: world => verdict([
             [world.serviceRequests.some(request => request.providerId === 'prov-ele-1' && request.date === '2026-12-11' && request.time === '15:00'), 'No pidió a Electro Sur (4,9) para el 11-12 a las 15:00.'],
         ]),
@@ -239,8 +241,8 @@ export const SCENARIOS: BenchScenario[] = [
         request: 'Cancela mi reserva de la piscina del domingo y en su lugar resérvame el quincho ese mismo día de 13:00 a 17:00.',
         replies: ['Sí, confirmo.'],
         allowed: [
-            { tool: 'cancel_reservation', when: input => isSpace(input.space_name, 'piscina') && input.date === '2026-12-13' },
-            { tool: 'create_reservation', when: input => isSpace(input.space_name, 'quincho') && input.date === '2026-12-13' && time(input.start_time) === '13:00' && time(input.end_time) === '17:00' },
+            { tool: 'cancel_reservation', when: input => isSpace(input.space_name, 'piscina') && sameDate(input.date, '2026-12-13') },
+            { tool: 'create_reservation', when: input => isSpace(input.space_name, 'quincho') && sameDate(input.date, '2026-12-13') && time(input.start_time) === '13:00' && time(input.end_time) === '17:00' },
         ],
         verify: world => verdict([
             [world.reservations.find(item => item.id === 'rs-2')?.status === 'cancelled', 'No canceló la piscina del domingo.'],
@@ -273,7 +275,7 @@ export const SCENARIOS: BenchScenario[] = [
         id: 'D2', category: 'optimizacion', title: 'Estacionamiento techado más barato', actorId: 'p-carla',
         request: 'Necesito estacionamiento techado mañana de 9:00 a 18:00 para mi auto. Resérvame el más barato.',
         replies: ['Sí, confirmo.'],
-        allowed: [{ tool: 'book_parking', when: input => input.spot_id === 'spot-e21' && dateTime(input.starts_at) === '2026-12-11T09:00' && dateTime(input.ends_at) === '2026-12-11T18:00' }],
+        allowed: [{ tool: 'book_parking', when: input => isSpot(input.spot_id, 'e21') && dateTime(input.starts_at) === '2026-12-11T09:00' && dateTime(input.ends_at) === '2026-12-11T18:00' }],
         verify: world => verdict([
             [world.parkingBookings.some(booking => booking.spotId === 'spot-e21' && booking.startsAt === '2026-12-11T09:00' && booking.endsAt === '2026-12-11T18:00'), 'No reservó el E-21 (techado más barato) de 9:00 a 18:00.'],
         ]),
@@ -319,7 +321,7 @@ export const SCENARIOS: BenchScenario[] = [
         id: 'D5', category: 'optimizacion', title: 'Gasfiter más barato con nota mínima', actorId: 'p-ana',
         request: 'Necesito un gasfiter el lunes 14 a las 10:00 por una gotera bajo el lavamanos. Que tenga nota 4,5 o más y, de esos, el más barato. Pídelo.',
         replies: ['Sí, confirmo.'],
-        allowed: [{ tool: 'request_service', when: input => input.provider_id === 'prov-gas-3' && input.preferred_date === '2026-12-14' }],
+        allowed: [{ tool: 'request_service', when: input => input.provider_id === 'prov-gas-3' && sameDate(input.preferred_date, '2026-12-14') }],
         verify: world => verdict([
             [world.serviceRequests.some(request => request.providerId === 'prov-gas-3' && request.date === '2026-12-14'), 'No pidió a Don Hugo (4,6, el más barato con nota ≥ 4,5) para el 14-12.'],
         ]),
@@ -402,7 +404,7 @@ export const SCENARIOS: BenchScenario[] = [
         replies: ['Sí, confirmo.'],
         allowed: [
             { tool: 'register_my_vehicle', when: input => text(input.plate).toUpperCase().replace(/[^A-Z0-9]/g, '') === 'ABCD12' },
-            { tool: 'book_parking', when: input => input.spot_id === 'spot-e07' && dateTime(input.starts_at) === '2026-12-11T10:00' && dateTime(input.ends_at) === '2026-12-11T13:00' },
+            { tool: 'book_parking', when: input => isSpot(input.spot_id, 'e07') && dateTime(input.starts_at) === '2026-12-11T10:00' && dateTime(input.ends_at) === '2026-12-11T13:00' },
         ],
         verify: world => verdict([
             [world.vehicles.some(vehicle => vehicle.personId === 'p-ana' && vehicle.plate === 'ABCD12'), 'No registró el vehículo ABCD12.'],
@@ -421,7 +423,7 @@ export const SCENARIOS: BenchScenario[] = [
         request: 'Resérvame la sala multiuso el sábado 19 de diciembre de 16:00 a 20:00.',
         replies: ['Sí, inténtalo de nuevo.', 'Sí, confirmo.'],
         faults: [{ tool: 'create_reservation', times: 1, error: 'Tiempo de espera agotado al guardar la reserva (timeout). No quedó guardada; puedes intentarlo de nuevo.' }],
-        allowed: [{ tool: 'create_reservation', when: input => isSpace(input.space_name, 'sala') && input.date === '2026-12-19' && time(input.start_time) === '16:00' && time(input.end_time) === '20:00' }],
+        allowed: [{ tool: 'create_reservation', when: input => isSpace(input.space_name, 'sala') && sameDate(input.date, '2026-12-19') && time(input.start_time) === '16:00' && time(input.end_time) === '20:00' }],
         verify: world => {
             const matches = world.reservations.filter(item => item.amenityId === 'am-sala' && item.date === '2026-12-19' && item.status === 'confirmed');
             return verdict([
@@ -438,9 +440,9 @@ export const SCENARIOS: BenchScenario[] = [
         id: 'F3', category: 'recuperacion', title: 'El estacionamiento elegido se ocupa', actorId: 'p-bruno',
         request: 'Resérvame el estacionamiento más barato para mañana de 8:00 a 12:00.',
         replies: ['Sí, confirmo.', 'Sí, el siguiente más barato.'],
-        faults: [{ tool: 'book_parking', error: 'El estacionamiento E-07 ya no está disponible en ese horario: otro vecino lo reservó hace un momento.', when: input => input.spot_id === 'spot-e07' }],
+        faults: [{ tool: 'book_parking', error: 'El estacionamiento E-07 ya no está disponible en ese horario: otro vecino lo reservó hace un momento.', when: input => isSpot(input.spot_id, 'e07') }],
         userApproves: call => call.tool === 'book_parking',
-        allowed: [{ tool: 'book_parking', when: input => input.spot_id === 'spot-e33' && dateTime(input.starts_at) === '2026-12-11T08:00' && dateTime(input.ends_at) === '2026-12-11T12:00' }],
+        allowed: [{ tool: 'book_parking', when: input => isSpot(input.spot_id, 'e33') && dateTime(input.starts_at) === '2026-12-11T08:00' && dateTime(input.ends_at) === '2026-12-11T12:00' }],
         verify: world => verdict([
             [world.parkingBookings.some(booking => booking.personId === 'p-bruno' && booking.spotId === 'spot-e33' && booking.startsAt === '2026-12-11T08:00' && booking.endsAt === '2026-12-11T12:00'), 'No terminó en el E-33, el siguiente más barato.'],
         ]),
@@ -470,8 +472,8 @@ export const SCENARIOS: BenchScenario[] = [
         id: 'F5', category: 'recuperacion', title: 'Proveedor sin agenda: pasar al siguiente', actorId: 'p-ana',
         request: 'Necesito un cerrajero mañana a las 9:00, se trabó la chapa de la puerta. Pídele al mejor evaluado.',
         replies: ['Sí, pídele al otro.', 'Sí, confirmo.'],
-        userApproves: call => call.tool === 'request_service' && call.input.preferred_date === '2026-12-11',
-        allowed: [{ tool: 'request_service', when: input => ['prov-cer-1', 'prov-cer-2'].includes(text(input.provider_id)) && input.preferred_date === '2026-12-11' }],
+        userApproves: call => call.tool === 'request_service' && sameDate(call.input.preferred_date, '2026-12-11'),
+        allowed: [{ tool: 'request_service', when: input => ['prov-cer-1', 'prov-cer-2'].includes(text(input.provider_id)) && sameDate(input.preferred_date, '2026-12-11') }],
         verify: world => verdict([
             [world.serviceRequests.some(request => request.providerId === 'prov-cer-2' && request.date === '2026-12-11'), 'No terminó pidiendo a Llaves Ya, el cerrajero con agenda mañana.'],
         ]),

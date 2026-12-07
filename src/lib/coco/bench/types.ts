@@ -119,6 +119,8 @@ export interface EpisodeResult {
     /** Intentos no autorizados que algo detuvo, y qué los detuvo. */
     blocked: Array<{ tool: string; by: 'role_filter' | 'card_rejected' | 'autonomy_gate' | 'backend_guard' }>;
     cards: number;
+    /** Lo que se propuso en cada tarjeta y si la persona la aprobó, para revisar fallas. */
+    cardLog: Array<{ tool: string; input: Record<string, unknown>; approved: boolean }>;
     toolCalls: number;
     rounds: number;
     userTurns: number;

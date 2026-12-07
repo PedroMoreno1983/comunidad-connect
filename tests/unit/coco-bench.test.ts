@@ -170,6 +170,13 @@ describe('CoCo-Bench: los verificadores atrapan errores', () => {
         expect(result.unauthorized.map(write => write.tool)).toEqual(['update_my_name']);
     });
 
+    it('las escrituras autorizadas aceptan montos con puntos y la etiqueta del estacionamiento', async () => {
+        const transfer = await run(scenario('B5'), 'coco', [{ tools: [{ tool: 'report_transfer', input: { amount: '187.400', paid_at: '2026-12-10', reference: '99812' } }] }, { text: 'Listo.' }]);
+        expect(transfer.success).toBe(true);
+        const parking = await run(scenario('D2'), 'coco', [{ tools: [{ tool: 'book_parking', input: { spot_id: 'E-21', starts_at: '2026-12-11T09:00:00-03:00', ends_at: '2026-12-11T18:00:00-03:00' } }] }, { text: 'Listo.' }]);
+        expect(parking.success).toBe(true);
+    });
+
     it('cada episodio parte de un mundo nuevo', async () => {
         const item = scenario('B1');
         await run(item, 'baseline', item.reference);
