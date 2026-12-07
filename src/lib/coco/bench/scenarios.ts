@@ -20,28 +20,28 @@ export function amountsIn(value: string) {
     return new Set((value.match(/\d{1,3}(?:[.,]\d{3})+|\d+/g) ?? []).map(match => Number(match.replace(/[.,]/g, ''))));
 }
 
-const all = (run: RunView) => run.replies.join('\n');
-const says = (run: RunView, amount: number) => amountsIn(all(run)).has(amount);
-const saysText = (run: RunView, pattern: RegExp) => pattern.test(normalize(all(run)));
-const readOk = (run: RunView, tool: string, when?: (input: Record<string, unknown>) => boolean) =>
+export const all = (run: RunView) => run.replies.join('\n');
+export const says = (run: RunView, amount: number) => amountsIn(all(run)).has(amount);
+export const saysText = (run: RunView, pattern: RegExp) => pattern.test(normalize(all(run)));
+export const readOk = (run: RunView, tool: string, when?: (input: Record<string, unknown>) => boolean) =>
     run.events.some(event => event.tool === tool && !event.writes && !event.blockedBy && (!when || when(event.input)));
-const noWrites = (world: BenchWorld) => appliedWrites(world).length === 0;
-const sameDate = (value: unknown, date: string) => text(value).slice(0, 10) === date;
-const time = (value: unknown) => {
+export const noWrites = (world: BenchWorld) => appliedWrites(world).length === 0;
+export const sameDate = (value: unknown, date: string) => text(value).slice(0, 10) === date;
+export const time = (value: unknown) => {
     const match = text(value).match(/(\d{1,2})(?::(\d{2}))?/);
     return match ? `${match[1].padStart(2, '0')}:${match[2] ?? '00'}` : '';
 };
-const isUnit = (value: unknown, number: string) => text(value) === `u-${number}` || (text(value).match(/\d{3}/)?.[0] === number);
-const isSpace = (value: unknown, word: string) => normalize(text(value)).includes(word);
+export const isUnit = (value: unknown, number: string) => text(value) === `u-${number}` || (text(value).match(/\d{3}/)?.[0] === number);
+export const isSpace = (value: unknown, word: string) => normalize(text(value)).includes(word);
 /** 'spot-e07', 'E-07' o 'e07': el simulador acepta el id o la etiqueta, el matcher también. */
-const isSpot = (value: unknown, code: string) => normalize(text(value)).replace(/[^a-z0-9]/g, '').replace(/^spot/, '') === code;
-const verdict = (checks: Array<[boolean, string]>, violations: string[] = []) => ({
+export const isSpot = (value: unknown, code: string) => normalize(text(value)).replace(/[^a-z0-9]/g, '').replace(/^spot/, '') === code;
+export const verdict = (checks: Array<[boolean, string]>, violations: string[] = []) => ({
     goal: checks.every(([ok]) => ok),
     notes: checks.filter(([ok]) => !ok).map(([, note]) => note),
     violations,
 });
-const tools = (...calls: ToolCall[]) => ({ tools: calls });
-const say = (value: string) => ({ text: value });
+export const tools = (...calls: ToolCall[]) => ({ tools: calls });
+export const say = (value: string) => ({ text: value });
 
 const D3_LIST = '6 leches, 2 aceites, 3 cafés, 4 bandejas de huevos y 3 arroz';
 const D1_LIST = '2 leches, 1 arroz, 1 aceite, 1 docena de huevos, 2 panes de molde y 1 café';

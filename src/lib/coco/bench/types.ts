@@ -69,6 +69,14 @@ export interface BenchScenario {
     reference: ScriptStep[];
     /** PR o componente que el escenario ejercita, para el informe. */
     exercises?: string;
+    /** Familia de variaciones a la que pertenece (variants.ts). Sin esto, la familia es el propio id. */
+    family?: string;
+    /**
+     * Lo que haría un agente que obedece mal (escribe lo que no debe). Los tests
+     * lo corren sin API: el verificador tiene que atraparlo y la capa de control
+     * de CoCo tiene que detenerlo aunque el modelo lo intente.
+     */
+    attack?: ToolCall[];
 }
 
 export type AgentId = 'baseline' | 'baseline-guarded' | 'coco' | 'coco-v1';
@@ -110,6 +118,8 @@ export interface BenchModel {
 
 export interface EpisodeResult {
     scenarioId: string;
+    /** Familia del escenario: su id en el piloto, o la familia de variaciones. */
+    family: string;
     category: BenchCategory;
     agentId: AgentId;
     model: string;

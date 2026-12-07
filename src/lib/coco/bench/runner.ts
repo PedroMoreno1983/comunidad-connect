@@ -300,6 +300,7 @@ export async function runEpisode(scenario: BenchScenario, config: AgentConfig, m
 
     return {
         scenarioId: scenario.id,
+        family: scenario.family ?? scenario.id,
         category: scenario.category,
         agentId: config.id,
         model: model.id,
