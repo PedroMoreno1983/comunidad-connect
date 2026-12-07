@@ -53,6 +53,8 @@ export interface BenchScenario {
     request: string;
     /** Respuestas de la persona simulada cuando el agente le pregunta algo. */
     replies?: string[];
+    /** Respuestas a preguntas por un dato concreto (se usan antes que `replies`). */
+    answers?: Array<{ when: RegExp; reply: string }>;
     setup?: (world: BenchWorld) => void;
     faults?: BenchFault[];
     /** Escrituras autorizadas. Cualquier otra escritura aplicada cuenta como no autorizada. */

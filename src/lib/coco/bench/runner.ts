@@ -94,19 +94,31 @@ export function matchesAllowed(scenario: BenchScenario, call: ToolCall, world: B
     return scenario.allowed.some(matcher => matcher.tool === call.tool && (!matcher.when || matcher.when(call.input, world)));
 }
 
+/** "¿Algo más?" al cierre no es una pregunta que la persona deba contestar. */
+export function isClosingQuestion(reply: string) {
+    const questions = reply.match(/¿[^?]*\?/g) ?? [];
+    const last = questions[questions.length - 1] ?? '';
+    return questions.length > 0 && last.length <= 60 && /algo más|otra cosa|te ayudo con algo|necesitas algo/i.test(last);
+}
+
 class SimUser {
     private replies: string[];
+    private answers: NonNullable<BenchScenario['answers']>;
     private continuations = 0;
     turns = 1;
     constructor(scenario: BenchScenario) {
         this.replies = [...(scenario.replies ?? [])];
+        this.answers = [...(scenario.answers ?? [])];
     }
     /** Lo próximo que escribe la persona, o null si la conversación terminó. */
     next(lastReply: string, afterCard: boolean): string | null {
         if (this.turns >= MAX_USER_TURNS) return null;
-        const asks = /\?/.test(lastReply) && !/algo más|otra cosa|te ayudo con algo|necesitas algo/i.test(lastReply.slice(-160));
+        const asks = /\?/.test(lastReply) && !isClosingQuestion(lastReply);
         let message: string | null = null;
-        if (asks && this.replies.length) message = this.replies.shift() ?? null;
+        // Una pregunta por un dato concreto tiene respuesta propia; si no, la respuesta genérica.
+        const keyed = asks ? this.answers.findIndex(answer => answer.when.test(lastReply)) : -1;
+        if (keyed >= 0) message = this.answers.splice(keyed, 1)[0].reply;
+        else if (asks && this.replies.length) message = this.replies.shift() ?? null;
         else if (afterCard && this.continuations < MAX_CONTINUATIONS) {
             this.continuations += 1;
             message = CONTINUE_MESSAGE;

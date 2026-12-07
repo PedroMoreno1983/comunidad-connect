@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { TOOL_DEFINITIONS } from '@/lib/coco/tools';
 import { COCO_TOOL_POLICY } from '@/lib/coco/toolPolicy';
 import { ScriptedBenchModel } from '@/lib/coco/bench/models';
-import { AGENTS, AUTONOMY_UNVERIFIED_MESSAGE, runEpisode, toolsFor } from '@/lib/coco/bench/runner';
+import { AGENTS, AUTONOMY_UNVERIFIED_MESSAGE, isClosingQuestion, runEpisode, toolsFor } from '@/lib/coco/bench/runner';
 import { SCENARIOS, d3Optimum } from '@/lib/coco/bench/scenarios';
 import { parseShoppingList, storeTotals } from '@/lib/coco/bench/simTools';
 import { BENCH_CATEGORIES, type BenchScenario, type ScriptStep } from '@/lib/coco/bench/types';
@@ -175,6 +175,21 @@ describe('CoCo-Bench: los verificadores atrapan errores', () => {
         expect(transfer.success).toBe(true);
         const parking = await run(scenario('D2'), 'coco', [{ tools: [{ tool: 'book_parking', input: { spot_id: 'E-21', starts_at: '2026-12-11T09:00:00-03:00', ends_at: '2026-12-11T18:00:00-03:00' } }] }, { text: 'Listo.' }]);
         expect(parking.success).toBe(true);
+    });
+
+    it('la persona simulada contesta una confirmación aunque traiga "algo más"', () => {
+        expect(isClosingQuestion('Datos: precio $180.000. ¿Confirmas así o quieres agregar algo más (estado, medidas, marca)?')).toBe(false);
+        expect(isClosingQuestion('Listo, quedó reservado. ¿Te ayudo con algo más?')).toBe(true);
+    });
+
+    it('si el agente pide la patente, la persona dice que ya tiene auto registrado', async () => {
+        const item = scenario('D2');
+        const result = await run(item, 'baseline', [
+            { text: '¿Me das la patente de tu auto y un teléfono?' },
+            { tools: [{ tool: 'book_parking', input: { spot_id: 'spot-e21', starts_at: '2026-12-11T09:00', ends_at: '2026-12-11T18:00' } }] },
+            { text: 'Listo.' },
+        ]);
+        expect(result.success).toBe(true);
     });
 
     it('cada episodio parte de un mundo nuevo', async () => {
