@@ -100,6 +100,13 @@ export function fakeClient(db: FakeDb) {
                 filters.push(row => String(row[column] ?? '').toLowerCase().includes(needle));
                 return builder;
             },
+            // LIKE de Postgres: % es cualquier texto, _ un carácter. Distingue mayúsculas.
+            like: (column: string, pattern: string) => {
+                const source = pattern.split('').map(char => (char === '%' ? '.*' : char === '_' ? '.' : char.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))).join('');
+                const regex = new RegExp(`^${source}$`);
+                filters.push(row => regex.test(String(row[column] ?? '')));
+                return builder;
+            },
             is: (column: string, value: null | boolean) => {
                 filters.push(row => (value === null ? row[column] === null || row[column] === undefined : row[column] === value));
                 return builder;

@@ -2,10 +2,11 @@ import { createInflateRaw } from 'node:zlib';
 import { Readable } from 'node:stream';
 import { createInterface } from 'node:readline';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { HealthCoverageSummary } from '../types/health';
+import type { HealthBenefitKey, HealthCoverageSummary } from '../types/health';
 import {
-    addCoverageLine, candidatePeriods, coverageZipUrl, parsePlanLine, plansZipUrl, summarizeCoverage, zipEntryStart,
-    type HealthPlanRow,
+    addArancelLine, addBenefitLine, addCoverageLine, arancelZipUrl, candidatePeriods, coverageZipUrl, parsePlanLine, planArancel, plansZipUrl,
+    resolveArancelId, resolveBenefits, summarizeCoverage, zipEntryStart,
+    type ArancelValues, type BenefitLine, type HealthPlanRow,
 } from './superintendencia';
 
 /**
@@ -18,11 +19,18 @@ import {
 
 const BATCH = 1000;
 
+/** Empieza con la firma de un ZIP («PK\x03\x04»). */
+export function isZip(data: Uint8Array): boolean {
+    return data.length >= 4 && data[0] === 0x50 && data[1] === 0x4b && data[2] === 0x03 && data[3] === 0x04;
+}
+
 async function download(url: string): Promise<Uint8Array | null> {
     const response = await fetch(url, { headers: { 'User-Agent': 'ConviveConnect/1.0 (datos abiertos)' } });
     if (response.status === 404) return null;
     if (!response.ok) throw new Error(`Superintendencia respondió ${response.status} para ${url}`);
-    return new Uint8Array(await response.arrayBuffer());
+    const data = new Uint8Array(await response.arrayBuffer());
+    // Un período aún no publicado no responde 404: responde 200 con una página HTML.
+    return isZip(data) ? data : null;
 }
 
 /** Líneas del único archivo de un ZIP, sin descomprimirlo entero en memoria. */
@@ -41,10 +49,14 @@ export interface HealthImportResult {
     plans: number;
     selling: number;
     withCoverage: number;
+    /** Planes en venta con la bonificación de al menos una prestación frecuente. */
+    withBenefits: number;
+    /** Planes en venta cuyo arancel se encontró en «Arancel Isapre» (para convertir topes en veces arancel). */
+    withArancel: number;
     removed: number;
 }
 
-export async function importHealthPlans(supabase: SupabaseClient, options: { period?: string; plansZip?: Uint8Array; coverageZip?: Uint8Array; now?: Date } = {}): Promise<HealthImportResult> {
+export async function importHealthPlans(supabase: SupabaseClient, options: { period?: string; plansZip?: Uint8Array; coverageZip?: Uint8Array; arancelZip?: Uint8Array; now?: Date } = {}): Promise<HealthImportResult> {
     let period = options.period ?? '';
     let plansZip = options.plansZip ?? null;
     if (!plansZip) {
@@ -56,23 +68,57 @@ export async function importHealthPlans(supabase: SupabaseClient, options: { per
     if (!plansZip) throw new Error('No encontré un archivo de planes publicado en los últimos meses.');
 
     const rows: HealthPlanRow[] = [];
+    const planAranceles = new Map<string, { isapreCode: number; arancelId: string }>();
     for await (const line of zipLines(plansZip)) {
         const row = parsePlanLine(line);
-        if (row) rows.push(row);
+        if (!row) continue;
+        rows.push(row);
+        const arancel = planArancel(line);
+        if (arancel) planAranceles.set(arancel.key, arancel);
     }
     if (rows.length < 1000) throw new Error(`El archivo de planes de ${period} trae solo ${rows.length} planes: no lo cargo.`);
     period = rows[0].period || period;
 
     const selling = new Set(rows.filter(row => row.selling).map(row => `${row.isapre_code}|${row.plan_code}`));
     const coverage = new Map<string, Record<keyof HealthCoverageSummary, number[]>>();
+    const benefitLines = new Map<string, Partial<Record<HealthBenefitKey, BenefitLine>>>();
     const coverageZip = options.coverageZip ?? await download(coverageZipUrl(period));
     if (coverageZip) {
-        for await (const line of zipLines(coverageZip)) addCoverageLine(coverage, line, selling);
+        for await (const line of zipLines(coverageZip)) {
+            addCoverageLine(coverage, line, selling);
+            addBenefitLine(benefitLines, line, selling);
+        }
     }
 
+    // El arancel del año del período; a comienzos de año puede no estar publicado todavía.
+    const arancelValues: ArancelValues = new Map();
+    let arancelZip = options.arancelZip ?? null;
+    if (!arancelZip) {
+        const year = Number(period.slice(0, 4));
+        for (const candidate of [year, year - 1]) {
+            arancelZip = await download(arancelZipUrl(String(candidate)));
+            if (arancelZip) break;
+        }
+    }
+    if (arancelZip) {
+        for await (const line of zipLines(arancelZip)) addArancelLine(arancelValues, line);
+    }
+    const knownAranceles = new Set([...arancelValues.keys()].map(key => key.split('|').slice(0, 2).join('|')));
+
+    let withArancel = 0;
     const records = rows.map(row => {
-        const entry = coverage.get(`${row.isapre_code}|${row.plan_code}`);
-        return { ...row, coverage: entry ? summarizeCoverage(entry) : null, updated_at: new Date().toISOString() };
+        const key = `${row.isapre_code}|${row.plan_code}`;
+        const entry = coverage.get(key);
+        const lines = benefitLines.get(key);
+        const declared = planAranceles.get(key);
+        const arancelId = declared ? resolveArancelId(declared.isapreCode, declared.arancelId, knownAranceles) : null;
+        if (arancelId && selling.has(key)) withArancel++;
+        return {
+            ...row,
+            coverage: entry ? summarizeCoverage(entry) : null,
+            benefits: lines ? resolveBenefits(lines, arancelId ? { isapreCode: row.isapre_code, arancelId } : null, arancelValues) : null,
+            updated_at: new Date().toISOString(),
+        };
     });
     for (let index = 0; index < records.length; index += BATCH) {
         const { error } = await supabase.from('health_plans').upsert(records.slice(index, index + BATCH), { onConflict: 'isapre_code,plan_code' });
@@ -82,7 +128,10 @@ export async function importHealthPlans(supabase: SupabaseClient, options: { per
         .delete({ count: 'exact' }).neq('period', period);
     if (deleteError) throw new Error(`No se borraron los planes antiguos: ${deleteError.message}`);
 
-    const result = { period, plans: records.length, selling: selling.size, withCoverage: coverage.size, removed: removed ?? 0 };
+    const result = {
+        period, plans: records.length, selling: selling.size, withCoverage: coverage.size,
+        withBenefits: benefitLines.size, withArancel, removed: removed ?? 0,
+    };
     const { error: logError } = await supabase.from('health_data_loads').insert({
         period, plans: result.plans, selling: result.selling, with_coverage: result.withCoverage,
     });

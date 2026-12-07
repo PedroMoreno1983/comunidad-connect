@@ -1,10 +1,12 @@
 import 'server-only';
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { comparePersistedSupermarkets } from '@/lib/supermarket/catalog';
+import { SUPERMARKET_STORES } from '@/lib/supermarket/basket';
+import { DEFAULT_DELIVERY_FEE_ESTIMATE, DEFAULT_MAX_STORES, MAX_STORES_LIMIT, mentionsAvoided, optimizeBasket } from '@/lib/supermarket/basketOptimizer';
+import { comparePersistedSupermarkets, fetchSupermarketStorePolicies } from '@/lib/supermarket/catalog';
 import { MAX_SHOPPING_LIST_CHARS, parseGroupShoppingList } from '@/lib/supermarket/groupDomain';
-import { savedListKey } from '@/lib/supermarket/savedLists';
-import type { SupermarketMeasurementUnit } from '@/lib/types';
+import { LIST_LINK_ONLY_SEPARATOR, savedListKey } from '@/lib/supermarket/savedLists';
+import type { BasketOptimizerRequest, BasketOptimizerStoreRule, SupermarketBasketOptimizationRecord, SupermarketMeasurementUnit, SupermarketSearchCandidate } from '@/lib/types';
 
 /**
  * Compra individual de supermercado para CoCo: comparar la lista en todas las
@@ -21,9 +23,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  */
 export const SHOPPING_COMPARE_INTENT = /(^|[^\p{L}])(compar\p{L}*|d[oó]nde\s+(me\s+)?sale|m[aá]s\s+barat\p{L}*|haz(me)?\s+la\s+compra|c[oó]mpra(me|lo|la)|precios?)([^\p{L}]|$)/iu;
 
-export function supermarketListLink(listId: string, store?: string): string {
+export function supermarketListLink(listId: string, store?: string, onlyTerms?: string[]): string {
     const params = new URLSearchParams({ list: listId });
     if (store) params.set('store', store);
+    // Compra repartida: el carro de esta tienda carga solo sus productos.
+    if (onlyTerms?.length) params.set('only', onlyTerms.join(LIST_LINK_ONLY_SEPARATOR));
     return `/resident/supermercado?${params.toString()}`;
 }
 
@@ -99,6 +103,192 @@ export async function compareShoppingListForUser(
     };
 }
 
+function positiveNumber(value: unknown): number | undefined {
+    const parsed = typeof value === 'number' ? value : typeof value === 'string' ? Number(value.replace(/[$.\s]/g, '').replace(',', '.')) : NaN;
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined;
+}
+
+function textList(value: unknown): string[] {
+    const raw = Array.isArray(value) ? value.join(',') : typeof value === 'string' ? value : '';
+    return raw.split(/[,;\n]+/).map(part => part.trim()).filter(Boolean).slice(0, 12);
+}
+
+/**
+ * Deja constancia de la optimización y su ahorro. Si falla (por ejemplo, sin
+ * la migración aplicada) la respuesta a la persona sigue igual.
+ */
+async function recordOptimization(admin: SupabaseClient, row: SupermarketBasketOptimizationRecord): Promise<void> {
+    try {
+        const { error } = await admin.from('supermarket_basket_optimizations').insert(row);
+        if (error) console.warn('[optimize_shopping_list] no se registró la optimización:', error.message);
+    } catch (error) {
+        console.warn('[optimize_shopping_list] no se registró la optimización:', error);
+    }
+}
+
+/**
+ * Compra de menor costo total repartiendo la lista entre cadenas. Usa los
+ * mismos equivalentes que compare_shopping_list y deja la decisión al
+ * optimizador determinista (basketOptimizer.ts): el modelo solo traduce lo que
+ * pide la persona a restricciones.
+ */
+export async function optimizeShoppingListForUser(
+    admin: SupabaseClient,
+    userId: string,
+    communityId: string | undefined,
+    input: {
+        list_id?: unknown; body?: unknown; max_stores?: unknown; budget?: unknown;
+        avoid?: unknown; stores?: unknown; delivery_fee?: unknown; scale?: unknown;
+    },
+    linkBase = '',
+) {
+    const list = await resolveList(admin, userId, input);
+    if (!list) return { error: 'No encontré una lista. Dime los productos o guárdala primero con save_shopping_list.' };
+    const items = parseGroupShoppingList(list.body, true);
+    if (!items.length) return { error: 'La lista no tiene productos reconocibles.' };
+
+    const scale = Math.min(10, Math.max(1, Math.round(positiveNumber(input.scale) ?? 1)));
+    const quantities: Record<string, number> = {};
+    const units: Record<string, SupermarketMeasurementUnit | undefined> = {};
+    for (const item of items) {
+        quantities[item.term] = item.quantity * scale;
+        units[item.term] = item.unit;
+    }
+    const terms = items.map(item => item.term);
+    const avoid = textList(input.avoid);
+    const wantedStores = textList(input.stores).map(name => name.toLowerCase());
+    const allowedStores = wantedStores.length
+        ? SUPERMARKET_STORES.filter(store => wantedStores.some(name => store.toLowerCase().includes(name) || name.includes(store.toLowerCase())))
+        : undefined;
+    if (wantedStores.length && !allowedStores?.length) {
+        return { error: `No reconozco esas tiendas. Puedo comparar en: ${SUPERMARKET_STORES.join(', ')}.` };
+    }
+
+    const [{ comparisons, alternativesByTerm }, policies] = await Promise.all([
+        comparePersistedSupermarkets(terms, quantities, units),
+        fetchSupermarketStorePolicies(),
+    ]);
+
+    // Por tienda, el equivalente que eligió el comparador. Si la persona evita
+    // algo que ese producto trae, el siguiente equivalente de la misma tienda.
+    const excludedByAvoid: Array<{ pedido: string; tienda: string; producto: string }> = [];
+    const requests: BasketOptimizerRequest<SupermarketSearchCandidate & { store: string }>[] = terms.map(term => {
+        const options: Array<SupermarketSearchCandidate & { store: string }> = [];
+        for (const basket of comparisons) {
+            const chosen = basket.items.find(item => item.requestedTerm === term);
+            if (chosen && !mentionsAvoided(chosen.name, avoid)) {
+                options.push({ ...chosen, store: basket.store });
+                continue;
+            }
+            if (chosen) excludedByAvoid.push({ pedido: term, tienda: basket.store, producto: chosen.name });
+            if (!avoid.length) continue;
+            const fallback = (alternativesByTerm[term] ?? []).find(candidate => (
+                candidate.store === basket.store
+                && !mentionsAvoided(candidate.name, avoid)
+                && (candidate.store !== 'Lider' || (candidate.sku && candidate.offerId))
+            ));
+            if (fallback) options.push({ ...fallback, store: basket.store });
+        }
+        return { term, options };
+    });
+
+    const deliveryOverride = positiveNumber(input.delivery_fee);
+    // Lo que dice la persona manda sobre lo registrado: su comuna y franja.
+    const rules: BasketOptimizerStoreRule[] = SUPERMARKET_STORES.map(store => {
+        const policy = policies.find(row => row.store === store);
+        return {
+            store,
+            minimumOrder: policy?.minimumOrder,
+            deliveryFee: deliveryOverride ?? policy?.deliveryFee,
+            freeDeliveryFrom: deliveryOverride !== undefined ? undefined : policy?.freeDeliveryFrom,
+        };
+    });
+    const maxStores = Math.round(positiveNumber(input.max_stores) ?? DEFAULT_MAX_STORES);
+    const result = optimizeBasket(requests, rules, {
+        maxStores,
+        defaultDeliveryFee: deliveryOverride ?? DEFAULT_DELIVERY_FEE_ESTIMATE,
+        allowedStores,
+        budget: positiveNumber(input.budget),
+    });
+    const { plan } = result;
+    if (plan.status === 'empty') {
+        return { error: 'No encontré precios vigentes para esos productos con esas condiciones. Prueba con nombres más simples o menos restricciones.' };
+    }
+
+    const split = plan.stores.length > 1;
+    const link = (store: string, terms: string[]) => (
+        list.id ? `${linkBase}${supermarketListLink(list.id, store, split ? terms : undefined)}` : null
+    );
+    const deliveryEstimated = plan.stores.some(store => store.deliveryEstimated);
+    await recordOptimization(admin, {
+        user_id: userId,
+        community_id: communityId && UUID.test(communityId) ? communityId : null,
+        requested_count: items.length,
+        covered_count: plan.coveredTerms.length,
+        store_count: plan.stores.length,
+        max_stores: Math.min(MAX_STORES_LIMIT, Math.max(1, maxStores)),
+        total: Math.round(plan.total),
+        items_total: Math.round(plan.itemsTotal),
+        delivery_total: Math.round(plan.deliveryTotal),
+        delivery_estimated: deliveryEstimated,
+        stores: plan.stores.map(store => store.store),
+        best_single_store: result.bestSingleStore?.stores[0]?.store ?? null,
+        best_single_total: result.bestSingleStore ? Math.round(result.bestSingleStore.total) : null,
+        savings: result.savingsVsBestSingleStore === null ? null : Math.round(result.savingsVsBestSingleStore),
+        proven_optimal: result.provenOptimal,
+        constraints: {
+            budget: result.budget?.limit ?? null,
+            avoid,
+            stores: allowedStores ?? null,
+            delivery_fee: deliveryOverride ?? null,
+            scale,
+        },
+    });
+    return {
+        lista: list.title || `${items.length} productos`,
+        productos_pedidos: items.length,
+        multiplicado_por: scale > 1 ? scale : undefined,
+        estado: plan.status === 'complete' ? 'completa' : 'incompleta',
+        total: plan.total,
+        total_productos: plan.itemsTotal,
+        total_despacho: plan.deliveryTotal,
+        compras: plan.stores.map(store => ({
+            tienda: store.store,
+            subtotal: store.subtotal,
+            despacho: store.deliveryFee,
+            despacho_estimado: store.deliveryEstimated,
+            pedido_minimo: store.minimumOrder ?? null,
+            total: store.total,
+            enlace: link(store.store, store.items.map(item => item.requestedTerm)),
+            productos: store.items.slice(0, 25).map(item => ({
+                pedido: item.requestedTerm,
+                producto: item.name,
+                cantidad: item.quantity,
+                total: item.lineTotal,
+            })),
+        })),
+        no_encontrados: plan.unresolvedTerms,
+        excluidos_por_preferencia: excludedByAvoid.slice(0, 10),
+        mejor_tienda_unica: result.bestSingleStore ? {
+            tienda: result.bestSingleStore.stores[0]?.store,
+            total: result.bestSingleStore.total,
+            cubre: result.bestSingleStore.coveredTerms.length,
+        } : null,
+        ahorro_vs_mejor_tienda_unica: result.savingsVsBestSingleStore,
+        presupuesto: result.budget ? {
+            limite: result.budget.limit,
+            alcanza: result.budget.withinBudget,
+            excede_por: result.budget.overBy,
+        } : null,
+        optimo_demostrado: result.provenOptimal,
+        tiendas_maximas: Math.min(MAX_STORES_LIMIT, Math.max(1, maxStores)),
+        como_seguir: list.id
+            ? 'Muestra cada tienda con su total y sus productos, el ahorro contra la mejor tienda única y lo que no se encontró. Termina con un enlace [Abrir carro en <tienda>](enlace) por tienda: cada uno carga solo los productos de esa tienda. El pago se hace en el sitio del supermercado; nunca digas que ya compraste.'
+            : 'La lista no está guardada: ofrécele guardarla (save_shopping_list) para darle los enlaces que abren el carro.',
+        nota: `Precios del catálogo de la plataforma; el total final lo confirma la tienda. ${deliveryEstimated ? `El despacho de alguna tienda es un estimado de $${(deliveryOverride ?? DEFAULT_DELIVERY_FEE_ESTIMATE).toLocaleString('es-CL')} por tienda: si la persona sabe cuánto le cobran, vuelve a calcular con delivery_fee.` : ''}`.trim(),
+    };
+}
+
 /**
  * Lista guardada en los últimos minutos. Es la fuente principal para "llévame
  * ahí": al confirmar save_shopping_list, el historial guarda un resumen en vez
@@ -121,8 +311,14 @@ export function latestShoppingListLink(conversation: Array<{ role: string; conte
         const raw = typeof conversation[index].content === 'string'
             ? conversation[index].content as string
             : JSON.stringify(conversation[index].content);
-        const link = raw.match(/\/resident\/supermercado\?list=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:&store=([A-Za-z+%0-9]{2,30}))?/i);
-        if (link) return supermarketListLink(link[1], link[2] ? decodeURIComponent(link[2].replace(/\+/g, ' ')) : undefined);
+        const link = raw.match(/\/resident\/supermercado\?list=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:&store=([A-Za-z+%0-9]{2,30}))?(?:&only=([^\s)"'\\&]{1,2000}))?/i);
+        if (link) {
+            const decode = (value: string) => {
+                try { return decodeURIComponent(value.replace(/\+/g, ' ')); } catch { return value; }
+            };
+            const only = link[3] ? decode(link[3]).split(LIST_LINK_ONLY_SEPARATOR).filter(Boolean) : undefined;
+            return supermarketListLink(link[1], link[2] ? decode(link[2]) : undefined, only);
+        }
         const id = raw.match(/list_id\\?"\s*:\s*\\?"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i);
         if (id) return supermarketListLink(id[1]);
     }

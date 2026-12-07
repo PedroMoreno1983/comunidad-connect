@@ -1,5 +1,5 @@
 import { normalizeHealthPlanName } from './catalogText';
-import type { HealthCareMode, HealthCoverageSummary } from '../types/health';
+import type { HealthBenefitKey, HealthCareMode, HealthCoverageSummary, HealthPlanBenefit, HealthPlanBenefits } from '../types/health';
 
 /**
  * Lectura de los archivos de datos abiertos de la Superintendencia de Salud
@@ -16,6 +16,11 @@ export function plansZipUrl(period: string): string {
 
 export function coverageZipUrl(period: string): string {
     return `${DATA_BASE_URL}/Cobertura%20Planes/${period.slice(0, 4)}/Cobertura_Planes_Salud_${period}.zip`;
+}
+
+/** «Arancel Isapre»: un archivo por año con el valor de cada prestación en cada arancel. */
+export function arancelZipUrl(year: string): string {
+    return `${DATA_BASE_URL}/Arancel%20Isapre/${year}/Arancel_Isapre_${year}.zip`;
 }
 
 /** Períodos a probar, del más reciente al más antiguo (la publicación llega con ~2 meses de atraso). */
@@ -120,6 +125,21 @@ export function coverageGroup(code: string): keyof HealthCoverageSummary | null 
     return null;
 }
 
+/**
+ * Porcentaje de un lado (ambulatorio u hospitalario) de una línea de coberturas.
+ * Algunas isapres informan cada lado en su propia línea, con el otro en 0 % y
+ * «Sin Tope»: esa línea es del otro lado y no dice que la prestación no se cubra.
+ */
+function sidePct(c: string[], side: 'ambulatorio' | 'hospitalario'): number | null {
+    const [pctIndex, otherIndex, otherCapIndex] = side === 'ambulatorio' ? [3, 8, 9] : [8, 3, 4];
+    const pct = num(c[pctIndex]);
+    if (pct === null || pct < 0 || pct > 100) return null;
+    const other = num(c[otherIndex]);
+    const capField = side === 'ambulatorio' ? c[4] : c[9];
+    if (pct === 0 && capField?.trim() === 'Sin Tope' && other !== null && other > 0 && c[otherCapIndex]?.trim() === 'Con Tope') return null;
+    return pct;
+}
+
 /** Acumula una línea de coberturas: ambulatoria para consultas y exámenes, hospitalaria para el resto. */
 export function addCoverageLine(acc: Map<string, Record<keyof HealthCoverageSummary, number[]>>, line: string, keep: Set<string>) {
     const c = line.split('|');
@@ -127,8 +147,8 @@ export function addCoverageLine(acc: Map<string, Record<keyof HealthCoverageSumm
     if (!keep.has(key)) return;
     const group = coverageGroup(String(c[13] ?? ''));
     if (!group) return;
-    const pct = num(group === 'consultas' || group === 'laboratorio' || group === 'imagenes' ? c[3] : c[8]);
-    if (pct === null || pct < 0 || pct > 100) return;
+    const pct = sidePct(c, group === 'consultas' || group === 'laboratorio' || group === 'imagenes' ? 'ambulatorio' : 'hospitalario');
+    if (pct === null) return;
     let entry = acc.get(key);
     if (!entry) {
         entry = { consultas: [], laboratorio: [], imagenes: [], hospitalizacion: [], cirugia: [] };
@@ -152,6 +172,117 @@ export function summarizeCoverage(entry: Record<keyof HealthCoverageSummary, num
         hospitalizacion: median(entry.hospitalizacion),
         cirugia: median(entry.cirugia),
     };
+}
+
+/**
+ * Prestaciones frecuentes, por su código del arancel (el mismo de Fonasa), y el
+ * lado del plan que las bonifica. En parto y cirugías el arancel es el de los
+ * honorarios médicos, no la cuenta completa de la clínica.
+ */
+export const HEALTH_BENEFIT_PRESTACIONES: Record<HealthBenefitKey, { code: string; side: 'ambulatorio' | 'hospitalario' }> = {
+    consulta_general: { code: '0101001', side: 'ambulatorio' },
+    hemograma: { code: '0301045', side: 'ambulatorio' },
+    perfil_lipidico: { code: '0302034', side: 'ambulatorio' },
+    ecografia_abdominal: { code: '0404003', side: 'ambulatorio' },
+    mamografia: { code: '0401010', side: 'ambulatorio' },
+    papanicolau: { code: '0801001', side: 'ambulatorio' },
+    parto: { code: '2004003', side: 'hospitalario' },
+    cesarea: { code: '2004006', side: 'hospitalario' },
+    colecistectomia: { code: '1802081', side: 'hospitalario' },
+};
+
+const BENEFIT_BY_CODE = new Map(Object.entries(HEALTH_BENEFIT_PRESTACIONES).map(([key, item]) => [item.code, key as HealthBenefitKey]));
+export const HEALTH_BENEFIT_CODES = new Set(BENEFIT_BY_CODE.keys());
+
+/** Valor de una prestación en un arancel: «isapre|arancel|código» → valor y unidad. */
+export type ArancelValues = Map<string, { unit: 'UF' | 'CLP'; value: number; validFrom: string }>;
+
+/** Guarda una línea del archivo de aranceles si es de una prestación frecuente. Queda la versión más reciente. */
+export function addArancelLine(acc: ArancelValues, line: string) {
+    const c = line.split('|');
+    if (c.length < 13 || !HEALTH_BENEFIT_CODES.has(c[5]?.trim())) return;
+    const isapre = num(c[0]);
+    const value = num(c[12]);
+    const id = c[3]?.trim();
+    const unitText = c[4]?.trim().replace(/\./g, '').toUpperCase();
+    const unit = unitText === 'UF' ? 'UF' : unitText === 'PESOS' || unitText === '$' ? 'CLP' : null;
+    if (!isapre || !id || !unit || value === null || value <= 0) return;
+    const key = `${isapre}|${id}|${c[5].trim()}`;
+    const validFrom = c[2]?.trim() ?? '';
+    const previous = acc.get(key);
+    if (!previous || validFrom >= previous.validFrom) acc.set(key, { unit, value, validFrom });
+}
+
+/** Arancel de referencia de un plan (campo 25 del archivo de planes): «isapre|plan» → nombre del arancel. */
+export function planArancel(line: string): { key: string; isapreCode: number; arancelId: string } | null {
+    const c = line.split('|');
+    const isapreCode = num(c[1]);
+    const arancelId = c[24]?.trim();
+    if (!isapreCode || !arancelId || !c[2]?.trim()) return null;
+    return { key: `${isapreCode}|${c[2].trim()}`, isapreCode, arancelId };
+}
+
+/**
+ * Nombre del arancel tal como aparece en el archivo de aranceles. Si el plan
+ * lo nombra distinto, como «ARANCEL NUEVA MASVIDA N°2 (EX MVPC#3 PESOS)», se
+ * usa el nombre antiguo entre paréntesis, solo si coincide con un único arancel.
+ */
+export function resolveArancelId(isapreCode: number, arancelId: string, known: Set<string>): string | null {
+    if (known.has(`${isapreCode}|${arancelId}`)) return arancelId;
+    const former = arancelId.match(/\(EX\s+([^)]+)\)/i)?.[1]?.trim().toUpperCase();
+    if (!former) return null;
+    const matches = [...known].filter(key => key.startsWith(`${isapreCode}|`) && key.toUpperCase().endsWith(former));
+    return matches.length === 1 ? matches[0].slice(String(isapreCode).length + 1) : null;
+}
+
+/** Porcentaje y tope de un lado tal como vienen en la línea de coberturas. */
+export interface BenefitLine { pct: number; capped: boolean; pesos: number; uf: number; times: number }
+
+/** Guarda el lado que corresponde de una línea de coberturas de una prestación frecuente. */
+export function addBenefitLine(acc: Map<string, Partial<Record<HealthBenefitKey, BenefitLine>>>, line: string, keep: Set<string>) {
+    const c = line.split('|');
+    const benefit = BENEFIT_BY_CODE.get(String(c[13] ?? '').trim());
+    if (!benefit) return;
+    const key = `${c[0]}|${c[2]}`;
+    if (!keep.has(key)) return;
+    const side = HEALTH_BENEFIT_PRESTACIONES[benefit].side;
+    const pct = sidePct(c, side);
+    if (pct === null) return;
+    const [capIndex, pesosIndex, ufIndex, timesIndex] = side === 'ambulatorio' ? [4, 5, 6, 7] : [9, 10, 11, 12];
+    let entry = acc.get(key);
+    if (!entry) { entry = {}; acc.set(key, entry); }
+    if (entry[benefit]) return;
+    entry[benefit] = {
+        pct,
+        capped: c[capIndex]?.trim() === 'Con Tope',
+        pesos: Math.max(0, num(c[pesosIndex]) ?? 0),
+        uf: Math.max(0, num(c[ufIndex]) ?? 0),
+        times: Math.max(0, num(c[timesIndex]) ?? 0),
+    };
+}
+
+/**
+ * Bonificación de cada prestación con su tope en UF o pesos. Un tope en veces
+ * arancel se multiplica por el valor de la prestación en el arancel del plan;
+ * sin ese valor, el tope queda como desconocido.
+ */
+export function resolveBenefits(lines: Partial<Record<HealthBenefitKey, BenefitLine>>, arancel: { isapreCode: number; arancelId: string } | null, values: ArancelValues): HealthPlanBenefits {
+    const result: HealthPlanBenefits = {};
+    for (const [benefit, line] of Object.entries(lines) as [HealthBenefitKey, BenefitLine][]) {
+        let cap: HealthPlanBenefit['cap'] = null;
+        if (line.capped) {
+            if (line.pesos > 0) cap = { unit: 'CLP', value: Math.round(line.pesos) };
+            else if (line.uf > 0) cap = { unit: 'UF', value: line.uf };
+            else if (line.times > 0 && arancel) {
+                const price = values.get(`${arancel.isapreCode}|${arancel.arancelId}|${HEALTH_BENEFIT_PRESTACIONES[benefit].code}`);
+                if (price) cap = price.unit === 'UF'
+                    ? { unit: 'UF', value: Math.round(line.times * price.value * 10_000) / 10_000 }
+                    : { unit: 'CLP', value: Math.round(line.times * price.value) };
+            }
+        }
+        result[benefit] = { pct: line.pct, capped: line.capped, cap };
+    }
+    return result;
 }
 
 /**
