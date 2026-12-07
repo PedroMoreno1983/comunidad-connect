@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { useToast } from '@/components/ui/Toast';
 import { DisplayHeading } from '@/components/cc/Eyebrow';
+import { BasketDecisionCard } from '@/components/resident/supermarket/BasketDecisionCard';
 import { RemoteCartButton } from '@/components/resident/supermarket/RemoteCartButton';
 import { SupermarketProductThumbnail } from '@/components/resident/supermarket/SupermarketProductThumbnail';
 import { SUPERMARKET_STORES } from '@/lib/supermarket/basket';
@@ -992,6 +993,10 @@ export default function SupermarketPage() {
           </div>
         </div>
       </section>
+
+      {comparisonMatchesInput && !loading && hasResults && (
+        <BasketDecisionCard key={basketRevision} requested={requestedItems} baskets={basketOptions} sources={sources} />
+      )}
 
       {basketOptions.length > 0 && hasResults && (
         <>
