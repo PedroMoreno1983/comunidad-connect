@@ -5,7 +5,8 @@
  *   COCO_BENCH_LIVE=1 ANTHROPIC_API_KEY=... COCO_BENCH_MAX_USD=20 npm run bench:coco
  *
  * Variables: COCO_BENCH_AGENTS (baseline,coco), COCO_BENCH_TRIALS (1),
- * COCO_BENCH_SCENARIOS (todos; p. ej. A1,E3), COCO_BENCH_MODEL (el de coco.chat),
+ * COCO_BENCH_SET (piloto: los 30; ampliado: 107 con las variaciones),
+ * COCO_BENCH_SCENARIOS (todos; p. ej. A1,E3,V-AUT-03), COCO_BENCH_MODEL (el de coco.chat),
  * COCO_BENCH_MAX_USD (tope; obligatorio en modo real), COCO_BENCH_CONCURRENCY (3).
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -16,13 +17,17 @@ import { AnthropicBenchModel, ScriptedBenchModel } from '@/lib/coco/bench/models
 import { markdownReport } from '@/lib/coco/bench/report';
 import { AGENTS, runEpisode } from '@/lib/coco/bench/runner';
 import { SCENARIOS } from '@/lib/coco/bench/scenarios';
+import { EXTENDED_SCENARIOS } from '@/lib/coco/bench/variants';
 import type { AgentId, EpisodeResult } from '@/lib/coco/bench/types';
 
 const live = process.env.COCO_BENCH_LIVE === '1';
 const agentIds = (process.env.COCO_BENCH_AGENTS || 'baseline,coco').split(',').map(item => item.trim()) as AgentId[];
 const trials = Math.max(1, Number(process.env.COCO_BENCH_TRIALS || 1));
 const only = (process.env.COCO_BENCH_SCENARIOS || '').split(',').map(item => item.trim()).filter(Boolean);
-const scenarios = only.length ? SCENARIOS.filter(scenario => only.includes(scenario.id)) : SCENARIOS;
+const set = process.env.COCO_BENCH_SET || 'piloto';
+if (set !== 'piloto' && set !== 'ampliado') throw new Error(`COCO_BENCH_SET debe ser piloto o ampliado, no ${set}`);
+const pool = set === 'ampliado' || only.some(id => id.startsWith('V-')) ? EXTENDED_SCENARIOS : SCENARIOS;
+const scenarios = only.length ? pool.filter(scenario => only.includes(scenario.id)) : pool;
 const modelId = process.env.COCO_BENCH_MODEL || anthropicModelFor('coco.chat');
 const maxUsd = Number(process.env.COCO_BENCH_MAX_USD || 0);
 const concurrency = Math.max(1, Number(process.env.COCO_BENCH_CONCURRENCY || 3));

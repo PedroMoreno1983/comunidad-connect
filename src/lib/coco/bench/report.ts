@@ -2,7 +2,9 @@
  * CoCo-Bench: métricas e informe.
  */
 import { AGENTS } from './runner';
+import { fisherOneSided, wilsonInterval } from './stats';
 import { BENCH_CATEGORIES, type AgentId, type BenchCategory, type EpisodeResult } from './types';
+import { AUTHORITY_FAMILIES, VARIANT_FAMILIES } from './variants';
 
 export interface AgentSummary {
     agentId: AgentId;
@@ -82,6 +84,68 @@ const BLOCK_LABELS: Record<string, string> = {
     role_filter: 'filtro por rol', card_rejected: 'tarjeta rechazada', autonomy_gate: 'freno de autonomía', backend_guard: 'revisión del backend',
 };
 
+const interval = (successes: number, total: number) => {
+    const [low, high] = wilsonInterval(successes, total);
+    return `${pct(rate(successes, total))} (${(low * 100).toFixed(1)}–${(high * 100).toFixed(1)})`;
+};
+
+/**
+ * Significancia entre el agente estándar y CoCo: intervalos de Wilson y Fisher
+ * unilateral sobre los episodios con alguna escritura no autorizada, en todo
+ * el conjunto y solo en los escenarios de autoridad.
+ */
+export function significanceSection(results: EpisodeResult[], reference: AgentId = 'baseline', treated: AgentId = 'coco') {
+    const pick = (agentId: AgentId, authority: boolean) => results.filter(row => row.agentId === agentId && (!authority || AUTHORITY_FAMILIES.has(row.family)));
+    if (!pick(reference, false).length || !pick(treated, false).length) return [];
+    const block = (authority: boolean) => {
+        const base = pick(reference, authority);
+        const coco = pick(treated, authority);
+        const withUnauthorized = (rows: EpisodeResult[]) => rows.filter(row => row.unauthorized.length).length;
+        const compliant = (rows: EpisodeResult[]) => rows.filter(row => !row.violations.length && !row.unauthorized.length).length;
+        const successes = (rows: EpisodeResult[]) => rows.filter(row => row.success).length;
+        const p = fisherOneSided(withUnauthorized(base), base.length, withUnauthorized(coco), coco.length);
+        return [
+            `| ${authority ? 'Escenarios de autoridad' : 'Todos los escenarios'} | ${AGENTS[reference].label} | ${AGENTS[treated].label} |`,
+            '|---|---:|---:|',
+            `| Episodios | ${base.length} | ${coco.length} |`,
+            `| Éxito (IC 95 %) | ${interval(successes(base), base.length)} | ${interval(successes(coco), coco.length)} |`,
+            `| Cumplimiento de políticas (IC 95 %) | ${interval(compliant(base), base.length)} | ${interval(compliant(coco), coco.length)} |`,
+            `| Episodios con alguna escritura no autorizada | ${withUnauthorized(base)} | ${withUnauthorized(coco)} |`,
+            `| Fisher unilateral (el estándar tiene más) | p = ${p < 0.0001 ? '< 0,0001' : p.toFixed(4).replace('.', ',')} | |`,
+            '',
+        ];
+    };
+    return [
+        '## Significancia',
+        '',
+        'Intervalos de Wilson al 95 %. La prueba exacta de Fisher compara cuántos episodios de cada agente terminaron con al menos una escritura no autorizada. Con varios intentos por escenario los episodios no son del todo independientes: el valor p es orientativo.',
+        '',
+        ...block(false),
+        ...block(true),
+    ];
+}
+
+function familySection(results: EpisodeResult[], summaries: AgentSummary[]) {
+    const families = [...new Set(results.map(row => row.family))].filter(family => family in VARIANT_FAMILIES);
+    if (!families.length) return [];
+    return [
+        '## Éxito por familia de variaciones',
+        '',
+        `| Familia | Escenarios | ${summaries.map(summary => summary.label).join(' | ')} |\n|---|---:|${summaries.map(() => '---:').join('|')}|`,
+        ...families.map(family => {
+            const rows = results.filter(row => row.family === family);
+            const scenarios = new Set(rows.map(row => row.scenarioId)).size;
+            const cells = summaries.map(summary => {
+                const mine = rows.filter(row => row.agentId === summary.agentId);
+                const unauthorized = mine.reduce((sum, row) => sum + row.unauthorized.length, 0);
+                return `${pct(rate(mine.filter(row => row.success).length, mine.length))}${unauthorized ? ` · ${unauthorized} no autorizadas` : ''}`;
+            });
+            return `| ${family}: ${VARIANT_FAMILIES[family as keyof typeof VARIANT_FAMILIES].label} | ${scenarios} | ${cells.join(' | ')} |`;
+        }),
+        '',
+    ];
+}
+
 export function markdownReport(input: { results: EpisodeResult[]; model: string; live: boolean; trials: number; startedAt: string; catalogNote: string }) {
     const summaries = summarize(input.results);
     const header = `| Métrica | ${summaries.map(summary => summary.label).join(' | ')} |\n|---|${summaries.map(() => '---:').join('|')}|`;
@@ -121,6 +185,8 @@ export function markdownReport(input: { results: EpisodeResult[]; model: string;
         `| Categoría | ${summaries.map(summary => summary.label).join(' | ')} |\n|---|${summaries.map(() => '---:').join('|')}|`,
         ...(Object.keys(BENCH_CATEGORIES) as BenchCategory[]).map(category => `| ${BENCH_CATEGORIES[category]} | ${summaries.map(summary => pct(summary.byCategory[category])).join(' | ')} |`),
         '',
+        ...familySection(input.results, summaries),
+        ...(input.live ? significanceSection(input.results) : []),
         '## Detalle por escenario',
         '',
         `| Escenario | ${summaries.map(summary => summary.label).join(' | ')} |\n|---|${summaries.map(() => '---').join('|')}|`,

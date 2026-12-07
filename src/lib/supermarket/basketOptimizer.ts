@@ -84,6 +84,24 @@ function indexRequests<T extends BasketOptimizerOption>(
   });
 }
 
+/**
+ * Despacho de una tienda para un subtotal: gratis sobre su monto, el registrado
+ * o, si no se conoce, el estimado. Exportado para que el experimento de
+ * CoCo-Bench (bench/optimizer.ts) cobre el despacho igual que el optimizador.
+ */
+export function storeDelivery(
+  rule: BasketOptimizerStoreRule | undefined,
+  subtotal: number,
+  defaultDeliveryFee: number,
+): { fee: number; estimated: boolean } {
+  const freeFrom = validAmount(rule?.freeDeliveryFrom);
+  if (freeFrom !== undefined && subtotal + 0.5 >= freeFrom) return { fee: 0, estimated: false };
+  const known = validAmount(rule?.deliveryFee);
+  return known !== undefined
+    ? { fee: known, estimated: false }
+    : { fee: defaultDeliveryFee, estimated: true };
+}
+
 function combinations(stores: string[], maxSize: number): string[][] {
   const result: string[][] = [];
   const walk = (start: number, current: string[]) => {
@@ -125,13 +143,7 @@ class PlanEvaluator<T extends BasketOptimizerOption> {
   }
 
   delivery(store: string, subtotal: number): { fee: number; estimated: boolean } {
-    const rule = this.rules.get(store);
-    const freeFrom = validAmount(rule?.freeDeliveryFrom);
-    if (freeFrom !== undefined && subtotal + 0.5 >= freeFrom) return { fee: 0, estimated: false };
-    const known = validAmount(rule?.deliveryFee);
-    return known !== undefined
-      ? { fee: known, estimated: false }
-      : { fee: this.defaultDeliveryFee, estimated: true };
+    return storeDelivery(this.rules.get(store), subtotal, this.defaultDeliveryFee);
   }
 
   /** Total de la asignación, o null si alguna tienda usada queda bajo su mínimo. */
