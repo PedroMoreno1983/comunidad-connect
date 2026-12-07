@@ -153,6 +153,10 @@ export type SupermarketPricingBasis = 'promo_aware' | 'unit_price';
 export interface SupermarketStorePolicy {
   store: string;
   minimumOrder?: number;
+  /** Costo de despacho conocido, en pesos. */
+  deliveryFee?: number;
+  /** Subtotal desde el que el despacho es gratis. */
+  freeDeliveryFrom?: number;
 }
 
 export interface SupermarketSearchCandidate {
@@ -536,4 +540,24 @@ export interface BasketOptimizerResult<T extends BasketOptimizerOption = BasketO
   provenOptimal: boolean;
   /** Combinaciones de tiendas evaluadas. */
   evaluatedCombinations: number;
+}
+
+/** Fila de supermarket_basket_optimizations: una optimización y su ahorro. */
+export interface SupermarketBasketOptimizationRecord {
+  user_id: string;
+  community_id: string | null;
+  requested_count: number;
+  covered_count: number;
+  store_count: number;
+  max_stores: number;
+  total: number;
+  items_total: number;
+  delivery_total: number;
+  delivery_estimated: boolean;
+  stores: string[];
+  best_single_store: string | null;
+  best_single_total: number | null;
+  savings: number | null;
+  proven_optimal: boolean;
+  constraints: Record<string, unknown>;
 }

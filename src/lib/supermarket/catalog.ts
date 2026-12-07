@@ -240,17 +240,30 @@ async function attachVolumePromos(
   ]));
 }
 
-/** Pedido mínimo por tienda. Sin la tabla (migración pendiente) devuelve vacío. */
+/**
+ * Reglas por tienda: pedido mínimo y despacho. Sin la tabla (migración
+ * pendiente) devuelve vacío; con `*` sigue funcionando antes de que existan
+ * las columnas de despacho (migración 20261207030000).
+ */
 export async function fetchSupermarketStorePolicies(): Promise<SupermarketStorePolicy[]> {
   const { data, error } = await getSupabaseAdmin()
     .from('supermarket_store_policies')
-    .select('store,minimum_order');
+    .select('*');
   if (error) return [];
+  const amount = (value: unknown, allowZero: boolean): number | undefined => {
+    if (value === null || value === undefined || value === '') return undefined;
+    const parsed = typeof value === 'number' ? value : Number(value);
+    return Number.isFinite(parsed) && (allowZero ? parsed >= 0 : parsed > 0) ? parsed : undefined;
+  };
   return normalizeRows(data).flatMap(row => {
     const store = typeof row.store === 'string' ? row.store : '';
-    const minimum = typeof row.minimum_order === 'number' ? row.minimum_order : Number(row.minimum_order);
     if (!store) return [];
-    return [{ store, minimumOrder: Number.isFinite(minimum) && minimum > 0 ? minimum : undefined }];
+    return [{
+      store,
+      minimumOrder: amount(row.minimum_order, false),
+      deliveryFee: amount(row.delivery_fee, true),
+      freeDeliveryFrom: amount(row.free_delivery_from, false),
+    }];
   });
 }
 

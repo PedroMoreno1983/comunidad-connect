@@ -29,7 +29,7 @@ export async function executeSupermarketTool(name: string, input: Record<string,
             case 'optimize_shopping_list': {
                 if (!userCtx.user_id) return forbidden('No pude identificarte.');
                 return optimizeShoppingListForUser(
-                    supabaseAdmin, userCtx.user_id, input,
+                    supabaseAdmin, userCtx.user_id, userCtx.community_id, input,
                     userCtx.channel === 'whatsapp' ? PUBLIC_SITE_URL : '',
                 );
             }
