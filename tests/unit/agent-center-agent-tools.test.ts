@@ -45,6 +45,10 @@ const past = (days: number) => new Date(Date.now() - days * 86_400_000).toISOStr
 
 function seed() {
     return createFakeDb({
+        communities: [
+            { id: A, coco_autonomy: true },
+            { id: B, coco_autonomy: true },
+        ],
         service_requests: [
             { id: TICKET_A, community_id: A, status: 'pending', provider_id: null, user_id: residentA.id, description: 'Filtracion en bodega', preferred_date: '2020-01-01', created_at: past(40) },
             { id: TICKET_B, community_id: B, status: 'pending', provider_id: null, user_id: RESIDENT_B, description: 'Ticket de otra comunidad', preferred_date: null, created_at: past(90) },

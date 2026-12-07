@@ -21,6 +21,9 @@ const mocks = vi.hoisted(() => ({
     rpcCalls: [] as { fn: string; args: Row }[],
 }));
 
+// Este archivo prueba los ejecutores, no el interruptor de autonomía (ver coco-autonomy-gate.test.ts).
+vi.mock('@/lib/coco/autonomyGate', () => ({ blockCoCoWrite: vi.fn(async () => null) }));
+
 vi.mock('@/lib/supabase/supabaseAdmin', () => {
     const from = (table: string) => {
         const builder: Record<string, unknown> = {
