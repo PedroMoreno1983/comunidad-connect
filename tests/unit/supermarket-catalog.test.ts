@@ -3,12 +3,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const state = vi.hoisted(() => ({
   calls: [] as string[],
   patterns: [] as string[],
+  externalSearch: vi.fn(async () => []),
+  cutoffs: [] as string[],
 }));
 
 vi.mock('server-only', () => ({}));
 
 vi.mock('@/lib/supermarket/live', () => ({
-  searchAllRetailerProducts: async () => [],
+  searchAllRetailerProducts: state.externalSearch,
 }));
 
 vi.mock('@/lib/supabase/supabaseAdmin', () => ({
@@ -22,7 +24,7 @@ vi.mock('@/lib/supabase/supabaseAdmin', () => ({
           if (column === 'store') store = String(value);
           return query;
         },
-        gte: () => query,
+        gte: (_column: string, value: string) => { state.cutoffs.push(value); return query; },
         ilike: (_column: string, pattern: string) => {
           state.patterns.push(pattern);
           return query;
@@ -100,6 +102,8 @@ describe('comparePersistedSupermarkets', () => {
   beforeEach(() => {
     state.calls.length = 0;
     state.patterns.length = 0;
+    state.cutoffs.length = 0;
+    state.externalSearch.mockClear();
   });
 
   it('queries a store again when the global limit contains only irrelevant matches for it', async () => {
@@ -109,6 +113,15 @@ describe('comparePersistedSupermarkets', () => {
     expect(state.calls).toContain('Lider');
     expect(comparison.recommended?.store).toBe('Lider');
     expect(comparison.recommended?.coveragePercent).toBe(100);
+  });
+
+  it('solo consulta el catálogo reciente en modo rápido, incluso con tiendas sin cobertura', async () => {
+    const start = Date.now();
+    const result = await comparePersistedSupermarkets(['leche en polvo'], {}, {}, { freshOnly: true });
+    expect(result.comparisons.some(basket => basket.items.length === 0)).toBe(true);
+    expect(state.externalSearch).not.toHaveBeenCalled();
+    expect(state.cutoffs.length).toBeGreaterThan(0);
+    expect(state.cutoffs.every(cutoff => Date.parse(cutoff) >= start - 96 * 60 * 60 * 1000)).toBe(true);
   });
 
   it('uses a prefix query for short product names so generic substrings do not exhaust the limit', async () => {
