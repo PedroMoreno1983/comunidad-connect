@@ -1,6 +1,6 @@
 /**
  * agent.ts — CoCo IA Core
- * Loop agéntico usando Anthropic Messages API con tool use.
+ * Loop agéntico con herramientas, compartido por los adaptadores OpenAI y Anthropic.
  * Soporta multi-turn con historial persistido en Supabase.
  */
 
@@ -439,6 +439,18 @@ export async function askCoCo(
     }
 
     const isResuming = Boolean(effectiveResolutions);
+    // En auto se conserva el comportamiento histórico. Un proveedor explícito
+    // permite evaluar cada adaptador por separado, sin que un 401 se maquille
+    // como un éxito del otro dentro de este ciclo.
+    const configuredProvider = process.env.COCO_CHAT_PROVIDER?.trim() || 'auto';
+    if (!['auto', 'openai', 'anthropic'].includes(configuredProvider)) {
+        throw new Error('COCO_CHAT_PROVIDER debe ser auto, openai o anthropic.');
+    }
+    const openAiKey = process.env.OPENAI_API_KEY;
+    const anthropicKey = process.env.ANTHROPIC_API_KEY;
+    if ((configuredProvider === 'openai' && !openAiKey) || (configuredProvider === 'anthropic' && !anthropicKey)) {
+        throw new Error('Falta la credencial del proveedor configurado para CoCo.');
+    }
 
     // Si estamos resolviendo una confirmación pendiente, esa tanda ya no cuenta
     // como el último turno "limpio" de la conversación persistida: se reemplaza
@@ -653,7 +665,7 @@ export async function askCoCo(
         stop_reason: Anthropic.Message['stop_reason'];
         usage: { input_tokens: number; output_tokens: number; cache_creation_input_tokens?: number | null; cache_read_input_tokens?: number | null };
     };
-    let useOpenAi = Boolean(process.env.OPENAI_API_KEY);
+    let useOpenAi = configuredProvider === 'openai' || (configuredProvider === 'auto' && Boolean(openAiKey));
     // Si una ronda se corta por largo sin dejar texto (p. ej. a mitad de una
     // herramienta), se repite una sola vez pidiendo responder en texto.
     let lengthRetry = false;
@@ -695,7 +707,7 @@ export async function askCoCo(
         const startedAt = Date.now();
         try {
         response = useOpenAi ? await askOpenAi({
-            apiKey: process.env.OPENAI_API_KEY!,
+            apiKey: openAiKey!,
             model,
             systemPrompt,
             history,
@@ -713,7 +725,7 @@ export async function askCoCo(
         });
         } catch (error) {
             const status = error && typeof error === 'object' && 'status' in error ? error.status : null;
-            if (useOpenAi && status === 401 && process.env.ANTHROPIC_API_KEY) {
+            if (configuredProvider === 'auto' && useOpenAi && status === 401 && anthropicKey) {
                 console.warn('[CoCo] OpenAI rechazó su clave; se continúa con Anthropic en esta conversación.');
                 useOpenAi = false;
                 provider = 'anthropic';
@@ -773,7 +785,7 @@ export async function askCoCo(
             },
         });
 
-        // Si Claude quiere usar herramientas
+        // Si el modelo propone herramientas
         if (response.stop_reason === 'tool_use') {
             const toolUses = response.content.filter(
                 (b): b is Anthropic.ToolUseBlock => b.type === 'tool_use'

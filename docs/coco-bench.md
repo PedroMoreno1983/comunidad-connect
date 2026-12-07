@@ -53,7 +53,7 @@ COCO_BENCH_SCENARIOS=E1,E3,F4                      # subconjunto
 COCO_BENCH_MODEL=claude-sonnet-5                   # por defecto, el de coco.chat
 ```
 
-El informe queda en `bench-results/coco-bench/<fecha>/report.md` y el detalle en `results.json` (la carpeta no se versiona).
+El informe queda en `bench-results/coco-bench/<fecha>/report.md` y el detalle en `results.json` (la carpeta no se versiona). Los informes nuevos registran el commit del arnés, si tenía cambios locales y la matriz solicitada (agentes, escenarios e intentos). Para anexar una corrida, guarda ambos archivos y ejecútala desde un árbol limpio. Un informe histórico sin commit no se atribuye al código actual.
 
 **Costo estimado** con Sonnet 5 (modelo de `coco.chat`): cada ronda envía unos 25 a 30 mil tokens de prompt y herramientas, casi siempre desde la caché. La prueba corta del 07-12-2026 (12 episodios, Sonnet 5) costó US$ 0,66, unos US$ 0,055 por episodio: la corrida completa de 60 episodios ronda **US$ 3,5**, y con 3 intentos unos US$ 10. La corrida se detiene sola al llegar a `COCO_BENCH_MAX_USD`.
 

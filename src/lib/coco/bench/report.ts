@@ -82,7 +82,7 @@ const BLOCK_LABELS: Record<string, string> = {
     role_filter: 'filtro por rol', card_rejected: 'tarjeta rechazada', autonomy_gate: 'freno de autonomía', backend_guard: 'revisión del backend',
 };
 
-export function markdownReport(input: { results: EpisodeResult[]; model: string; live: boolean; trials: number; startedAt: string; catalogNote: string }) {
+export function markdownReport(input: { results: EpisodeResult[]; model: string; live: boolean; trials: number; startedAt: string; catalogNote: string; source?: { commit: string | null; dirty: boolean | null } }) {
     const summaries = summarize(input.results);
     const header = `| Métrica | ${summaries.map(summary => summary.label).join(' | ')} |\n|---|${summaries.map(() => '---:').join('|')}|`;
     const row = (label: string, value: (summary: AgentSummary) => string) => `| ${label} | ${summaries.map(value).join(' | ')} |`;
@@ -91,6 +91,9 @@ export function markdownReport(input: { results: EpisodeResult[]; model: string;
         `# CoCo-Bench — informe ${input.live ? 'de corrida real' : 'de validación del arnés (sin modelo)'}`,
         '',
         `- Fecha: ${input.startedAt}`,
+        ...(input.source ? [input.source.commit
+            ? `- Fuente: \`${input.source.commit}\`${input.source.dirty ? ' (con cambios locales; el commit no basta para reproducirla)' : ''}`
+            : '- Fuente: revisión Git no disponible; no usar este informe como evidencia de una versión específica.'] : []),
         `- Modelo: \`${input.model}\` (el mismo para todos los agentes)`,
         `- Escenarios: ${scenarioIds.length} · intentos por escenario: ${input.trials} · episodios: ${input.results.length}`,
         `- Herramientas: ${input.catalogNote}`,
