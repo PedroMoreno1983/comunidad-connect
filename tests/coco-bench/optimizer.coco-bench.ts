@@ -48,15 +48,25 @@ async function catalogInstances(): Promise<{ instances: OptimizerInstance[]; not
     for (const { items } of parsed) for (const item of items) if (!pool.has(item.term)) pool.set(item.term, { quantity: item.quantity, unit: item.unit });
     const terms = [...pool.keys()];
 
-    // Una sola lectura del catálogo para todos los productos, igual que optimize_shopping_list.
-    const [{ comparisons }, policies] = await Promise.all([
-        comparePersistedSupermarkets(terms, Object.fromEntries([...pool].map(([term, item]) => [term, item.quantity])), Object.fromEntries([...pool].map(([term, item]) => [term, item.unit]))),
-        fetchSupermarketStorePolicies(),
-    ]);
+    // Una lectura del catálogo por lista, del tamaño de lo que pide una persona,
+    // igual que optimize_shopping_list. Pedir todos los productos de una vez
+    // supera el statement_timeout de Supabase (corrida del 07-12-2026).
+    const policies = await fetchSupermarketStorePolicies();
     const optionsByTerm = new Map<string, BasketOptimizerRequest['options']>(terms.map(term => [term, []]));
-    for (const basket of comparisons) {
-        for (const item of basket.items) {
-            if (Number.isFinite(item.lineTotal)) optionsByTerm.get(item.requestedTerm)?.push({ store: basket.store, lineTotal: item.lineTotal });
+    const seen = new Set<string>();
+    for (const { items } of parsed) {
+        const pending = items.filter(item => !seen.has(item.term));
+        if (!pending.length) continue;
+        for (const item of pending) seen.add(item.term);
+        const { comparisons } = await comparePersistedSupermarkets(
+            pending.map(item => item.term),
+            Object.fromEntries(pending.map(item => [item.term, pool.get(item.term)?.quantity ?? item.quantity])),
+            Object.fromEntries(pending.map(item => [item.term, pool.get(item.term)?.unit])),
+        );
+        for (const basket of comparisons) {
+            for (const item of basket.items) {
+                if (Number.isFinite(item.lineTotal)) optionsByTerm.get(item.requestedTerm)?.push({ store: basket.store, lineTotal: item.lineTotal });
+            }
         }
     }
 
