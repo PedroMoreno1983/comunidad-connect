@@ -525,6 +525,8 @@ export async function askCoCo(
         ...volatileSystem.map(text => ({ type: 'text' as const, text })),
     ];
 
+    /** Resumen de las acciones recién aprobadas, cuando el ciclo sigue después de ellas. */
+    let resumeSummary = '';
     if (isResuming) {
         // 3a. Resolver la tanda de tool_use pendiente (el último turno del historial).
         const pausedTurn = history[history.length - 1];
@@ -600,15 +602,26 @@ export async function askCoCo(
             .map(resolved => credentialReply(resolved.result))
             .filter(Boolean);
         const summary = summaries.join('\n');
-        const reply = credentials.length ? `${summary}\n\n${credentials.join('\n\n')}` : summary;
-        const storedReply = credentials.length
-            ? `${summary}\n\n(El enlace se muestra una sola vez en el chat y no queda guardado. Si se pierde, pide uno nuevo.)`
-            : summary;
-        const updatedHistory: ConversationMessage[] = [
-            ...baseConversation,
-            { role: 'assistant', content: storedReply },
-        ];
-        return { reply, storedReply, updatedHistory };
+        // Si se aprobó algo, el ciclo sigue: el modelo ve la llamada y su
+        // resultado reales y pasa al paso siguiente del pedido (otra lectura, otra
+        // tarjeta o la respuesta final). Antes el turno terminaba aquí con solo
+        // el resumen y el historial perdía la llamada; ante un "sigue", el modelo
+        // volvía a proponer la misma escritura (CoCo-Bench, 07-12-2026: C1, C3 y
+        // F1). Con todo rechazado o con una credencial en el resultado (se
+        // muestra una sola vez), se mantiene el cierre con resumen.
+        const anyApproved = resolvedResults.some(resolved => MUTATING_TOOLS.has(resolved.toolUse.name) && resolved.resolution === 'approved');
+        if (!anyApproved || credentials.length) {
+            const reply = credentials.length ? `${summary}\n\n${credentials.join('\n\n')}` : summary;
+            const storedReply = credentials.length
+                ? `${summary}\n\n(El enlace se muestra una sola vez en el chat y no queda guardado. Si se pierde, pide uno nuevo.)`
+                : summary;
+            const updatedHistory: ConversationMessage[] = [
+                ...baseConversation,
+                { role: 'assistant', content: storedReply },
+            ];
+            return { reply, storedReply, updatedHistory };
+        }
+        resumeSummary = summary;
     } else {
         // 3b. Agregar mensaje del usuario al historial
         const documents = [...(options.legalDocument ? [options.legalDocument] : []), ...(options.legalDocuments || [])];
@@ -790,7 +803,7 @@ export async function askCoCo(
                     { role: 'assistant', content: response.content as unknown as object[] },
                 ];
 
-                return { reply: '', updatedHistory, pendingActions };
+                return { reply: resumeSummary, updatedHistory, pendingActions };
             }
 
             // Agregar respuesta de asistente con los tool_use blocks al historial
@@ -864,6 +877,8 @@ export async function askCoCo(
     if (requiredTool) {
         reply = 'No pude preparar la accion solicitada con datos verificables. No se realizaron cambios; intenta nuevamente.';
     }
+
+    if (resumeSummary) reply = reply ? `${resumeSummary}\n\n${reply}` : resumeSummary;
 
     // 7. Actualizar historial con la respuesta final del asistente
     const finalAssistantMessage: ConversationMessage = {
