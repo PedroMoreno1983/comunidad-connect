@@ -1,7 +1,7 @@
 import { volumePromoLineTotal } from '@/lib/supermarket/basket';
 import { optimizeBasket } from '@/lib/supermarket/basketOptimizer';
 import { FRESH_PRICE_AGE_MS } from '@/lib/supermarket/catalogGaps';
-import type { BasketDecisionInput, BasketDecisionResult } from '@/lib/types';
+import type { BasketDecisionInput, BasketDecisionResult, BasketDecisionRevision, BasketDecisionSnapshot } from '@/lib/types';
 
 export function parseBasketDecisionAmount(raw: string): number | undefined {
   const text = raw.trim();
@@ -17,7 +17,9 @@ export function compareBasketDecisions(input: BasketDecisionInput): BasketDecisi
     const fee = deliveryByStore[store];
     return typeof fee === 'number' && Number.isSafeInteger(fee) && fee >= 0;
   };
-  const mode = candidates.some(basket => validFee(basket.store)) ? 'with_delivery' : 'subtotal';
+  // No convertir un plan con despacho a solo subtotal cuando desaparece una
+  // tienda cotizada: la tarifa ingresada sigue siendo una restricción.
+  const mode = Object.keys(deliveryByStore).some(validFee) ? 'with_delivery' : 'subtotal';
   if (mode === 'subtotal' && budget !== undefined) return { status: 'needs_delivery', mode };
   const eligible = candidates.filter(basket => mode === 'subtotal' || validFee(basket.store));
   const terms = new Map(requested.map(item => [item.term, item]));
@@ -64,5 +66,52 @@ export function compareBasketDecisions(input: BasketDecisionInput): BasketDecisi
     status: 'ready', mode, cheapest: result.plan, simpler,
     provenOptimal: result.provenOptimal,
     comparedStores: [...pricedStores].sort(),
+  };
+}
+
+
+/** Una consulta devuelta para otra lista no puede reemplazar el plan visible. */
+export function sameBasketDecisionRequests(
+  previous: BasketDecisionSnapshot['requested'],
+  incoming: BasketDecisionSnapshot['requested'],
+): boolean {
+  return previous.length === incoming.length && previous.every(({ term, quantity, unit }, index) => {
+    const item = incoming[index];
+    return item?.term === term && item.quantity === quantity && item.unit === unit;
+  });
+}
+
+type ReadyDecision = Extract<BasketDecisionResult, { status: 'ready' }>;
+function economicPlanKey(plan: ReadyDecision['cheapest'] | null): string {
+  if (!plan) return '';
+  return JSON.stringify([...plan.stores].sort((a, b) => a.store.localeCompare(b.store)).map(store => [
+    store.store, store.deliveryFee, store.subtotal,
+    [...store.items].sort((a, b) => a.requestedTerm.localeCompare(b.requestedTerm)).map(item => [
+      item.requestedTerm, item.sku ?? item.name, item.offerId, item.name, item.quantity, item.lineTotal,
+    ]),
+  ]));
+}
+
+export function describeBasketDecisionRevision(
+  previous: BasketDecisionResult | null,
+  next: BasketDecisionResult,
+): BasketDecisionRevision {
+  if (!previous) return { status: 'initial' };
+  if (next.status !== 'ready') {
+    return { status: previous.status === 'ready' ? 'unavailable' : 'unchanged' };
+  }
+  if (previous.status !== 'ready') return { status: 'restored' };
+  if (previous.mode === next.mode
+    && previous.cheapest.total === next.cheapest.total
+    && economicPlanKey(previous.cheapest) === economicPlanKey(next.cheapest)
+    && economicPlanKey(previous.simpler) === economicPlanKey(next.simpler)) {
+    return { status: 'unchanged' };
+  }
+  return {
+    status: 'changed',
+    // A subtotal and a delivered quote are not comparable.
+    ...(previous.mode === next.mode ? { beforeTotal: previous.cheapest.total } : {}),
+    afterTotal: next.cheapest.total,
+    ordersChanged: previous.cheapest.stores.length !== next.cheapest.stores.length,
   };
 }

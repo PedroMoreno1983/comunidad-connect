@@ -582,8 +582,16 @@ export type BasketDecisionResult =
       comparedStores: string[];
     };
 
-export interface BasketDecisionProps {
+export interface BasketDecisionSnapshot {
   requested: SupermarketRequestedItem[];
   baskets: SupermarketBasketCandidate[];
   sources: SupermarketComparisonSource[];
 }
+
+export interface BasketDecisionProps extends BasketDecisionSnapshot {
+  reloadComparison: (signal: AbortSignal) => Promise<BasketDecisionSnapshot>;
+}
+
+export type BasketDecisionRevision =
+  | { status: 'initial' | 'unchanged' | 'unavailable' | 'restored' }
+  | { status: 'changed'; beforeTotal?: number; afterTotal: number; ordersChanged: boolean };

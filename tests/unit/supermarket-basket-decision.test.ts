@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compareBasketDecisions, parseBasketDecisionAmount } from '@/lib/supermarket/basketDecision';
+import { compareBasketDecisions, describeBasketDecisionRevision, parseBasketDecisionAmount, sameBasketDecisionRequests } from '@/lib/supermarket/basketDecision';
 import type { BasketDecisionInput, SupermarketBasketCandidate, SupermarketSearchCandidate } from '@/lib/types';
 
 const now = Date.parse('2026-12-07T14:00:00Z');
@@ -106,5 +106,77 @@ describe('resident supermarket basket decision', () => {
   it('parses whole Chilean pesos without converting blanks or decimals to zero', () => {
     expect(['0', '1.500', '10000', '', '-1', '2,5', '1e3', '1.5'].map(parseBasketDecisionAmount))
       .toEqual([0, 1500, 10000, undefined, undefined, undefined, undefined, undefined]);
+  });
+});
+
+
+describe('replanificación con un nuevo estado del catálogo', () => {
+  const fees = { Jumbo: 500, Tottus: 1000 };
+
+  it('rehace la compra cuando el precio pierde la ventaja del reparto, con el mismo presupuesto', () => {
+    const previous = compare({ deliveryByStore: fees, budget: 5500 });
+    const next = compare({
+      deliveryByStore: fees, budget: 5500,
+      baskets: [
+        basket('Jumbo', [item('Jumbo', 'arroz', 1000), item('Jumbo', 'leche', 4000)]),
+        basket('Tottus', [item('Tottus', 'arroz', 4000), item('Tottus', 'leche', 5000)]),
+      ],
+    });
+    expect(next).toMatchObject({ status: 'ready', cheapest: { total: 5500, stores: [{ store: 'Jumbo' }] } });
+    expect(describeBasketDecisionRevision(previous, next))
+      .toEqual({ status: 'changed', beforeTotal: 3500, afterTotal: 5500, ordersChanged: true });
+  });
+
+  it('retira el plan si desaparece un producto o si su nueva compra supera el límite', () => {
+    const previous = compare({ deliveryByStore: fees, budget: 4000 });
+    const lostTottus = compare({
+      deliveryByStore: fees, budget: 4000,
+      baskets: [basket('Jumbo', [item('Jumbo', 'arroz', 1000), item('Jumbo', 'leche', 4000)])],
+    });
+    expect(lostTottus.status).toBe('over_budget');
+    expect(describeBasketDecisionRevision(previous, lostTottus)).toEqual({ status: 'unavailable' });
+
+    const missing = compare({
+      deliveryByStore: fees,
+      baskets: [basket('Jumbo', [item('Jumbo', 'arroz', 1000)]), basket('Tottus', [])],
+    });
+    expect(missing).toEqual({ status: 'incomplete', mode: 'with_delivery' });
+    expect(describeBasketDecisionRevision(previous, missing)).toEqual({ status: 'unavailable' });
+  });
+
+  it('no reemplaza el despacho cotizado por un subtotal ni asume tarifa para otra tienda', () => {
+    const next = compare({
+      deliveryByStore: { Tottus: 1000 },
+      baskets: [basket('Jumbo', [item('Jumbo', 'arroz', 1000), item('Jumbo', 'leche', 4000)])],
+    });
+    expect(next).toEqual({ status: 'incomplete', mode: 'with_delivery' });
+  });
+
+  it('cambia a un pedido cuando se edita la tarifa de entrega', () => {
+    const previous = compare({ deliveryByStore: fees });
+    const next = compare({ deliveryByStore: { ...fees, Tottus: 4000 } });
+    expect(next).toMatchObject({ status: 'ready', cheapest: { total: 5500, stores: [{ store: 'Jumbo' }] } });
+    expect(describeBasketDecisionRevision(previous, next).status).toBe('changed');
+  });
+
+  it('distingue revisión sin cambios, sustitución al mismo precio y plan recuperado', () => {
+    const previous = compare({ deliveryByStore: fees });
+    expect(describeBasketDecisionRevision(previous, compare({ deliveryByStore: fees }))).toEqual({ status: 'unchanged' });
+    const substitute = compare({
+      deliveryByStore: fees,
+      baskets: [
+        basket('Jumbo', [item('Jumbo', 'arroz', 1000, { name: 'Arroz marca distinta' }), item('Jumbo', 'leche', 4000)]),
+        basket('Tottus', [item('Tottus', 'leche', 1000)]),
+      ],
+    });
+    expect(describeBasketDecisionRevision(previous, substitute)).toMatchObject({ status: 'changed', beforeTotal: 3500, afterTotal: 3500 });
+    expect(describeBasketDecisionRevision(compare({ baskets: [] }), substitute)).toEqual({ status: 'restored' });
+  });
+
+  it('rechaza una respuesta de catálogo para otra lista o cantidad', () => {
+    const initial = [{ term: 'arroz', quantity: 2, unit: 'kg' as const }];
+    expect(sameBasketDecisionRequests(initial, [...initial])).toBe(true);
+    expect(sameBasketDecisionRequests(initial, [{ term: 'arroz', quantity: 1, unit: 'kg' }])).toBe(false);
+    expect(sameBasketDecisionRequests(initial, [{ term: 'harina', quantity: 2, unit: 'kg' }])).toBe(false);
   });
 });
