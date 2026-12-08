@@ -4,6 +4,7 @@ import { HealthClinicPicker } from "./HealthClinicCoverage";
 import { HealthGoalPicker, healthGoalResultCopy } from "./HealthGoalPicker";
 import { HealthMarketCatalog } from "./HealthMarketCatalog";
 import { HealthComparisonTable } from "./HealthComparisonTable";
+import { HealthNotices } from "./HealthNotices";
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, ExternalLink, HeartPulse, Loader2, Lock, Plus, Search, ShieldCheck, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -408,6 +409,8 @@ export function HealthAdvisor() {
                         <p className="mt-2 text-sm cc-text-secondary">Referencia 7% del mes: {money(advice.legalContributionClp)} al mes · UF {money(advice.ufValue)} ({advice.ufDate})</p>
                     </section>
 
+                    <HealthNotices notices={advice.notices ?? []} />
+
                     {advice.currentPlanNotFound && <p role="status" className="text-sm cc-text-secondary">No encontramos el plan seleccionado en el catálogo actual. La cobertura no está disponible para comparar.</p>}
                     {(result.situation !== "none" || advice.alternatives.length > 0 || !advice.goalResult) &&
                         <HealthComparisonTable advice={advice} situation={result.situation} clinic={resultClinic} manualCoverage={result.manualCoverage} />}
@@ -459,7 +462,7 @@ export function HealthAdvisor() {
                 <Eyebrow>Lo que conviene saber</Eyebrow>
                 <div className="space-y-2">
                     {HEALTH_TOPICS.map(topic => (
-                        <details key={topic.id} className="rounded-xl border p-3" style={{ borderColor: "var(--cc-line)", background: "var(--cc-paper)" }}>
+                        <details id={`tema-${topic.id}`} key={topic.id} className="scroll-mt-6 rounded-xl border p-3" style={{ borderColor: "var(--cc-line)", background: "var(--cc-paper)" }}>
                             <summary className="cursor-pointer text-sm font-semibold cc-text-primary">{topic.title}</summary>
                             <p className="mt-2 text-sm leading-relaxed cc-text-secondary">{topic.body}</p>
                             {topic.norm && (

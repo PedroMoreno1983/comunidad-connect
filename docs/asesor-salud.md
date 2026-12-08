@@ -17,6 +17,10 @@ antes de copagos; sin el plan identificado no afirma una mejora de cobertura.
 3. **¿Fonasa o isapre?** Muestra el tramo de Fonasa y su costo (siempre el 7%, sin importar las cargas).
 4. **¿Fonasa con un seguro?** Calcula el 7% más la prima de un seguro complementario o catastrófico. Usa la prima que cotizó la persona o, si no tiene, un rango de mercado.
 5. **Reglas.** Explica GES, CAEC, preexistencias, cargas (incluidas personas sin parentesco), cómo cambiarse, el alza anual, la Ley Corta, los tramos de Fonasa y los seguros. El comparador enlaza a las fuentes oficiales.
+6. **Avisos para el hogar.** Después de comparar, y solo si la persona está en una isapre:
+   - el próximo cumpleaños cruza un tramo de la Tabla de Factores Única, o una carga cumple 2 años y empieza a pagar precio base. No tenemos el mes de nacimiento. El alza en pesos usa el precio base del plan identificado; un plan al 7% no cambia por el factor. En Fonasa no se muestra: el 7% no usa esa tabla;
+   - la ficha del plan marca una última adecuación de hace al menos 11 meses. Se dice que la carta sigue el aniversario del contrato, no esa fecha, y el tope general de 2026 (3,5 %, con tope propio por isapre);
+   - hay un plan del mismo corte y modalidad, con porcentajes publicados que no bajan más de 2 puntos en lo que marcó, y un ahorro de al menos $15.000 y del 8% del monto de referencia. No afirma la misma red, topes ni copagos. Si la prioridad es una clínica, solo entra un plan con ficha de esa sede.
 
 ### Busca por prioridad
 
@@ -84,7 +88,6 @@ La pantalla lo explica. **Pendiente:** confirmar con la Superintendencia o con j
 ## Pendiente
 
 - Leer la cartola o el FUN (PDF o foto) con el mismo lector de boletas de Cuentas, para llenar el plan y el precio pactado sin escribir.
-- Alertas: carta de adecuación anual, cambio de tramo de edad, plan claramente mejor disponible.
 - Precios reales de seguros complementarios por edad: convenio con aseguradoras o un corredor.
 - Red de prestadores por plan: los datos abiertos no la traen. La búsqueda por texto solo encuentra coincidencias en el nombre; no verifica la red.
 

@@ -59,6 +59,12 @@ export function isapreCodeFromName(name: unknown): number | undefined {
     return ISAPRES.find(isapre => text.includes(fold(isapre.name)) || fold(isapre.name).startsWith(text))?.code;
 }
 
+/**
+ * Tope general del alza del precio base en la adecuación 2026. Cada isapre
+ * puede tener uno menor. El texto de `adecuacion` en knowledge.ts cita el mismo 3,5 %.
+ */
+export const ADEQUACY_CAP_RATE_2026 = 0.035;
+
 /** Tope imponible de salud 2026: 90 UF, cotización máxima 6,3 UF (desde la remuneración de febrero de 2026). */
 export const TAXABLE_CAP_UF = 90;
 export const LEGAL_RATE = 0.07;

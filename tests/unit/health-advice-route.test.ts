@@ -62,6 +62,7 @@ describe('Health comparison route', () => {
         expect(data.currentReportedMonthlyClp).toBe(Math.round(data.ufValue * 4.5));
         expect(data.dataPeriod).toBe('202609');
         expect(data.verdict).toContain('no podemos comparar su cobertura');
+        expect(data.notices).toEqual([]);
     });
 
     it('keeps the selected coverage and uses the price paid instead of its catalog estimate', async () => {

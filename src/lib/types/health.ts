@@ -132,6 +132,16 @@ export interface HealthFonasaQuote {
     notes: string[];
 }
 
+/** Aviso del hogar tras comparar. No recomienda contratar ni afirma la misma red. */
+export interface HealthNotice {
+    id: string;
+    kind: 'age_factor' | 'adequacy' | 'better_plan';
+    title: string;
+    body: string;
+    /** Ancla de HEALTH_TOPICS, si el aviso se apoya en una regla ya explicada. */
+    topicId?: string;
+}
+
 export interface HealthAdvice {
     ufValue: number;
     ufDate: string;
@@ -145,6 +155,8 @@ export interface HealthAdvice {
     fonasaWithInsurance: HealthFonasaInsuranceScenario[];
     /** Conclusión en una frase: qué conviene y por cuánto. */
     verdict: string;
+    /** Tramo de edad que se acerca, carta de adecuación y plan más barato con porcentajes parecidos. */
+    notices: HealthNotice[];
     dataPeriod: string | null;
     sources: { label: string; url: string }[];
     disclaimer: string;
