@@ -83,13 +83,15 @@ export async function runDueRoutines(now = new Date()) {
     const admin = getSupabaseAdmin();
     const { data, error } = await admin
         .from('coco_routines')
-        .select('id, community_id, created_by, instruction, cadence, weekday, day_of_month, time_local, next_run_at')
+        .select('id, community_id, instruction, cadence, weekday, day_of_month, time_local, next_run_at')
         .eq('status', 'active')
+        .not('created_by', 'is', null)
         .lte('next_run_at', now.toISOString())
         .order('next_run_at', { ascending: true })
         .limit(20);
     if (error) throw error;
     const ran: string[] = [];
+    let pendingRetry = 0;
     for (const routine of data || []) {
         const draft = {
             cadence: routine.cadence as RoutineDraft['cadence'],
@@ -98,13 +100,6 @@ export async function runDueRoutines(now = new Date()) {
             timeLocal: String(routine.time_local).slice(0, 5),
             instruction: String(routine.instruction),
         };
-        const next = nextRoutineInstant(draft, now).toISOString();
-        const claimed = await admin.from('coco_routines').update({
-            last_run_at: now.toISOString(),
-            next_run_at: next,
-            updated_at: now.toISOString(),
-        }).eq('id', routine.id).eq('status', 'active').eq('next_run_at', routine.next_run_at).select('id').maybeSingle();
-        if (claimed.error || !claimed.data || !routine.created_by) continue;
         const today = chileTodayISO(now);
         const [assemblies, bookings] = await Promise.all([
             admin.from('assemblies').select('id', { count: 'exact', head: true })
@@ -116,21 +111,27 @@ export async function runDueRoutines(now = new Date()) {
                 .gte('date', today)
                 .in('status', ['pending', 'confirmed']),
         ]);
+        // Un error de lectura no equivale a cero eventos. Conserva el horario pendiente.
+        if (assemblies.error || bookings.error || assemblies.count === null || bookings.count === null) {
+            pendingRetry += 1;
+            continue;
+        }
         const body = routineDelivery(draft.instruction, {
-            assemblies: assemblies.count || 0,
-            bookings: bookings.count || 0,
+            assemblies: assemblies.count,
+            bookings: bookings.count,
         });
-        await admin.from('notifications').insert({
-            user_id: routine.created_by,
-            community_id: routine.community_id,
-            type: 'info',
-            category: 'coco_routine',
-            title: 'Tu rutina de CoCo',
-            body: body.slice(0, 400),
-            link: '/chat',
-            read: false,
+        const delivery = await admin.rpc('complete_coco_routine_delivery', {
+            p_routine_id: routine.id,
+            p_expected_run_at: routine.next_run_at,
+            p_run_at: now.toISOString(),
+            p_next_run_at: nextRoutineInstant(draft, now).toISOString(),
+            p_body: body.slice(0, 400),
         });
-        ran.push(String(routine.id));
+        if (delivery.error) {
+            pendingRetry += 1;
+            continue;
+        }
+        if (delivery.data === true) ran.push(String(routine.id));
     }
-    return { ran };
+    return { ran, pendingRetry };
 }
