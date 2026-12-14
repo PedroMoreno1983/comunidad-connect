@@ -4,6 +4,8 @@ import { PUBLIC_SITE_URL } from '@/lib/config';
 import { enforceDistributedRateLimit } from '@/lib/security/rateLimit';
 import { todayInChile } from '@/lib/finance/chileDates';
 import { recordOnlineExpensePayment } from '@/lib/payments/recordOnlineExpensePayment';
+import { expensePortionOfOnlinePayment } from '@/lib/payments/onlineExpenseAmount';
+import { applyMarketplaceProviderResult, recordLegacyMarketplacePayment } from '@/lib/payments/marketplaceOrders';
 import { commitTransbankTransaction, isTransbankAuthorized, parseTransbankSession } from '@/lib/payments/transbank';
 
 export const runtime = 'nodejs';
@@ -45,66 +47,91 @@ async function handleReturn(token: string | null, aborted: boolean) {
             ? metadata.app_return_url
             : fallbackUrl();
         const expected = Math.round(Number(metadata.amount || expense.amount || 0));
-        const authorized = isTransbankAuthorized(commit) && expected > 0 && Math.abs(commit.amount - expected) <= 1;
+        const amountMatches = expected > 0 && Math.abs(commit.amount - expected) <= 1;
 
-        if (!authorized) {
+        if (!isTransbankAuthorized(commit)) {
+            return redirectTo(appReturn, { payment: 'failed', expenseId: expense.id });
+        }
+        if (!amountMatches) {
+            // Transbank cobró, pero otro monto: se deja constancia para revisión
+            // en vez de perder el rastro del cobro.
+            console.warn(`[payments/transbank/return] Monto no coincide para expense ${expense.id}: pagado ${commit.amount}, esperado ${expected}`);
+            const { error: mismatchError } = await supabaseAdmin
+                .from('expenses')
+                .update({ payment_metadata: { ...metadata, processor: 'transbank_webpay', paid_amount: commit.amount,
+                    mismatch: true, expected_amount: expected, buy_order: commit.buyOrder,
+                    authorization_code: commit.authorizationCode } })
+                .eq('id', expense.id);
+            if (mismatchError) throw mismatchError;
             return redirectTo(appReturn, { payment: 'failed', expenseId: expense.id });
         }
 
-        if (expense.status !== 'paid') {
-            const { error: updateError } = await supabaseAdmin
-                .from('expenses')
-                .update({
-                    status: 'paid',
-                    paid_at: new Date().toISOString(),
-                    payment_metadata: {
-                        ...metadata,
-                        processor: 'transbank_webpay',
-                        status: 'completed',
-                        authorization_code: commit.authorizationCode,
-                        buy_order: commit.buyOrder,
-                        committed_at: new Date().toISOString(),
-                    },
-                })
-                .eq('id', expense.id);
-            if (updateError) throw updateError;
-        }
+        // El status de la cuota lo fija reconcileUnitStatuses al registrar el
+        // pago (ver webhook de Haulmer): aquí solo se guarda la confirmación.
+        const { error: updateError } = await supabaseAdmin
+            .from('expenses')
+            .update({
+                payment_metadata: {
+                    ...metadata,
+                    processor: 'transbank_webpay',
+                    status: 'completed',
+                    paid_amount: commit.amount,
+                    authorization_code: commit.authorizationCode,
+                    buy_order: commit.buyOrder,
+                    committed_at: new Date().toISOString(),
+                },
+            })
+            .eq('id', expense.id);
+        if (updateError) throw updateError;
 
-        await recordOnlineExpensePayment({
-            communityId: String(expense.community_id),
-            unitId: String(expense.unit_id),
-            expenseId: expense.id,
-            amount: Math.round(Number(expense.amount || 0)),
-            reference: `transbank:${commit.buyOrder || token}`,
-            paidAt: todayInChile(),
-            processor: 'transbank_webpay',
-        });
+        // A la cuota va lo que se cobró de ella, no expenses.amount.
+        const expensePortion = expensePortionOfOnlinePayment(metadata, commit.amount);
+        if (expensePortion > 0) {
+            await recordOnlineExpensePayment({
+                communityId: String(expense.community_id),
+                unitId: String(expense.unit_id),
+                expenseId: expense.id,
+                amount: expensePortion,
+                reference: `transbank:${commit.buyOrder || token}`,
+                paidAt: todayInChile(),
+                processor: 'transbank_webpay',
+            });
+        } else {
+            console.warn(`[payments/transbank/return] Pago sin porción imputable a la cuota ${expense.id}`);
+        }
 
         return redirectTo(appReturn, { payment: 'return', expenseId: expense.id });
     }
 
-    const { data: item, error } = await supabaseAdmin
-        .from('marketplace_items')
-        .select('id, status, payment_status, price, community_id')
-        .eq('id', session.recordId)
-        .maybeSingle();
-    if (error) throw error;
-    if (!item) return redirectTo(`${PUBLIC_SITE_URL}/marketplace`, { payment: 'failed' });
-
-    const expected = Math.round(Number(item.price || 0));
-    const authorized = isTransbankAuthorized(commit) && expected > 0 && Math.abs(commit.amount - expected) <= 1;
+    // Marketplace: el resultado se aplica a la orden de compra en la base, que
+    // bloquea orden y artículo y decide si queda pagada o por reembolsar.
     const marketReturn = `${PUBLIC_SITE_URL}/marketplace`;
-    if (!authorized) {
-        return redirectTo(marketReturn, { payment: 'failed', itemId: item.id });
+    const authorized = isTransbankAuthorized(commit);
+    const gatewayReference = `transbank:${commit.buyOrder || token}`;
+    const status = session.type === 'marketplace_order'
+        ? await applyMarketplaceProviderResult({
+            orderId: session.recordId,
+            result: authorized ? 'completed' : 'failed',
+            paidAmount: commit.amount,
+            gatewayReference,
+        })
+        : await recordLegacyMarketplacePayment({
+            itemId: session.recordId,
+            result: authorized ? 'completed' : 'failed',
+            paidAmount: commit.amount,
+            gatewayReference,
+        });
+    const ok = authorized && (status === 'processed' || status === 'idempotent');
+    if (authorized && !ok) {
+        console.warn(`[payments/transbank/return] Pago de marketplace por revisar (${session.recordId}): ${status}`);
     }
-    if (item.payment_status !== 'completed') {
-        const { error: updateError } = await supabaseAdmin
-            .from('marketplace_items')
-            .update({ status: 'sold', payment_status: 'completed' })
-            .eq('id', item.id);
-        if (updateError) throw updateError;
+    let itemId = session.type === 'marketplace' ? session.recordId : '';
+    if (session.type === 'marketplace_order') {
+        const { data: order } = await supabaseAdmin
+            .from('marketplace_orders').select('item_id').eq('id', session.recordId).maybeSingle();
+        itemId = order?.item_id ? String(order.item_id) : '';
     }
-    return redirectTo(marketReturn, { payment: 'return', itemId: item.id });
+    return redirectTo(marketReturn, { payment: ok ? 'return' : 'failed', ...(itemId ? { itemId } : {}) });
 }
 
 export async function GET(req: NextRequest) {

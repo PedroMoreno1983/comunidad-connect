@@ -571,3 +571,21 @@ export interface ConciergeCaseRow {
     status?: string | null;
     created_at?: string | null;
 }
+
+/** Orden de compra del marketplace (tabla marketplace_orders). */
+export type MarketplaceOrderStatus = 'pending' | 'paid' | 'failed' | 'expired' | 'refund_required' | 'refunded';
+
+/** Por qué no se pudo abrir una orden de compra. */
+export type MarketplaceOrderOpenErrorCode =
+    | 'item_not_available'
+    | 'item_reserved'
+    | 'self_purchase'
+    | 'amount_changed'
+    | 'invalid_commission'
+    | 'orders_unavailable';
+
+/** Reparto de una venta: comisión de la plataforma y lo que se le liquida al vendedor. */
+export interface MarketplaceSaleSplit {
+    commissionAmount: number;
+    sellerPayoutAmount: number;
+}
