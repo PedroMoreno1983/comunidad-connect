@@ -3,9 +3,15 @@ name: Lider catalog rotation
 # 20-11-2026: Lider corta con HTTP 412 tras ~50 páginas seguidas, así que el
 # catálogo nocturno completo no alcanza. Cada 4 horas se recorre 1 departamento
 # con pausa larga (22-11-2026: con 2 por corrida, el segundo siempre chocaba con
-# el límite). Con ~12 departamentos el catálogo se renueva en 2 días, dentro de
-# las 96 h en que la app acepta un precio. La rotación guarda lo leído sin
-# conciliar stock (los demás departamentos no se tocaron).
+# el límite). La rotación guarda lo leído sin conciliar stock (los demás
+# departamentos no se tocaron).
+#
+# 14-12-2026: la rotación elige el departamento leído hace más tiempo, con un
+# estado que se guarda en el caché de Actions entre corridas. Antes elegía por
+# la hora sobre una lista que cambiaba en cada corrida (de 1 a 13 departamentos,
+# según cuántas búsquedas pasaban el 412), y en tres semanas nunca volvió a
+# lácteos, fiambres ni frutas y verduras: sus precios pasaron los 21 días que
+# la app acepta y esas fichas dejaron de aparecer en la lista.
 
 on:
   schedule:
@@ -30,8 +36,18 @@ jobs:
       # Igual al intervalo del cron: cada corrida cae en una ventana distinta.
       LIDER_ROTATION_HOURS: "4"
       LIDER_PAGE_DELAY_SECONDS: "4"
+      LIDER_ROTATION_STATE: ${{ github.workspace }}/.lider-rotation/state.json
     steps:
       - uses: actions/checkout@v5
+
+      # Las entradas de caché no se sobrescriben: cada corrida guarda una nueva
+      # y la siguiente restaura la más reciente por prefijo.
+      - name: Restore rotation state
+        uses: actions/cache/restore@v4
+        with:
+          path: .lider-rotation
+          key: lider-rotation-state-${{ github.run_id }}
+          restore-keys: lider-rotation-state-
 
       - uses: actions/setup-python@v6
         with:
@@ -56,12 +72,24 @@ jobs:
             exit "$exit_code"
           fi
 
+      - name: Save rotation state
+        if: always() && hashFiles('.lider-rotation/state.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .lider-rotation
+          key: lider-rotation-state-${{ github.run_id }}-${{ github.run_attempt }}
+
       - uses: actions/setup-node@v5
         with:
           node-version: '24'
           cache: npm
 
+      # Desde el 04-12-2026 Lider responde 412 a cada ficha /ip/ y este paso
+      # fallaba siempre, pintando de rojo corridas que sí guardaron precios. El
+      # script se detiene tras 25 fichas bloqueadas seguidas; su falla queda
+      # como aviso y el resultado del job refleja solo la lectura del catálogo.
       - name: Complete Lider cart identifiers
+        continue-on-error: true
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
         run: |

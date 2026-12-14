@@ -1088,11 +1088,55 @@ def lider_department_browse_urls(page_html: str) -> list[str]:
 LIDER_DEPARTMENT_SEED_QUERIES = (
     "arroz", "leche", "detergente", "pollo", "manzana", "bebida", "yogurt",
     "papel higienico", "comida perro", "pañales", "helado", "galletas", "shampoo", "vino",
+    # 14-12-2026: frescos que la lista no encontraba (sus fichas no se refrescaban).
+    "queso", "jamon", "lechuga", "palta", "huevos",
 )
+# Departamentos confirmados en los logs de la rotación (20-11 a 14-12-2026). Son
+# la base cuando el descubrimiento choca con el HTTP 412: antes, una búsqueda
+# semilla bloqueada achicaba la lista (de 13 a 1 departamento) y la rotación
+# volvía siempre a los mismos.
+LIDER_KNOWN_DEPARTMENTS = (
+    f"{LIDER_BROWSE_BASE}/browse/bebidas-y-licores/3294424",
+    f"{LIDER_BROWSE_BASE}/browse/belleza/70159643",
+    f"{LIDER_BROWSE_BASE}/browse/carnes-y-congelados/8652133",
+    f"{LIDER_BROWSE_BASE}/browse/despensa-y-panaderia/1473433",
+    f"{LIDER_BROWSE_BASE}/browse/limpieza-y-aseo/43390617",
+    f"{LIDER_BROWSE_BASE}/browse/mascotas/92129034",
+    f"{LIDER_BROWSE_BASE}/browse/mundo-bebe/40094495",
+)
+# Con estado guardado, el descubrimiento (una búsqueda por semilla) se repite
+# cada 3 días: gasta páginas del mismo cupo que corta Lider con HTTP 412.
+LIDER_DISCOVERY_INTERVAL_SECONDS = 3 * 24 * 3600
+# Un departamento que no reaparece en 30 días de descubrimientos se olvida.
+LIDER_DEPARTMENT_FORGET_SECONDS = 30 * 24 * 3600
+
+
+LIDER_CONTENT_URL_RE = re.compile(r"^/content/((?:[a-z0-9-]+/)+)([0-9_]+)$")
+
+
+def lider_department_from_path(path: list[Any]) -> str | None:
+    """URL /browse/ del departamento de un category.path de Lider.
+
+    Normalmente es path[0]. Pero Lider publica a veces el primer nivel con id 0
+    (/content/alimentacion/0, /content/mascotas/0), que responde 404: entre el
+    20-11 y el 14-12-2026 las rotaciones solo encontraron así "alimentacion/0", y
+    lácteos, fiambres y frutas y verduras nunca entraron a la lista. Con id 0 se
+    usa el primer nivel siguiente que sí tiene id.
+    """
+    for node in path:
+        if not isinstance(node, dict):
+            continue
+        match = LIDER_CONTENT_URL_RE.match(str(node.get("url") or ""))
+        if not match:
+            return None
+        slug, identifier = match.group(1), match.group(2)
+        if identifier.strip("0_"):
+            return f"{LIDER_BROWSE_BASE}/browse/{slug}{identifier}"
+    return None
 
 
 def lider_departments_from_search(page_html: str) -> list[str]:
-    """URLs /browse/<slug>/<id> del primer nivel de category.path de los productos."""
+    """URLs /browse/<slug>/<id> del primer nivel con id de category.path de los productos."""
     match = LIDER_NEXT_DATA_RE.search(page_html)
     if not match:
         return []
@@ -1106,12 +1150,10 @@ def lider_departments_from_search(page_html: str) -> list[str]:
         if isinstance(node, dict):
             category = node.get("category")
             path = category.get("path") if isinstance(category, dict) else None
-            if isinstance(path, list) and path and isinstance(path[0], dict):
-                slug_id = re.match(r"^/content/([a-z0-9-]+/\d+)$", str(path[0].get("url") or ""))
-                if slug_id:
-                    url = f"{LIDER_BROWSE_BASE}/browse/{slug_id.group(1)}"
-                    if url not in urls:
-                        urls.append(url)
+            if isinstance(path, list) and path:
+                url = lider_department_from_path(path)
+                if url and url not in urls:
+                    urls.append(url)
             for value in node.values():
                 visit(value)
         elif isinstance(node, list):
@@ -1122,11 +1164,11 @@ def lider_departments_from_search(page_html: str) -> list[str]:
     return urls
 
 
-def discover_lider_departments() -> list[str]:
+def discover_lider_departments(delay: float = LIDER_BROWSE_DELAY_SECONDS) -> list[str]:
     roots: list[str] = []
     for index, query in enumerate(LIDER_DEPARTMENT_SEED_QUERIES):
         if index:
-            time.sleep(LIDER_BROWSE_DELAY_SECONDS)
+            time.sleep(delay)
         try:
             page_html = fetch_text(f"{LIDER_BROWSE_BASE}/search?q={quote(query)}")
         except RuntimeError as exc:
@@ -1135,8 +1177,73 @@ def discover_lider_departments() -> list[str]:
         for url in lider_departments_from_search(page_html):
             if url not in roots:
                 roots.append(url)
-    print(f"[lider] departamentos descubiertos: {len(roots)}", file=sys.stderr)
+    print(
+        f"[lider] departamentos descubiertos: {len(roots)} ("
+        + ", ".join(lider_department_label(url) for url in roots) + ")",
+        file=sys.stderr,
+    )
     return roots
+
+
+def lider_department_label(url: str) -> str:
+    return url.split("/browse/", 1)[-1]
+
+
+def load_lider_rotation_state(path: str) -> dict[str, Any]:
+    """Estado de la rotación: cuándo se descubrió la lista y cuándo se leyó cada departamento."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            state = json.load(handle)
+    except (OSError, ValueError):
+        return {"departments": {}}
+    if not isinstance(state, dict) or not isinstance(state.get("departments"), dict):
+        return {"departments": {}}
+    return state
+
+
+def save_lider_rotation_state(path: str, state: Mapping[str, Any]) -> None:
+    directory = os.path.dirname(path)
+    if directory:
+        os.makedirs(directory, exist_ok=True)
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(state, handle, ensure_ascii=False, indent=2, sort_keys=True)
+
+
+def merge_lider_departments(
+    state: dict[str, Any], discovered: Iterable[str], now: float
+) -> None:
+    """Suma lo descubierto (y los departamentos conocidos) sin borrar lo que no apareció esta vez."""
+    discovered = list(discovered)
+    departments: dict[str, Any] = state.setdefault("departments", {})
+    for url in (*LIDER_KNOWN_DEPARTMENTS, *discovered):
+        entry = departments.setdefault(url, {})
+        if url in discovered:
+            entry["last_discovered_at"] = now
+    for url in list(departments):
+        entry = departments[url]
+        seen = entry.get("last_discovered_at")
+        if url not in LIDER_KNOWN_DEPARTMENTS and isinstance(seen, (int, float)) and now - seen > LIDER_DEPARTMENT_FORGET_SECONDS:
+            del departments[url]
+
+
+def lider_stalest_departments(state: Mapping[str, Any]) -> list[str]:
+    """Departamentos de más antiguo a más reciente: primero los nunca leídos.
+
+    Entre los nunca leídos van primero los descubiertos fuera de la lista
+    conocida (lácteos, frutas y verduras): son los que llevan más tiempo sin
+    refrescarse en la base.
+    """
+    departments: Mapping[str, Any] = state.get("departments") or {}
+
+    def key(url: str) -> tuple[float, int, str]:
+        crawled = departments[url].get("last_crawled_at")
+        return (
+            float(crawled) if isinstance(crawled, (int, float)) else -1.0,
+            1 if url in LIDER_KNOWN_DEPARTMENTS else 0,
+            url,
+        )
+
+    return sorted(departments, key=key)
 
 
 def parse_lider_browse_page(page_html: str) -> tuple[list[tuple[str, int, int]], int]:
@@ -1779,6 +1886,34 @@ def with_lider_promotion(
     )
 
 
+def lider_rotation_roots(per_run: int, page_delay: float, state_path: str) -> tuple[list[str], dict[str, Any]]:
+    """Candidatos de la rotación con estado: los departamentos leídos hace más tiempo.
+
+    Reemplaza la ventana por hora (lider_rotation_slice) cuando hay archivo de
+    estado. La ventana dependía de que la lista descubierta fuera siempre la
+    misma y de que GitHub corriera el cron a tiempo; ninguna de las dos se
+    cumplía, y en tres semanas la rotación no volvió a varios departamentos.
+    """
+    state = load_lider_rotation_state(state_path)
+    now = time.time()
+    discovered_at = state.get("discovered_at")
+    due = not isinstance(discovered_at, (int, float)) or now - discovered_at > LIDER_DISCOVERY_INTERVAL_SECONDS
+    if due:
+        discovered = discover_lider_departments(page_delay)
+        merge_lider_departments(state, discovered, now)
+        if discovered:
+            state["discovered_at"] = now
+    else:
+        merge_lider_departments(state, [], now)
+    candidates = lider_stalest_departments(state)
+    print(
+        f"[lider] rotación por antigüedad: {', '.join(lider_department_label(url) for url in candidates[: per_run + 2])}"
+        f" de {len(candidates)}",
+        file=sys.stderr,
+    )
+    return candidates, state
+
+
 def crawl_lider(max_pages: int | None = None) -> Iterator[Product]:
     """Catálogo de Lider desde los departamentos del supermercado (/browse/...).
 
@@ -1787,65 +1922,95 @@ def crawl_lider(max_pages: int | None = None) -> Iterator[Product]:
     porque Lider corta la paginación en 23 páginas. Un departamento que falla o
     queda corto no detiene a los demás: se reporta al final como cobertura
     incompleta, y la ingesta guarda lo leído sin conciliar stock.
+
+    Con LIDER_DEPARTMENTS_PER_RUN y LIDER_ROTATION_STATE (un archivo JSON que el
+    workflow guarda entre corridas), cada corrida lee los departamentos que hace
+    más tiempo no se leen. Un departamento que responde 404 se cambia por el
+    siguiente y se borra del estado.
     """
-    taxonomy_html = fetch_text(LIDER_TAXONOMY_URL)
-    roots = lider_department_browse_urls(taxonomy_html) or discover_lider_departments()
-    if not roots:
-        raise RuntimeError(
-            "Lider taxonomy did not list supermarket departments ("
-            + describe_lider_taxonomy_page(taxonomy_html) + ")"
-        )
     per_run, page_delay = lider_rotation_settings()
-    all_departments = len(roots)
-    if per_run:
-        roots = lider_rotation_slice(roots, per_run)
-        print(f"[lider] rotación: {', '.join(url.split('/browse/', 1)[-1] for url in roots)} de {all_departments}", file=sys.stderr)
+    state_path = os.environ.get("LIDER_ROTATION_STATE", "").strip()
+    state: dict[str, Any] | None = None
+    if per_run and state_path:
+        roots, state = lider_rotation_roots(per_run, page_delay, state_path)
+        all_departments = len(roots)
+    else:
+        taxonomy_html = fetch_text(LIDER_TAXONOMY_URL)
+        roots = lider_department_browse_urls(taxonomy_html) or discover_lider_departments()
+        if not roots:
+            raise RuntimeError(
+                "Lider taxonomy did not list supermarket departments ("
+                + describe_lider_taxonomy_page(taxonomy_html) + ")"
+            )
+        all_departments = len(roots)
+        if per_run:
+            roots = lider_rotation_slice(roots, per_run)
+            print(f"[lider] rotación: {', '.join(lider_department_label(url) for url in roots)} de {all_departments}", file=sys.stderr)
     page_cap = min(LIDER_BROWSE_PAGE_CAP, max_pages or LIDER_BROWSE_PAGE_CAP)
     seen: set[str] = set()
     coverage_warnings: list[str] = []
-    for root_url in roots:
-        department = root_url.split("/browse/", 1)[-1]
-        department_seen: set[str] = set()
-        advertised = 0
-        for sort in LIDER_BROWSE_SORTS:
-            if advertised and len(department_seen) >= advertised:
+    crawled: list[str] = []
+    try:
+        for root_url in roots:
+            if per_run and len(crawled) >= per_run:
                 break
-            signatures: set[tuple[str, ...]] = set()
-            page_number = 1
-            last_page = page_cap
-            while page_number <= last_page:
-                if page_number > 1 or sort != LIDER_BROWSE_SORTS[0]:
-                    time.sleep(page_delay)
-                try:
-                    page_html = fetch_text(f"{root_url}?sort={sort}&page={page_number}")
-                except RuntimeError as exc:
-                    print(f"[lider] {department} {sort} página {page_number} falló ({exc})", file=sys.stderr)
+            department = lider_department_label(root_url)
+            department_seen: set[str] = set()
+            advertised = 0
+            missing = False
+            for sort in LIDER_BROWSE_SORTS:
+                if missing or (advertised and len(department_seen) >= advertised):
                     break
-                products, max_page, aggregated = parse_lider_browse_products(page_html)
-                advertised = max(advertised, aggregated)
-                if page_number == 1 and max_page:
-                    last_page = min(max_page, page_cap)
-                signature = tuple(product.sku or "" for product in products)
-                if not products or signature in signatures:
-                    break
-                signatures.add(signature)
-                promotions = parse_lider_browse_promotions(page_html)
-                for product in products:
-                    sku = product.sku or ""
-                    department_seen.add(sku)
-                    if sku in seen:
-                        continue
-                    seen.add(sku)
-                    yield with_lider_promotion(product, promotions)
-                page_number += 1
-        if max_pages is None and advertised and len(department_seen) < advertised * LIDER_DEPARTMENT_MIN_COVERAGE:
-            coverage_warnings.append(f"{department}: {len(department_seen)} of {advertised}")
+                signatures: set[tuple[str, ...]] = set()
+                page_number = 1
+                last_page = page_cap
+                while page_number <= last_page:
+                    if page_number > 1 or sort != LIDER_BROWSE_SORTS[0] or crawled:
+                        time.sleep(page_delay)
+                    try:
+                        page_html = fetch_text(f"{root_url}?sort={sort}&page={page_number}")
+                    except RuntimeError as exc:
+                        print(f"[lider] {department} {sort} página {page_number} falló ({exc})", file=sys.stderr)
+                        # Un id que ya no existe (p. ej. "alimentacion/0") no gasta la corrida.
+                        missing = page_number == 1 and not department_seen and "HTTP 404" in str(exc)
+                        break
+                    products, max_page, aggregated = parse_lider_browse_products(page_html)
+                    advertised = max(advertised, aggregated)
+                    if page_number == 1 and max_page:
+                        last_page = min(max_page, page_cap)
+                    signature = tuple(product.sku or "" for product in products)
+                    if not products or signature in signatures:
+                        break
+                    signatures.add(signature)
+                    promotions = parse_lider_browse_promotions(page_html)
+                    for product in products:
+                        sku = product.sku or ""
+                        department_seen.add(sku)
+                        if sku in seen:
+                            continue
+                        seen.add(sku)
+                        yield with_lider_promotion(product, promotions)
+                    page_number += 1
+            if state is not None:
+                if missing:
+                    state["departments"].pop(root_url, None)
+                elif department_seen:
+                    state["departments"].setdefault(root_url, {})["last_crawled_at"] = time.time()
+                    state["departments"][root_url]["last_product_count"] = len(department_seen)
+            if department_seen:
+                crawled.append(root_url)
+            if max_pages is None and advertised and len(department_seen) < advertised * LIDER_DEPARTMENT_MIN_COVERAGE:
+                coverage_warnings.append(f"{department}: {len(department_seen)} of {advertised}")
+    finally:
+        if state is not None:
+            save_lider_rotation_state(state_path, state)
     if per_run:
         # Una parte del catálogo: se guarda lo leído y no se concilia stock
         # (los demás departamentos no se tocaron en esta corrida).
-        print(f"[lider] rotación: {len(seen)} productos de {len(roots)} departamentos", file=sys.stderr)
+        print(f"[lider] rotación: {len(seen)} productos de {len(crawled)} departamentos", file=sys.stderr)
         raise CatalogCoverageWarning(
-            f"Lider rotation: {len(roots)} of {all_departments} departments"
+            f"Lider rotation: {', '.join(lider_department_label(url) for url in crawled) or 'none'}"
+            f" ({len(crawled)} of {all_departments} departments)"
             + (" (" + "; ".join(coverage_warnings) + ")" if coverage_warnings else "")
         )
     if max_pages is None and len(seen) < LIDER_MIN_CATALOG_SIZE:
