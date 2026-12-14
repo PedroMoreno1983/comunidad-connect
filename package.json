@@ -25,6 +25,7 @@
     "qa:supermarket-ui": "node scripts/supermarket-store-first-qa.js",
     "qa:supermarket-legacy-ui": "node scripts/supermarket-ui-qa.js",
     "qa:supermarket-price-comparison": "node scripts/supermarket-price-comparison-qa.js",
+    "qa:supermarket-term-coverage": "node scripts/supermarket-term-coverage-qa.mjs",
     "supermarket:catalog-status": "node scripts/supermarket-catalog-status.js",
     "supermarket:backfill-lider-offer-id": "node scripts/backfill-lider-offer-id.js",
     "qa:multitenant": "node scripts/multitenant-qa.js",

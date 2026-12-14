@@ -75,6 +75,19 @@ const REQUEST_TIMEOUT_MS = 12_000;
 const MAX_SEARCH_TERMS = 200;
 const MAX_RETRIES = 2;
 const RETRY_DELAY_MS = 1_000;
+/**
+ * Presupuesto de una búsqueda que alguien está mirando (buscador y lista del
+ * súper). Con 3 intentos de 12 s más las esperas, una tienda lenta podía
+ * tardar ~39 s y el route handler moría antes (maxDuration 30 s): la pantalla
+ * quedaba "pegada" y luego mostraba error para toda la tanda.
+ */
+const INTERACTIVE_TIMEOUT_MS = 8_000;
+
+interface RetailerFetchOptions {
+  acuentaTls?: boolean;
+  timeoutMs?: number;
+  retries?: number;
+}
 const CIRCUIT_BREAKER_THRESHOLD = 3;
 const CIRCUIT_BREAKER_RESET_MS = 60_000;
 
@@ -258,13 +271,13 @@ function brandScore(brand: string, explicitBrand: string | null = null): number 
   return 0;
 }
 
-function scoreMatch(productName: string, query: string): number {
-  return productMatchScore(query, productName);
+function scoreMatch(productName: string, query: string, brand = ''): number {
+  return productMatchScore(query, productName, brand);
 }
 
 function pickRelevant(items: CartItem[], query: string): CartItem | undefined {
   return items
-    .map((item, index) => ({ item, index, score: scoreMatch(item.name, query) }))
+    .map((item, index) => ({ item, index, score: scoreMatch(item.name, query, item.brand) }))
     .filter(candidate => candidate.score >= 0)
     .sort((left, right) => right.score - left.score || left.index - right.index)[0]?.item;
 }
@@ -922,7 +935,8 @@ export function parseACuentaProducts(html: string, query: string): ScrapedItem[]
   return items;
 }
 
-async function fetchWithTimeout(url: string, options: { acuentaTls?: boolean } = {}, redirects = 0): Promise<string> {
+async function fetchWithTimeout(url: string, options: RetailerFetchOptions = {}, redirects = 0): Promise<string> {
+  const timeoutMs = options.timeoutMs ?? REQUEST_TIMEOUT_MS;
   // Supply the missing GlobalSign intermediate while keeping hostname and chain verification.
   if (options.acuentaTls) {
     if (new URL(url).protocol !== 'https:' || redirects > 5) {
@@ -933,7 +947,7 @@ async function fetchWithTimeout(url: string, options: { acuentaTls?: boolean } =
         headers: SEARCH_HEADERS,
         rejectUnauthorized: true,
         ca: [...rootCertificates, ACUENTA_INTERMEDIATE_CA],
-        timeout: REQUEST_TIMEOUT_MS,
+        timeout: timeoutMs,
       }, (response) => {
         const status = response.statusCode ?? 0;
         if (status >= 300 && status < 400 && response.headers.location) {
@@ -955,13 +969,13 @@ async function fetchWithTimeout(url: string, options: { acuentaTls?: boolean } =
         response.on('data', (chunk: Buffer) => chunks.push(chunk));
         response.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
       });
-      req.on('timeout', () => req.destroy(new Error(`Timeout tras ${REQUEST_TIMEOUT_MS}ms`)));
+      req.on('timeout', () => req.destroy(new Error(`Timeout tras ${timeoutMs}ms`)));
       req.on('error', reject);
       req.end();
     });
   }
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(url, {
       headers: SEARCH_HEADERS,
@@ -978,24 +992,25 @@ async function fetchWithTimeout(url: string, options: { acuentaTls?: boolean } =
   }
 }
 
-async function fetchRetailerHtml(url: string, store: ScrapedItem['store'], options: { acuentaTls?: boolean } = {}): Promise<string> {
+async function fetchRetailerHtml(url: string, store: ScrapedItem['store'], options: RetailerFetchOptions = {}): Promise<string> {
+  const retries = Math.max(0, options.retries ?? MAX_RETRIES);
   if (checkCircuitBreaker(store)) {
     throw new Error(`Circuit breaker abierto para ${store}. Reintentando en ${CIRCUIT_BREAKER_RESET_MS / 1000}s.`);
   }
 
-  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+  for (let attempt = 0; attempt <= retries; attempt++) {
     try {
       const result = await fetchWithTimeout(url, options);
       recordSuccess(store);
       return result;
     } catch (error) {
-      const isLastAttempt = attempt === MAX_RETRIES;
+      const isLastAttempt = attempt === retries;
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-      console.warn(`[supermarket] ${store} attempt ${attempt + 1}/${MAX_RETRIES + 1} failed: ${errorMessage}`);
+      console.warn(`[supermarket] ${store} attempt ${attempt + 1}/${retries + 1} failed: ${errorMessage}`);
 
       if (isLastAttempt) {
         recordFailure(store);
-        throw new Error(`${store} no respondió después de ${MAX_RETRIES + 1} intentos: ${errorMessage}`);
+        throw new Error(`${store} no respondió después de ${retries + 1} intentos: ${errorMessage}`);
       }
 
       await new Promise(resolve => setTimeout(resolve, RETRY_DELAY_MS * Math.pow(2, attempt)));
@@ -1019,8 +1034,13 @@ function uniqueScrapedItems(items: ScrapedItem[]): ScrapedItem[] {
 export async function searchAllRetailerProducts(
   store: ScrapedItem['store'],
   query: string,
-  options: { pages?: number } = {},
+  options: { pages?: number; interactive?: boolean } = {},
 ): Promise<ScrapedItem[]> {
+  // Alguien espera en pantalla: un intento de 8 s. Si la tienda no responde se
+  // muestra lo que ya hay en el catálogo en vez de dejar la búsqueda colgada.
+  const fetchOptions: RetailerFetchOptions = options.interactive
+    ? { timeoutMs: INTERACTIVE_TIMEOUT_MS, retries: 0 }
+    : {};
   // Tope 4: con 2 paginas el catalogo de Jumbo no alcanzaba a refrescarse
   // dentro del TTL. Cada pagina aporta ~40 productos nuevos.
   const pages = Math.min(4, Math.max(1, Math.round(options.pages ?? 1)));
@@ -1034,18 +1054,19 @@ export async function searchAllRetailerProducts(
         fetchRetailerHtml(
           `https://www.jumbo.cl/busqueda?ft=${encodeURIComponent(query)}${index > 0 ? `&page=${index + 1}` : ''}`,
           store,
+          fetchOptions,
         )
       )));
       return uniqueScrapedItems(payloads.flatMap(payload => parseJumboProducts(payload, query)));
     }
     if (store === 'Santa Isabel') {
-      const html = await fetchRetailerHtml(`https://www.santaisabel.cl/busqueda?ft=${encodeURIComponent(query)}`, store);
+      const html = await fetchRetailerHtml(`https://www.santaisabel.cl/busqueda?ft=${encodeURIComponent(query)}`, store, fetchOptions);
       return parseSantaIsabelProducts(html, query);
     }
     if (store === 'Lider') {
       const searchUrl = storeSearchUrl(store, query);
       if (!searchUrl) return [];
-      const html = await fetchRetailerHtml(searchUrl, store);
+      const html = await fetchRetailerHtml(searchUrl, store, fetchOptions);
       return parseLiderProducts(html, query);
     }
     if (store === 'Unimarc') {
@@ -1053,6 +1074,7 @@ export async function searchAllRetailerProducts(
         fetchRetailerHtml(
           `https://www.unimarc.cl/search?q=${encodeURIComponent(query)}&suggestions=true&page=${index + 1}`,
           store,
+          fetchOptions,
         )
       )));
       return uniqueScrapedItems(payloads.flatMap(payload => parseUnimarcProducts(payload, query)));
@@ -1062,6 +1084,7 @@ export async function searchAllRetailerProducts(
         fetchRetailerHtml(
           `https://www.tottus.cl/s/browse/v1/search/cl?Ntt=${encodeURIComponent(query)}&store=to_com&subdomain=tottus&pgid=34&pid=9e635d19-b626-4171-8beb-d92e58c2a417&page=${index + 1}`,
           store,
+          fetchOptions,
         )
       )));
       return uniqueScrapedItems(payloads.flatMap(payload => parseTottusProducts(payload, query)));
@@ -1071,7 +1094,7 @@ export async function searchAllRetailerProducts(
       const html = await fetchRetailerHtml(
         `https://www.acuenta.cl/search?name=${encodeURIComponent(query)}`,
         store,
-        { acuentaTls: true },
+        { ...fetchOptions, acuentaTls: true },
       );
       return uniqueScrapedItems(parseACuentaProducts(html, query));
     }
@@ -1142,7 +1165,7 @@ function selectBestForStore(
 
   const scored = items
     .map(item => {
-      const relevance = scoreMatch(item.name, query);
+      const relevance = scoreMatch(item.name, query, item.brand);
       const bScore = brandScore(item.brand, explicitBrand);
       const effectivePrice = item.isOffer && item.originalPrice ? item.price : item.price;
       const compositeScore = relevance * 10 + bScore - (effectivePrice / 100);

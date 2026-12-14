@@ -159,7 +159,7 @@ export function isProductSuitableForRequest(
   requestedTerm: string,
   requestedUnit: SupermarketMeasurementUnit | undefined,
   /** Las alternativas "con menos sellos" ofrecen variantes a propósito (semidescremada por entera). */
-  options: { allowVariants?: boolean } = {},
+  options: { allowVariants?: boolean; brand?: string } = {},
 ): boolean {
   if (!isProductMeasurementCompatible(name, requestedUnit)) return false;
   const normalizedName = foldAccents(name);
@@ -169,12 +169,15 @@ export function isProductSuitableForRequest(
 
   // Database search can return every word separately, including a different
   // food that merely mentions the requested ingredient in its description.
-  if (productMatchScore(requestedTerm, name) < 0) return false;
+  if (productMatchScore(requestedTerm, name, options.brand) < 0) return false;
 
   // 21-11-2026 (prueba de punta a punta): para "leche entera" elegía una sin
   // lactosa y para "papel higiénico 12 rollos" un paquete de 4. Una variante que
   // la lista no pidió es otro producto; un conteo explícito tiene que calzar.
-  if (!options.allowVariants && hasUnrequestedVariant(normalizedTerm, normalizedName)) return false;
+  // Pedir la marca a secas ("milo") acepta su formato habitual, aunque sea en polvo.
+  const termWords = significantWords(requestedTerm);
+  const brandOnly = termWords.length === 1 && significantWords(options.brand ?? '').includes(termWords[0] ?? '');
+  if (!options.allowVariants && !brandOnly && hasUnrequestedVariant(normalizedTerm, normalizedName)) return false;
   const requestedCount = normalizedTerm.match(/\b(\d{1,3})\s*(?:rollos?|unidades|un|uds?)\b/);
   if (requestedCount) {
     const actualCount = normalizedName.match(/\b(\d{1,3})\s*(?:rollos?|unidades|un|uds?)\b/)
@@ -576,6 +579,7 @@ export function buildBasketComparison(
       asString(row.name),
       term,
       requestedUnit,
+      { brand: asString(row.brand) },
     ));
     return {
       term,
@@ -591,6 +595,7 @@ export function buildBasketComparison(
           asString(row.name),
           term,
           requestedUnits[term],
+          { brand: asString(row.brand) },
         ) && !needsProduceQuantityReview(
           asString(row.name), term, requestedQuantities[term] || 1, requestedUnits[term],
         ))

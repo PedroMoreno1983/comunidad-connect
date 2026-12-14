@@ -94,6 +94,8 @@ export function canonicalCatalogTerm(value: string): string {
         .replace(/\bgalletas?\s+salmas?\b/g, 'salmas')
         .replace(/\bsin\s+marinar\b/g, '')
         .replace(/\bsuperpollo\b/g, 'super pollo')
+        .replace(/\b(?:pasta|crema)\s+(?:de\s+)?dientes?\b/g, 'pasta dental')
+        .replace(/\bcrema\s+dental\b/g, 'pasta dental')
         .replace(/\bsantamarta\b/g, 'santa marta')
         .replace(new RegExp(`\\b(?:${REQUEST_PACKAGING})\\s+(?:de\\s+)?`, 'g'), '')
         .replace(new RegExp(`\\s+(?:${REQUEST_PACKAGING})$`), '')
@@ -162,12 +164,31 @@ function stem(word: string): string {
         yogurth: 'yogur',
         yoghurt: 'yogur',
         yogurt: 'yogur',
+        // Cada cadena escribe la pasta a su manera: Jumbo "Spaghetti",
+        // Lider "Spaguetti", la lista "espagueti"; "Fetuccini" y "Fettuccine".
+        espagueti: 'spaghetti',
+        espaguetti: 'spaghetti',
+        spagueti: 'spaghetti',
+        spaguetti: 'spaghetti',
+        spaghettis: 'spaghetti',
+        fetuccine: 'fetuccini',
+        fettuccine: 'fetuccini',
+        fettuccini: 'fetuccini',
     };
     const alias = aliases[word];
     if (alias) return alias;
 
     let base = word;
-    if (base.endsWith('s') && base.length > 3) base = base.slice(0, -1); // plural simple
+    // Plural en -es tras vocal + consonante final: "tallarines" es "tallarín",
+    // "panes" es "pan", "nueces" es "nuez". Sin esto "tallarines" quedaba como
+    // "tallarine" y no calzaba con "Tallarín N°77 Talliani" de Jumbo
+    // (reportado el 12-12-2026). "sobres" y "postres" (consonante doble antes
+    // de -es) siguen el plural simple y quedan "sobre" y "postre".
+    const pluralEs = base.length > 4 ? base.match(/^(.*[aeiou])([rnldjy])es$/) : null;
+    const pluralCes = base.length > 4 ? base.match(/^(.*[aeiou])ces$/) : null;
+    if (pluralEs) base = `${pluralEs[1]}${pluralEs[2]}`;
+    else if (pluralCes) base = `${pluralCes[1]}z`;
+    else if (base.endsWith('s') && base.length > 3) base = base.slice(0, -1); // plural simple
     if (aliases[base]) return aliases[base];
 
     // Diminutivo -illa/-illo -> base ("longaniz"+"a", "salchich"+"a"), salvo las
@@ -288,28 +309,120 @@ function stemmedWords(value: string): string[] {
 /** En Chile el tomate cherry se vende como tomate cóctel o cocktail. */
 const CHERRY_TOMATO_STEMS = new Set(['coctel', 'cocktail']);
 
+/**
+ * El vino tinto casi nunca dice "tinto": dice la cepa. Medido en Jumbo y Líder,
+ * "Vino Cabernet Sauvignon Gato 1,5 L" es tinto y no lleva la palabra.
+ */
+const RED_WINE_VARIETALS = new Set([
+    'cabernet', 'merlot', 'carmenere', 'syrah', 'malbec', 'pinot', 'carignan', 'tempranillo', 'pais',
+]);
+// "Sauvignon" solo no sirve: el Cabernet Sauvignon es tinto. El blanco dice "Sauvignon Blanc".
+const WHITE_WINE_VARIETALS = new Set(['blanc', 'chardonnay', 'riesling', 'moscatel', 'viognier']);
+
 function stemEquals(termWords: string[], wanted: string, candidate: string): boolean {
     if (wanted === candidate) return true;
+    if (termWords.includes('vino')) {
+        if (wanted === 'tinto' && RED_WINE_VARIETALS.has(candidate)) return true;
+        if (wanted === 'blanco' && WHITE_WINE_VARIETALS.has(candidate)) return true;
+    }
     return wanted === 'cherry' && termWords.includes('tomate') && CHERRY_TOMATO_STEMS.has(candidate);
 }
 
-function termCovered(termWords: string[], nameWords: string[]): boolean {
-    return termWords.every(word => nameWords.some(nameWord => stemEquals(termWords, word, nameWord)));
+/**
+ * Cómo suena la palabra en Chile: "ll" e "y" suenan igual, y también "v" y
+ * "b", "z" y "s", "ce" y "se". "mantequiya" es "mantequilla" aunque esté a
+ * dos letras de distancia.
+ */
+function phoneticKey(word: string): string {
+    return word
+        .replace(/ll/g, 'y')
+        .replace(/v/g, 'b')
+        .replace(/z/g, 's')
+        .replace(/c(?=[ei])/g, 's')
+        .replace(/(^|[^c])h/g, '$1');
 }
 
+/** Palabras reales a una letra de distancia que son productos distintos. */
+const TYPO_CONFUSABLE = new Set(['pimienta|pimiento', 'pimiento|pimienta']);
+
+/**
+ * Una letra de diferencia (sobra, falta, cambia o se invierten dos vecinas):
+ * "taliani" por "talliani", "tallarnes" por "tallarines". Solo en palabras de
+ * 6+ letras que empiezan igual: en las cortas una letra cambia el producto
+ * ("palta" y "pasta", "pera" y "pana").
+ */
+function withinOneTypo(wanted: string, candidate: string): boolean {
+    if (wanted.length >= 4 && candidate.length >= 4 && wanted !== candidate
+        && phoneticKey(wanted) === phoneticKey(candidate)) return true;
+    if (wanted.length < 6 || candidate.length < 6 || wanted[0] !== candidate[0]) return false;
+    if (TYPO_CONFUSABLE.has(`${wanted}|${candidate}`)) return false;
+    if (Math.abs(wanted.length - candidate.length) > 1) return false;
+    let i = 0;
+    while (i < wanted.length && i < candidate.length && wanted[i] === candidate[i]) i++;
+    if (wanted.length === candidate.length) {
+        if (wanted.slice(i + 1) === candidate.slice(i + 1)) return true; // cambio
+        return wanted[i] === candidate[i + 1] && wanted[i + 1] === candidate[i]
+            && wanted.slice(i + 2) === candidate.slice(i + 2); // transposición
+    }
+    return wanted.length > candidate.length
+        ? wanted.slice(i + 1) === candidate.slice(i) // sobra una letra
+        : wanted.slice(i) === candidate.slice(i + 1); // falta una letra
+}
+
+/** Posición de la palabra en el nombre: primero exacta, si no con un error de tipeo. */
 function termWordIndex(termWords: string[], nameWords: string[], word: string): number {
-    return nameWords.findIndex(nameWord => stemEquals(termWords, word, nameWord));
+    const exact = nameWords.findIndex(nameWord => stemEquals(termWords, word, nameWord));
+    return exact >= 0 ? exact : nameWords.findIndex(nameWord => withinOneTypo(word, nameWord));
+}
+
+function termCovered(termWords: string[], nameWords: string[]): boolean {
+    return termWords.every(word => termWordIndex(termWords, nameWords, word) >= 0);
+}
+
+function typoCount(termWords: string[], nameWords: string[]): number {
+    return termWords.filter(word => !nameWords.some(nameWord => stemEquals(termWords, word, nameWord))).length;
+}
+
+/** Cada palabra con error de tipeo resta: la grafía exacta siempre gana. */
+const TYPO_PENALTY = 12;
+
+/**
+ * Líder antepone la familia al nombre: "Fideo Pasta Tallarines N°77",
+ * "Fideo Pasta al Huevo Spaghetti N°5", "Salchicha Vienesa". Quien pide
+ * "tallarines" o "vienesas" a secas busca justamente eso, así que la familia
+ * no cuenta como otra palabra delante.
+ */
+const LEADING_FAMILY_WORDS = new Set(['fideo', 'pasta', 'salchicha']);
+
+function onlyPrefixBefore(nameWords: string[], position: number): boolean {
+    const before = nameWords.slice(0, position);
+    if (before.every(word => PACKAGE_PREFIXES.has(word))) return true;
+    let index = 0;
+    while (index < before.length && LEADING_FAMILY_WORDS.has(before[index])) index++;
+    if (index === 0) return false;
+    if (before[index] === 'huevo') index++;
+    return index === before.length;
+}
+
+/** Palabras del nombre más las de la marca que el nombre no trae (Líder casi nunca la escribe). */
+function productWords(productName: string, brand = ''): string[] {
+    const nameWords = stemmedWords(productName);
+    if (!brand.trim()) return nameWords;
+    const extra = stemmedWords(brand).filter(word => !nameWords.includes(word));
+    return [...nameWords, ...extra];
 }
 
 /**
  * Lexical relevance for catalog results. Matching is done with complete words.
  * Generic fresh-produce requests reject derivatives such as tomato sauce or
  * potato chips; reporting a missing item is safer than charging another type.
+ * La marca, si viene, cuenta como parte del nombre: "leche colun" calza con la
+ * ficha de Líder "Leche Entera 1 L" de marca Colun.
  */
-export function productMatchScore(term: string, productName: string): number {
+export function productMatchScore(term: string, productName: string, brand = ''): number {
     const allTermWords = stemmedWords(term);
     const termWords = requiredStemmedWords(term);
-    const nameWords = stemmedWords(productName);
+    const nameWords = productWords(productName, brand);
     if (termWords.length === 0 || nameWords.length === 0) return -1;
     if (!termCovered(termWords, nameWords)) return -1;
 
@@ -321,17 +434,24 @@ export function productMatchScore(term: string, productName: string): number {
         && !produceIsProcessed(firstTerm, allTermWords)
         && produceIsProcessed(firstTerm, nameWords)) return -1;
     if (firstTerm === 'aji' && nameWords.some(word => ['aceituna', 'jalapeno', 'rellena'].includes(word))) return -1;
+    const brandOnly = termWords.length === 1
+        && stemmedWords(brand).some(word => word === firstTerm || withinOneTypo(firstTerm, word));
     if (termWords.length === 1) {
-        const packagePrefixed = firstPosition > 0
-            && nameWords.slice(0, firstPosition).every(word => PACKAGE_PREFIXES.has(word));
-        const brandAnywhere = BRAND_ANYWHERE.has(firstTerm);
+        const packagePrefixed = firstPosition > 0 && onlyPrefixBefore(nameWords, firstPosition);
+        // Pedir la marca a secas ("nescafé", "confort") es pedir ese producto,
+        // aunque la ficha la escriba al medio o solo en el campo marca.
+        const brandAnywhere = BRAND_ANYWHERE.has(firstTerm) || brandOnly;
         if (firstPosition !== 0 && !packagePrefixed && !brandAnywhere) return -1;
     }
 
     const phrasePosition = nameWords.findIndex((_, index) => (
-        termWords.every((word, offset) => stemEquals(termWords, word, nameWords[index + offset] ?? ''))
+        termWords.every((word, offset) => {
+            const candidate = nameWords[index + offset] ?? '';
+            return stemEquals(termWords, word, candidate) || withinOneTypo(word, candidate);
+        })
     ));
-    const directBonus = firstPosition === 0 ? 100 : 70;
+    // "Pasta Tallarín N°78" empieza por el pedido igual que "Tallarín N°78".
+    const directBonus = firstPosition === 0 || onlyPrefixBefore(nameWords, firstPosition) ? 100 : 70;
     const phraseBonus = phrasePosition >= 0 ? 30 : 0;
     const compactnessPenalty = termWords.reduce((sum, word) => (
         sum + Math.max(0, termWordIndex(termWords, nameWords, word) - firstPosition)
@@ -342,7 +462,8 @@ export function productMatchScore(term: string, productName: string): number {
      * Solo aplica cuando la persona NO la pidio: si escribe "leche condensada",
      * el marcador esta en su termino y no se castiga.
      */
-    const variantPenalty = termWords.length === 1
+    // Quien pide la marca ("milo") acepta su polvo, su leche o su cereal.
+    const variantPenalty = termWords.length === 1 && !brandOnly
         ? nameWords.filter(word => (
             VARIANT_SHIFT_MARKERS.has(word) && !termWords.includes(word)
         )).length * VARIANT_SHIFT_PENALTY
@@ -353,7 +474,7 @@ export function productMatchScore(term: string, productName: string): number {
         .length;
 
     return directBonus + phraseBonus + termWords.length * 5 + optionalHits * 8
-        - compactnessPenalty - variantPenalty;
+        - compactnessPenalty - variantPenalty - typoCount(termWords, nameWords) * TYPO_PENALTY;
 }
 
 /**
@@ -363,12 +484,12 @@ export function productMatchScore(term: string, productName: string): number {
  * Lider muestra para esa palabra: unidad, pote, brotes, congelado y mix.
  * Leche y el resto de términos generales conservan el filtro estricto.
  */
-export function catalogBrowseScore(term: string, productName: string): number {
-    const strict = productMatchScore(term, productName);
+export function catalogBrowseScore(term: string, productName: string, brand = ''): number {
+    const strict = productMatchScore(term, productName, brand);
     if (strict >= 0) return strict;
     if (productIntent(term) !== 'fresh_produce') return -1;
     const termWords = requiredStemmedWords(term);
-    const nameWords = stemmedWords(productName);
+    const nameWords = productWords(productName, brand);
     if (termWords.length === 0 || !termCovered(termWords, nameWords)) return -1;
     const firstPosition = termWordIndex(termWords, nameWords, termWords[0]);
     const leadBonus = firstPosition === 0 ? 30 : 8;
@@ -388,13 +509,13 @@ const REQUEST_FORMAT_WORDS = new Set([
  * ("champiñones bandeja" y el SKU dice solo "Champiñones"), igual se muestra,
  * debajo de la coincidencia completa.
  */
-export function catalogSearchScore(term: string, productName: string): number {
-    const direct = catalogBrowseScore(term, productName);
+export function catalogSearchScore(term: string, productName: string, brand = ''): number {
+    const direct = catalogBrowseScore(term, productName, brand);
     if (direct >= 0) return direct;
     const words = significantWords(term);
     const relaxed = words.filter(word => !REQUEST_FORMAT_WORDS.has(word));
     if (relaxed.length === 0 || relaxed.length === words.length) return -1;
-    const fallback = catalogBrowseScore(relaxed.join(' '), productName);
+    const fallback = catalogBrowseScore(relaxed.join(' '), productName, brand);
     return fallback >= 0 ? 1 : -1;
 }
 
@@ -515,6 +636,24 @@ export function matchAnchors(term: string): string[] {
         for (const value of spellings(word)) push(value);
     }
     return anchors;
+}
+
+/**
+ * Anclas de segunda vuelta para un término con error de tipeo. El ILIKE busca
+ * la palabra tal cual: "mantequiya" o "detergnte" no traen ninguna fila, y el
+ * puntaje tolerante nunca llega a ver la mantequilla. Se prueba con las
+ * primeras 4 letras de cada palabra larga y con "ll" en vez de "y".
+ * Solo se usan cuando la búsqueda normal no encontró nada firme.
+ */
+export function typoFallbackAnchors(term: string): string[] {
+    const regular = new Set(matchAnchors(term));
+    const anchors = new Set<string>();
+    for (const word of requiredStemmedWords(term)) {
+        if (word.length >= 6) anchors.add(word.slice(0, 4));
+        if (/[aeiou]y[aeiou]/.test(word)) anchors.add(word.replace(/([aeiou])y(?=[aeiou])/g, '$1ll'));
+        if (word.includes('ll')) anchors.add(word.replace(/ll/g, 'y'));
+    }
+    return [...anchors].filter(anchor => anchor.length >= 4 && !regular.has(anchor));
 }
 
 /**
