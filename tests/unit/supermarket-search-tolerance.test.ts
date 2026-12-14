@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { isProductSuitableForRequest } from '@/lib/supermarket/basket';
+import { readFileSync } from 'node:fs';
+import { parseGroupShoppingList } from '@/lib/supermarket/groupDomain';
 import {
+    canonicalCatalogTerm,
     catalogProductSearchText,
     catalogSearchScore,
     matchAnchors,
     productMatchScore,
+    typoFallbackAnchors,
 } from '@/lib/supermarket/text';
 
 /*
@@ -73,5 +77,43 @@ describe('búsqueda tolerante del súper', () => {
     it('la familia delante no abre la puerta a otros productos', () => {
         expect(productMatchScore('tallarines', 'Salsa para Tallarines Pomarola')).toBe(-1);
         expect(productMatchScore('pasta', 'Fideo Pasta Tallarines N°77')).toBeGreaterThanOrEqual(0);
+    });
+
+    it('"ll" e "y", "v" y "b", "z" y "s" suenan igual', () => {
+        expect(productMatchScore('mantequiya', 'Mantequilla Colun con Sal 250 g')).toBeGreaterThanOrEqual(70);
+        expect(productMatchScore('lavalosa', 'Lavalozas Quix Limón 750 ml')).toBeGreaterThanOrEqual(70);
+        expect(productMatchScore('poyo', 'Pollo Entero Congelado kg')).toBeGreaterThanOrEqual(0);
+    });
+
+    it('la marca a secas encuentra el producto aunque esté al medio o solo en el campo marca', () => {
+        expect(productMatchScore('nescafé', 'Café Instantáneo Nescafé Tradición 170 g', 'Nescafé')).toBeGreaterThanOrEqual(70);
+        expect(productMatchScore('nescafe', 'Café Instantáneo Tradición 170 g', 'Nescafé')).toBeGreaterThanOrEqual(70);
+        expect(productMatchScore('nescafe', 'Café Instantáneo Tradición 170 g', 'Cafetto')).toBe(-1);
+    });
+
+    it('nombres coloquiales: pasta de dientes, vienesas, vino tinto', () => {
+        expect(canonicalCatalogTerm('pasta de dientes')).toBe('pasta dental');
+        expect(productMatchScore('pasta de dientes', 'Pasta Dental Colgate Triple Acción 90 g')).toBeGreaterThanOrEqual(70);
+        expect(productMatchScore('vienesas', 'Salchicha Vienesa San Jorge 20 un')).toBeGreaterThanOrEqual(0);
+        expect(productMatchScore('vino tinto', 'Vino Cabernet Sauvignon Gato 1,5 L')).toBeGreaterThanOrEqual(70);
+        expect(productMatchScore('vino blanco', 'Vino Cabernet Sauvignon Gato 1,5 L')).toBe(-1);
+        expect(productMatchScore('vino blanco', 'Vino Sauvignon Blanc Santa Rita 750 ml')).toBeGreaterThanOrEqual(70);
+    });
+
+    it('el error de tipeo tiene anclas de segunda vuelta para llegar a la base', () => {
+        expect(typoFallbackAnchors('mantequiya')).toEqual(expect.arrayContaining(['mant', 'mantequilla']));
+        expect(typoFallbackAnchors('detergnte')).toContain('dete');
+        expect(typoFallbackAnchors('sal')).toEqual([]);
+    });
+
+    it('cada término del corpus de auditoría se lee como un producto con ancla', () => {
+        const corpus = JSON.parse(readFileSync('tests/fixtures/supermarket-term-corpus.json', 'utf8')) as {
+            terms: Array<{ term: string }>;
+        };
+        for (const { term } of corpus.terms) {
+            const [item] = parseGroupShoppingList(term, true);
+            expect(item, term).toBeDefined();
+            expect(matchAnchors(canonicalCatalogTerm(item.term)).length, term).toBeGreaterThan(0);
+        }
     });
 });

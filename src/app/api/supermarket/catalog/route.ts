@@ -2,7 +2,7 @@ import { after, NextRequest, NextResponse } from 'next/server';
 import { getSupabaseUserClient } from '@/lib/server/agentIdentity';
 import { enforceDistributedRateLimit } from '@/lib/security/rateLimit';
 import { getSupabaseAdmin } from '@/lib/supabase/supabaseAdmin';
-import { canonicalCatalogTerm, catalogNameOrFilter, catalogProductSearchText, catalogSearchScore, foldAccents, matchAnchors } from '@/lib/supermarket/text';
+import { canonicalCatalogTerm, catalogNameOrFilter, catalogProductSearchText, catalogSearchScore, foldAccents, matchAnchors, typoFallbackAnchors } from '@/lib/supermarket/text';
 import { SUPERMARKET_STORES } from '@/lib/supermarket/basket';
 import { FRESH_PRICE_AGE_MS, STALE_PRICE_AGE_MS } from '@/lib/supermarket/catalogGaps';
 import { rememberLiveProducts } from '@/lib/supermarket/catalogLiveFill';
@@ -112,9 +112,8 @@ export async function GET(req: NextRequest) {
 
     const admin = getSupabaseAdmin();
     const canonical = canonicalCatalogTerm(query);
-    const nameFilter = query
-      ? matchAnchors(canonical).map(anchor => catalogNameOrFilter(anchor.replace(/[%_]/g, ''))).join(',')
-      : '';
+    const filterFor = (anchors: string[]) => anchors.map(anchor => catalogNameOrFilter(anchor.replace(/[%_]/g, ''))).join(',');
+    let nameFilter = query ? filterFor(matchAnchors(canonical)) : '';
     const search = async (maxAge: number, from: number, to: number) => {
       let request = admin.from('supermarket_products').select(COLUMNS)
         .eq('store', store)
@@ -154,6 +153,21 @@ export async function GET(req: NextRequest) {
 
     let data = await fetchMatches(FRESH_PRICE_AGE_MS);
     if (!data.length) data = await fetchMatches(STALE_PRICE_AGE_MS);
+    // Con un error de tipeo el ILIKE exacto no trae la ficha correcta: se
+    // reintenta con anclas cortas ("mant" para "mantequiya").
+    const fallbackAnchors = query ? typoFallbackAnchors(canonical) : [];
+    if (fallbackAnchors.length > 0
+      && !data.some(row => catalogMatchScore(query, catalogProductSearchText(String(row.name), String(row.brand || ''))) >= 0)) {
+      const regularFilter = nameFilter;
+      nameFilter = filterFor(fallbackAnchors);
+      try {
+        data = await fetchMatches(STALE_PRICE_AGE_MS);
+      } catch (error) {
+        // Un ancla corta demasiado amplia no debe convertir "sin resultados" en error.
+        if (!(error instanceof Error && error.message === 'Demasiados resultados; escribe un término más específico.')) throw error;
+      }
+      nameFilter = regularFilter;
+    }
 
     const searchText = (row: Record<string, unknown>) => catalogProductSearchText(String(row.name), String(row.brand || ''));
     const storedMatches = (data ?? []).filter(row => !query || catalogMatchScore(query, searchText(row)) >= 0);

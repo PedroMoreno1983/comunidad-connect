@@ -3,7 +3,7 @@ import { getSupabaseUserClient } from '@/lib/server/agentIdentity';
 import { getSupabaseAdmin } from '@/lib/supabase/supabaseAdmin';
 import { rememberLiveProducts } from '@/lib/supermarket/catalogLiveFill';
 import { searchAllRetailerProducts, type ScrapedItem } from '@/lib/supermarket/live';
-import { canonicalCatalogTerm, catalogNameOrFilter, catalogProductSearchText, catalogSearchScore, matchAnchor, matchAnchors } from '@/lib/supermarket/text';
+import { canonicalCatalogTerm, catalogNameOrFilter, catalogProductSearchText, catalogSearchScore, matchAnchor, matchAnchors, typoFallbackAnchors } from '@/lib/supermarket/text';
 import { isProductSuitableForRequest, matchesRequestedPackageSize, needsProduceQuantityReview, SUPERMARKET_STORES } from '@/lib/supermarket/basket';
 import { parseGroupShoppingList, MAX_SHOPPING_LIST_CHARS } from '@/lib/supermarket/groupDomain';
 import { FRESH_PRICE_AGE_MS, STALE_PRICE_AGE_MS } from '@/lib/supermarket/catalogGaps';
@@ -39,9 +39,10 @@ export async function POST(req: NextRequest) {
     const resolved: SupermarketListResolution[] = await Promise.all(requested.map(async item => {
       const anchor = matchAnchor(canonicalCatalogTerm(item.term)).replace(/[%_]/g, '');
       if (anchor.length < 2) return { term: item.term, quantity: item.quantity };
-      const fetchRows = async (age: number) => {
+      const regularAnchors = matchAnchors(canonicalCatalogTerm(item.term));
+      const fetchRows = async (age: number, anchors: string[] = regularAnchors) => {
         const rows: Record<string, unknown>[] = [];
-        const filters = matchAnchors(canonicalCatalogTerm(item.term)).map(catalogNameOrFilter).join(',');
+        const filters = anchors.map(catalogNameOrFilter).join(',');
         // Rank every candidate, not only the newest 350. The desired brand or
         // package can be further down the same catalog that browsing displays.
         for (let offset = 0; rows.length < MAX_LIST_CANDIDATES; offset += 500) {
@@ -79,6 +80,12 @@ export async function POST(req: NextRequest) {
       if ((!best || best.score < SOLID_MATCH_SCORE) && !usedStale) {
         const older = pickBest(await fetchRows(STALE_PRICE_AGE_MS));
         if (older && (!best || older.score > best.score)) best = older;
+      }
+      // "mantequiya" o "detergnte" no traen filas con el ILIKE exacto: se
+      // reintenta con anclas cortas y el puntaje tolerante decide.
+      const fallbackAnchors = typoFallbackAnchors(canonicalCatalogTerm(item.term));
+      if (!best && fallbackAnchors.length > 0) {
+        best = pickBest(await fetchRows(STALE_PRICE_AGE_MS, fallbackAnchors));
       }
       if ((!best || best.score < SOLID_MATCH_SCORE) && LIVE_STORES.has(store as ScrapedItem['store'])) {
         const live = (await searchAllRetailerProducts(store as ScrapedItem['store'], item.term, { interactive: true }).catch(error => {

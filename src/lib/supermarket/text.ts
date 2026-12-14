@@ -94,6 +94,8 @@ export function canonicalCatalogTerm(value: string): string {
         .replace(/\bgalletas?\s+salmas?\b/g, 'salmas')
         .replace(/\bsin\s+marinar\b/g, '')
         .replace(/\bsuperpollo\b/g, 'super pollo')
+        .replace(/\b(?:pasta|crema)\s+(?:de\s+)?dientes?\b/g, 'pasta dental')
+        .replace(/\bcrema\s+dental\b/g, 'pasta dental')
         .replace(/\bsantamarta\b/g, 'santa marta')
         .replace(new RegExp(`\\b(?:${REQUEST_PACKAGING})\\s+(?:de\\s+)?`, 'g'), '')
         .replace(new RegExp(`\\s+(?:${REQUEST_PACKAGING})$`), '')
@@ -307,9 +309,37 @@ function stemmedWords(value: string): string[] {
 /** En Chile el tomate cherry se vende como tomate cóctel o cocktail. */
 const CHERRY_TOMATO_STEMS = new Set(['coctel', 'cocktail']);
 
+/**
+ * El vino tinto casi nunca dice "tinto": dice la cepa. Medido en Jumbo y Líder,
+ * "Vino Cabernet Sauvignon Gato 1,5 L" es tinto y no lleva la palabra.
+ */
+const RED_WINE_VARIETALS = new Set([
+    'cabernet', 'merlot', 'carmenere', 'syrah', 'malbec', 'pinot', 'carignan', 'tempranillo', 'pais',
+]);
+// "Sauvignon" solo no sirve: el Cabernet Sauvignon es tinto. El blanco dice "Sauvignon Blanc".
+const WHITE_WINE_VARIETALS = new Set(['blanc', 'chardonnay', 'riesling', 'moscatel', 'viognier']);
+
 function stemEquals(termWords: string[], wanted: string, candidate: string): boolean {
     if (wanted === candidate) return true;
+    if (termWords.includes('vino')) {
+        if (wanted === 'tinto' && RED_WINE_VARIETALS.has(candidate)) return true;
+        if (wanted === 'blanco' && WHITE_WINE_VARIETALS.has(candidate)) return true;
+    }
     return wanted === 'cherry' && termWords.includes('tomate') && CHERRY_TOMATO_STEMS.has(candidate);
+}
+
+/**
+ * Cómo suena la palabra en Chile: "ll" e "y" suenan igual, y también "v" y
+ * "b", "z" y "s", "ce" y "se". "mantequiya" es "mantequilla" aunque esté a
+ * dos letras de distancia.
+ */
+function phoneticKey(word: string): string {
+    return word
+        .replace(/ll/g, 'y')
+        .replace(/v/g, 'b')
+        .replace(/z/g, 's')
+        .replace(/c(?=[ei])/g, 's')
+        .replace(/(^|[^c])h/g, '$1');
 }
 
 /** Palabras reales a una letra de distancia que son productos distintos. */
@@ -322,6 +352,8 @@ const TYPO_CONFUSABLE = new Set(['pimienta|pimiento', 'pimiento|pimienta']);
  * ("palta" y "pasta", "pera" y "pana").
  */
 function withinOneTypo(wanted: string, candidate: string): boolean {
+    if (wanted.length >= 4 && candidate.length >= 4 && wanted !== candidate
+        && phoneticKey(wanted) === phoneticKey(candidate)) return true;
     if (wanted.length < 6 || candidate.length < 6 || wanted[0] !== candidate[0]) return false;
     if (TYPO_CONFUSABLE.has(`${wanted}|${candidate}`)) return false;
     if (Math.abs(wanted.length - candidate.length) > 1) return false;
@@ -356,10 +388,11 @@ const TYPO_PENALTY = 12;
 
 /**
  * Líder antepone la familia al nombre: "Fideo Pasta Tallarines N°77",
- * "Fideo Pasta al Huevo Spaghetti N°5". Quien pide "tallarines" a secas
- * busca justamente eso, así que la familia no cuenta como otra palabra delante.
+ * "Fideo Pasta al Huevo Spaghetti N°5", "Salchicha Vienesa". Quien pide
+ * "tallarines" o "vienesas" a secas busca justamente eso, así que la familia
+ * no cuenta como otra palabra delante.
  */
-const LEADING_FAMILY_WORDS = new Set(['fideo', 'pasta']);
+const LEADING_FAMILY_WORDS = new Set(['fideo', 'pasta', 'salchicha']);
 
 function onlyPrefixBefore(nameWords: string[], position: number): boolean {
     const before = nameWords.slice(0, position);
@@ -403,7 +436,10 @@ export function productMatchScore(term: string, productName: string, brand = '')
     if (firstTerm === 'aji' && nameWords.some(word => ['aceituna', 'jalapeno', 'rellena'].includes(word))) return -1;
     if (termWords.length === 1) {
         const packagePrefixed = firstPosition > 0 && onlyPrefixBefore(nameWords, firstPosition);
-        const brandAnywhere = BRAND_ANYWHERE.has(firstTerm);
+        // Pedir la marca a secas ("nescafé", "confort") es pedir ese producto,
+        // aunque la ficha la escriba al medio o solo en el campo marca.
+        const brandAnywhere = BRAND_ANYWHERE.has(firstTerm)
+            || stemmedWords(brand).some(word => word === firstTerm || withinOneTypo(firstTerm, word));
         if (firstPosition !== 0 && !packagePrefixed && !brandAnywhere) return -1;
     }
 
@@ -597,6 +633,24 @@ export function matchAnchors(term: string): string[] {
         for (const value of spellings(word)) push(value);
     }
     return anchors;
+}
+
+/**
+ * Anclas de segunda vuelta para un término con error de tipeo. El ILIKE busca
+ * la palabra tal cual: "mantequiya" o "detergnte" no traen ninguna fila, y el
+ * puntaje tolerante nunca llega a ver la mantequilla. Se prueba con las
+ * primeras 4 letras de cada palabra larga y con "ll" en vez de "y".
+ * Solo se usan cuando la búsqueda normal no encontró nada firme.
+ */
+export function typoFallbackAnchors(term: string): string[] {
+    const regular = new Set(matchAnchors(term));
+    const anchors = new Set<string>();
+    for (const word of requiredStemmedWords(term)) {
+        if (word.length >= 6) anchors.add(word.slice(0, 4));
+        if (/[aeiou]y[aeiou]/.test(word)) anchors.add(word.replace(/([aeiou])y(?=[aeiou])/g, '$1ll'));
+        if (word.includes('ll')) anchors.add(word.replace(/ll/g, 'y'));
+    }
+    return [...anchors].filter(anchor => anchor.length >= 4 && !regular.has(anchor));
 }
 
 /**
