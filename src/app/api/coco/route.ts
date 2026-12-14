@@ -12,8 +12,8 @@ import { MAX_VISUAL_PDF_BYTES, discardVisualPdf, isOwnVisualPdfPath, loadVisualP
 import { isConversationClosing, learnFromClosing, linesFromConversation } from '@/lib/coco/learnFromChat';
 import type { CoCoApiResponse, CoCoChatMessage, CoCoResolutions } from '@/lib/types';
 import { COCO_SYSTEM_PROMPT } from '@/lib/coco/system-prompt';
-import { getSession, saveDeliveredTurn, checkRateLimit, type SessionData } from '@/lib/coco/session-store';
-import { enforceRateLimit } from '@/lib/security/rateLimit';
+import { getSession, saveDeliveredTurn, type SessionData } from '@/lib/coco/session-store';
+import { checkDistributedRateLimitBySubject, enforceDistributedRateLimit } from '@/lib/security/rateLimit';
 import { allowanceNotice, enforceAiBudget, estimateAiCostCents, estimateTokensFromText, getPersonAllowance, isAiBudgetExceededError, recordAiUsage } from '@/lib/ai/budget';
 import { getAuthenticatedAgentProfile } from '@/lib/server/agentIdentity';
 import { getCoCoNavigationForRole } from '@/lib/coco/navigation';
@@ -632,7 +632,7 @@ export function buildLocalCoCoFallback(
 }
 
 export async function POST(req: NextRequest) {
-    const limited = enforceRateLimit(req, 'coco.chat', { limit: 90, windowMs: 60_000 });
+    const limited = await enforceDistributedRateLimit(req, 'coco.chat', { limit: 90, windowMs: 60_000 });
     if (limited) return limited;
 
     // ── 1. Rate Limit ────────────────────────────────────────────────────────
@@ -640,7 +640,7 @@ export async function POST(req: NextRequest) {
         ?? req.headers.get('x-real-ip')
         ?? 'unknown';
 
-    if (!checkRateLimit(`web:${ip}`)) {
+    if (!(await checkDistributedRateLimitBySubject(`web:${ip}`, 'coco.chat.burst', { limit: 20, windowMs: 60_000 }))) {
         return NextResponse.json(
             { reply: 'Estoy recibiendo demasiados mensajes. Por favor espera un momento. 😊' },
             { status: 429 }

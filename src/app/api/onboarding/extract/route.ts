@@ -2,14 +2,14 @@ import { NextResponse } from 'next/server';
 import { isAiBudgetExceededError } from '@/lib/ai/budget';
 import { extractResidentsFromBuffer, MAX_ONBOARDING_FILE_BYTES } from '@/lib/onboarding/documentExtractor';
 import { getRequestId, recordOperationEvent } from '@/lib/operations/audit';
-import { enforceRateLimit } from '@/lib/security/rateLimit';
+import { enforceDistributedRateLimit } from '@/lib/security/rateLimit';
 import { getAuthenticatedAgentProfile } from '@/lib/server/agentIdentity';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
 export async function POST(request: Request) {
-    const limited = enforceRateLimit(request, 'onboarding.extract', { limit: 12, windowMs: 60_000 });
+    const limited = await enforceDistributedRateLimit(request, 'onboarding.extract', { limit: 12, windowMs: 60_000 });
     if (limited) return limited;
     try {
         const profile = await getAuthenticatedAgentProfile();

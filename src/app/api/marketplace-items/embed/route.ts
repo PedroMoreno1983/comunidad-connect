@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase/supabaseAdmin";
-import { enforceRateLimit } from "@/lib/security/rateLimit";
+import { enforceDistributedRateLimit } from "@/lib/security/rateLimit";
 
 const VOYAGE_API_KEY = process.env.VOYAGE_API_KEY;
 const VOYAGE_EMBEDDING_MODEL = process.env.VOYAGE_EMBEDDING_MODEL || "voyage-3.5-lite";
@@ -37,7 +37,7 @@ async function generateEmbedding(text: string): Promise<number[] | null> {
 // POST /api/marketplace-items/embed
 // Designed to be triggered by a Supabase Database Webhook on INSERT/UPDATE
 export async function POST(req: NextRequest) {
-    const limited = enforceRateLimit(req, "marketplace.embed", { limit: 120, windowMs: 60_000 });
+    const limited = await enforceDistributedRateLimit(req, "marketplace.embed", { limit: 120, windowMs: 60_000 });
     if (limited) return limited;
 
     try {

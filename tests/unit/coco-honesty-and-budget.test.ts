@@ -22,9 +22,11 @@ vi.mock('@/lib/supabase/supabaseAdmin', () => ({ getSupabaseAdmin: () => ({}), s
 vi.mock('@/lib/coco/session-store', () => ({
     getSession: vi.fn(async () => ({ conversation: [], user_context: { community_id: COMMUNITY, title: 'Nueva conversación' } })),
     saveDeliveredTurn: state.saveDeliveredTurn,
-    checkRateLimit: vi.fn(() => true),
 }));
-vi.mock('@/lib/security/rateLimit', () => ({ enforceRateLimit: vi.fn(() => null) }));
+vi.mock('@/lib/security/rateLimit', () => ({
+    enforceDistributedRateLimit: vi.fn(async () => null),
+    checkDistributedRateLimitBySubject: vi.fn(async () => true),
+}));
 vi.mock('@/lib/coco/usageSignals', () => ({ recordUsageSignal: vi.fn(async () => undefined) }));
 vi.mock('@/lib/server/agentIdentity', () => ({
     getAuthenticatedAgentProfile: vi.fn(async () => ({ id: USER, name: 'Admin', role: 'admin', community_id: COMMUNITY, unit_id: 'unit-1' })),

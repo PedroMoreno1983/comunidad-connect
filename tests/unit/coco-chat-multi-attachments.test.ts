@@ -19,10 +19,12 @@ const state = vi.hoisted(() => ({
 vi.mock('@/lib/coco/session-store', () => ({
     getSession: vi.fn(async () => null),
     saveDeliveredTurn: vi.fn(async () => undefined),
-    checkRateLimit: vi.fn(() => true),
 }));
 vi.mock('@/lib/ai/budget', async importOriginal => ({ ...await importOriginal<typeof import('@/lib/ai/budget')>(), getPersonAllowance: vi.fn(async () => null) }));
-vi.mock('@/lib/security/rateLimit', () => ({ enforceRateLimit: vi.fn(() => null) }));
+vi.mock('@/lib/security/rateLimit', () => ({
+    enforceDistributedRateLimit: vi.fn(async () => null),
+    checkDistributedRateLimitBySubject: vi.fn(async () => true),
+}));
 vi.mock('@/lib/coco/usageSignals', () => ({ recordUsageSignal: vi.fn(async () => undefined) }));
 vi.mock('@/lib/server/agentIdentity', () => ({
     getAuthenticatedAgentProfile: vi.fn(async () => ({ id: '8bca3842-a85c-4746-89d4-d2a3d45c3b9e', name: 'Pedro', role: 'resident', community_id: '0ec125f4-770a-42ec-9327-6a694af69787', unit_id: 'unit-1' })),

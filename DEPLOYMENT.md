@@ -85,8 +85,11 @@ Expected current status:
 ## Public Health Check
 
 ```powershell
-Invoke-WebRequest -Uri "https://conviveconnect.com/api/ai/health" -UseBasicParsing
+Invoke-WebRequest -Uri "https://conviveconnect.com/api/ai/health" -Headers @{ "x-ai-health-token" = $env:AI_HEALTH_TOKEN } -UseBasicParsing
 ```
+
+The endpoint requires `AI_HEALTH_TOKEN` in every environment (it answers 503 if
+the variable is missing and 401 if the header does not match).
 
 Healthy production should report `gemini`, `openai`, `anthropic`, and `supabase`
 as available. Image generation should show the configured OpenAI image model.

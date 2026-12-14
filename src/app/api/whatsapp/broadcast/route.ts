@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { enforceRateLimit } from "@/lib/security/rateLimit";
+import { enforceDistributedRateLimit } from "@/lib/security/rateLimit";
 import { getAuthenticatedAgentProfile } from "@/lib/server/agentIdentity";
 import { getSupabaseAdmin } from "@/lib/supabase/supabaseAdmin";
 import { sendWhatsAppNotificationForUser } from "@/lib/server/whatsappNotify";
@@ -28,7 +28,7 @@ type BroadcastRecipient = {
 
 export async function POST(request: NextRequest) {
     // Un aviso masivo es caro y molesto si se dispara dos veces: el límite es bajo a propósito.
-    const limited = enforceRateLimit(request, "whatsapp.broadcast", { limit: 3, windowMs: 60_000 });
+    const limited = await enforceDistributedRateLimit(request, "whatsapp.broadcast", { limit: 3, windowMs: 60_000 });
     if (limited) return limited;
 
     const profile = await getAuthenticatedAgentProfile();

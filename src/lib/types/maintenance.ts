@@ -119,3 +119,15 @@ export interface CommunityDealQuoteInput {
   price?: number | null;
   priceUnit?: CommunityDealPriceUnit;
 }
+
+/** Tipo de alarma IoT reconocido. Lo que no calza llega como 'other'. */
+export type IotAlarmKind = 'water_leak' | 'smoke' | 'gas_leak' | 'panic_button' | 'temperature' | 'power_outage' | 'intrusion' | 'other';
+
+export type IotSeverity = 'CRITICA' | 'ALTA' | 'MEDIA' | 'BAJA';
+
+/** Evento IoT ya normalizado: solo valores de vocabulario cerrado o con formato validado. */
+export interface NormalizedIotEvent {
+  sensorId: string;
+  kind: IotAlarmKind;
+  severity: IotSeverity;
+}

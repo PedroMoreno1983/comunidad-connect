@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { enforceRateLimit } from "@/lib/security/rateLimit";
+import { enforceDistributedRateLimit } from "@/lib/security/rateLimit";
 import { sendWhatsAppNotificationForUser } from "@/lib/server/whatsappNotify";
 
 const WEBHOOK_SECRET = process.env.WHATSAPP_WEBHOOK_SECRET;
@@ -8,7 +8,7 @@ const WEBHOOK_SECRET = process.env.WHATSAPP_WEBHOOK_SECRET;
 // Requires in production: Authorization: Bearer <WHATSAPP_WEBHOOK_SECRET>
 // Body: { user_id, title, body, type }
 export async function POST(req: NextRequest) {
-    const limited = enforceRateLimit(req, 'whatsapp.notify', { limit: 60, windowMs: 60_000 });
+    const limited = await enforceDistributedRateLimit(req, 'whatsapp.notify', { limit: 60, windowMs: 60_000 });
     if (limited) return limited;
 
     try {

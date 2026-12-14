@@ -4,6 +4,7 @@ import { PUBLIC_SITE_URL } from '@/lib/config';
 import { enforceDistributedRateLimit } from '@/lib/security/rateLimit';
 import { todayInChile } from '@/lib/finance/chileDates';
 import { recordOnlineExpensePayment } from '@/lib/payments/recordOnlineExpensePayment';
+import { recordOnlineSolidarityContribution } from '@/lib/payments/recordOnlineSolidarityContribution';
 import { expensePortionOfOnlinePayment } from '@/lib/payments/onlineExpenseAmount';
 import { applyMarketplaceProviderResult, recordLegacyMarketplacePayment } from '@/lib/payments/marketplaceOrders';
 import { commitTransbankTransaction, isTransbankAuthorized, parseTransbankSession } from '@/lib/payments/transbank';
@@ -99,6 +100,12 @@ async function handleReturn(token: string | null, aborted: boolean) {
         } else {
             console.warn(`[payments/transbank/return] Pago sin porción imputable a la cuota ${expense.id}`);
         }
+        await recordOnlineSolidarityContribution({
+            communityId: String(expense.community_id),
+            expenseId: expense.id,
+            metadata,
+            reference: `transbank:${commit.buyOrder || token}`,
+        });
 
         return redirectTo(appReturn, { payment: 'return', expenseId: expense.id });
     }

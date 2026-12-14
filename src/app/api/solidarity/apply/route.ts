@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
 import { supabaseAdmin } from "@/lib/supabase/supabaseAdmin";
-import { enforceRateLimit } from "@/lib/security/rateLimit";
+import { enforceDistributedRateLimit } from "@/lib/security/rateLimit";
 import { PRIVACY_POLICY_VERSION } from "@/lib/privacy";
 
 async function getSupabaseUserClient() {
@@ -20,7 +20,7 @@ async function getSupabaseUserClient() {
 }
 
 export async function GET(request: NextRequest) {
-  const limited = enforceRateLimit(request, "solidarity.apply.get", { limit: 100, windowMs: 60_000 });
+  const limited = await enforceDistributedRateLimit(request, "solidarity.apply.get", { limit: 100, windowMs: 60_000 });
   if (limited) return limited;
 
   try {
@@ -72,7 +72,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const limited = enforceRateLimit(request, "solidarity.apply.post", { limit: 10, windowMs: 60_000 });
+  const limited = await enforceDistributedRateLimit(request, "solidarity.apply.post", { limit: 10, windowMs: 60_000 });
   if (limited) return limited;
 
   try {

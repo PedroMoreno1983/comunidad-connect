@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { enforceRateLimit } from '@/lib/security/rateLimit';
+import { enforceDistributedRateLimit } from '@/lib/security/rateLimit';
 import { requireSuperAdmin } from '@/lib/security/superadminAuth';
 import { ProviderNetworkError, moveProvider, setNetworkProviderVerified } from '@/lib/services/providerNetworkAdmin';
 import type { NetworkProviderAction } from '@/lib/types';
@@ -8,7 +8,7 @@ export const runtime = 'nodejs';
 
 /** Sumar a la red, devolver a una comunidad o verificar a un maestro de la red. */
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-    const limited = enforceRateLimit(request, 'superadmin.providers.write', { limit: 30, windowMs: 60_000 });
+    const limited = await enforceDistributedRateLimit(request, 'superadmin.providers.write', { limit: 30, windowMs: 60_000 });
     if (limited) return limited;
     const auth = await requireSuperAdmin();
     if (auth.error) return auth.error;

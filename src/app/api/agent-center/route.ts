@@ -1,7 +1,7 @@
 import { readCollectionExpenses, resolveCollectionRecipients } from '@/lib/agent-center/collection';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabase/supabaseAdmin';
-import { enforceRateLimit } from '@/lib/security/rateLimit';
+import { enforceDistributedRateLimit } from '@/lib/security/rateLimit';
 import { getAuthenticatedAgentProfile } from '@/lib/server/agentIdentity';
 import { extractResidentQuery, extractUnitNumber, isIndividualDebtQuery, isMonthlyBillingRequest, looksReadOnlyRequest } from '@/lib/agent-center/intentSafety';
 import { buildClarificationAction, buildIndividualDebtAction, preventReadOnlyMutation } from '@/lib/agent-center/intentActions';
@@ -1208,7 +1208,7 @@ async function continueLoopAfterConfirmation(
 }
 
 export async function GET(req: NextRequest) {
-    const limited = enforceRateLimit(req, 'agent_center.read', { limit: 80, windowMs: 60_000 });
+    const limited = await enforceDistributedRateLimit(req, 'agent_center.read', { limit: 80, windowMs: 60_000 });
     if (limited) return limited;
 
     const profile = await getAuthenticatedAgentProfile();
@@ -1262,7 +1262,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-    const limited = enforceRateLimit(req, 'agent_center.execute', { limit: 30, windowMs: 60_000 });
+    const limited = await enforceDistributedRateLimit(req, 'agent_center.execute', { limit: 30, windowMs: 60_000 });
     if (limited) return limited;
 
     try {

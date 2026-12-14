@@ -53,7 +53,12 @@ export function parsePesos(raw?: string): number {
 export async function scopedUnit(userCtx: UserContext, requestedUnitId?: string) {
     const communityId = scopedCommunity(userCtx);
     if (!communityId) return undefined;
-    let unitReference = isStaff(userCtx) ? requestedUnitId || userCtx.unit_id : userCtx.unit_id;
+    // El rol 'system' (eventos IoT) actúa sobre la unidad que el servidor ya
+    // verificó: aunque el modelo pida otra, no puede salir de ella.
+    const pinnedToContextUnit = userCtx.role === 'system' && Boolean(userCtx.unit_id);
+    let unitReference = isStaff(userCtx) && !pinnedToContextUnit
+        ? requestedUnitId || userCtx.unit_id
+        : userCtx.unit_id;
 
     if (!isStaff(userCtx) && !unitReference && userCtx.user_id) {
         const { data: ownedUnits } = await supabaseAdmin

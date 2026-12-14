@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { enforceRateLimit } from '@/lib/security/rateLimit';
+import { enforceDistributedRateLimit } from '@/lib/security/rateLimit';
 import { getAuthenticatedAgentProfile } from '@/lib/server/agentIdentity';
 import { isPlatformCreatorEmail } from '@/lib/platformAccess';
 import { getSupabaseAdmin } from '@/lib/supabase/supabaseAdmin';
@@ -21,7 +21,7 @@ function redirectToReels(req: NextRequest, params: Record<string, string>) {
 }
 
 export async function GET(req: NextRequest) {
-    const limited = enforceRateLimit(req, 'marketing.instagram.callback', { limit: 20, windowMs: 60_000 });
+    const limited = await enforceDistributedRateLimit(req, 'marketing.instagram.callback', { limit: 20, windowMs: 60_000 });
     if (limited) return limited;
 
     const url = new URL(req.url);

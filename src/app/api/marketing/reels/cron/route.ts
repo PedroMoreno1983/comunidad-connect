@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { publishDueMarketingReels } from '@/lib/marketing/reelWorkflow';
-import { enforceRateLimit } from '@/lib/security/rateLimit';
+import { enforceDistributedRateLimit } from '@/lib/security/rateLimit';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
-    const limited = enforceRateLimit(req, 'marketing.reels.cron', { limit: 10, windowMs: 60_000 });
+    const limited = await enforceDistributedRateLimit(req, 'marketing.reels.cron', { limit: 10, windowMs: 60_000 });
     if (limited) return limited;
 
     const secret = process.env.CRON_SECRET?.trim();

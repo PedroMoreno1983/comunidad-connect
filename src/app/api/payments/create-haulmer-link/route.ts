@@ -5,6 +5,7 @@ import { supabaseAdmin } from '@/lib/supabase/supabaseAdmin';
 import { PUBLIC_SITE_URL } from '@/lib/config';
 import { enforceDistributedRateLimit } from '@/lib/security/rateLimit';
 import { calculateHaulmerServiceFee } from '@/lib/payments/haulmerFees';
+import { isAllowedPaymentReturnUrl } from '@/lib/payments/returnOrigins';
 import { createProviderCheckout, resolvePaymentProvider } from '@/lib/payments/providers';
 import { getUnitStatement } from '@/lib/finance/collectionService';
 import {
@@ -16,26 +17,6 @@ import {
 } from '@/lib/payments/marketplaceOrders';
 import { ledgerMetadataToKeep } from '@/lib/payments/onlineExpenseAmount';
 import type { HaulmerFeeCalculation, PaymentProviderId } from '@/lib/types';
-
-const ALLOWED_ORIGINS = [
-    PUBLIC_SITE_URL,
-    'http://localhost:3000',
-    'http://localhost:3001',
-    'http://localhost:3002',
-    'http://localhost:3011',
-    'http://localhost:3018',
-    'https://conviveconnect.com',
-    'https://www.conviveconnect.com',
-].filter(Boolean) as string[];
-
-function isAllowedReturnUrl(url: string): boolean {
-    try {
-        const parsed = new URL(url);
-        return ALLOWED_ORIGINS.some(origin => parsed.origin === new URL(origin).origin);
-    } catch {
-        return false;
-    }
-}
 
 function sanitize(value: unknown, maxLen: number): string {
     if (typeof value !== 'string') return '';
@@ -213,6 +194,7 @@ async function markPaymentAttempt(
     token: string,
     provider: PaymentProviderId,
     appReturnUrl: string,
+    payerProfileId: string,
     feeCalculation?: HaulmerFeeCalculation | null,
 ) {
     const metadata = {
@@ -222,6 +204,8 @@ async function markPaymentAttempt(
         amount,
         base_amount: target.amount,
         contribution_amount: target.contributionAmount,
+        // Quién pagó: el aporte solidario se registra a su nombre al confirmar.
+        payer_profile_id: payerProfileId,
         service_fee: feeCalculation?.totalFee ?? 0,
         service_fee_net: feeCalculation?.netFee ?? 0,
         service_fee_vat: feeCalculation?.vat ?? 0,
@@ -317,7 +301,7 @@ export async function POST(req: NextRequest) {
         const target = await resolvePaymentTarget(reference, amount, body, profile);
         const includeServiceFee = target.type === 'expense' && body.includeServiceFee === true;
 
-        const rawSafeReturnUrl = returnUrl && isAllowedReturnUrl(returnUrl)
+        const rawSafeReturnUrl = returnUrl && isAllowedPaymentReturnUrl(returnUrl)
             ? returnUrl
             : `${PUBLIC_SITE_URL}/home`;
         const parsedReturnUrl = new URL(rawSafeReturnUrl);
@@ -351,7 +335,7 @@ export async function POST(req: NextRequest) {
                 : marketplaceOrderSessionId(target.orderId || ''),
         });
 
-        await markPaymentAttempt(target, payableAmount, checkout.token, provider, safeReturnUrl, feeCalculation);
+        await markPaymentAttempt(target, payableAmount, checkout.token, provider, safeReturnUrl, profile.id, feeCalculation);
 
         return NextResponse.json({
             url: checkout.url,

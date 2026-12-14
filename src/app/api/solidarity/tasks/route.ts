@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
 import { timingSafeEqual } from "node:crypto";
 import { supabaseAdmin } from "@/lib/supabase/supabaseAdmin";
-import { enforceDistributedRateLimit, enforceRateLimit } from "@/lib/security/rateLimit";
+import { enforceDistributedRateLimit } from "@/lib/security/rateLimit";
 
 async function getSupabaseUserClient() {
   const cookieStore = await cookies();
@@ -20,7 +20,7 @@ async function getSupabaseUserClient() {
 }
 
 export async function GET(request: NextRequest) {
-  const limited = enforceRateLimit(request, "solidarity.tasks.get", { limit: 100, windowMs: 60_000 });
+  const limited = await enforceDistributedRateLimit(request, "solidarity.tasks.get", { limit: 100, windowMs: 60_000 });
   if (limited) return limited;
 
   try {
@@ -67,7 +67,7 @@ export async function GET(request: NextRequest) {
 
 // Reserve a task
 export async function POST(request: NextRequest) {
-  const limited = enforceRateLimit(request, "solidarity.tasks.reserve", { limit: 30, windowMs: 60_000 });
+  const limited = await enforceDistributedRateLimit(request, "solidarity.tasks.reserve", { limit: 30, windowMs: 60_000 });
   if (limited) return limited;
 
   try {

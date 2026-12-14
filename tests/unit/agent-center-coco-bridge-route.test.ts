@@ -109,7 +109,7 @@ function createFrom() {
 }
 
 vi.mock('@/lib/security/rateLimit', () => ({
-    enforceRateLimit: () => null,
+    enforceDistributedRateLimit: async () => null,
 }));
 
 vi.mock('@/lib/server/agentIdentity', () => ({
