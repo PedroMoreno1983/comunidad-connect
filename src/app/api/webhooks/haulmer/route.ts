@@ -5,9 +5,15 @@ import { signHaulmerParams } from '@/lib/services/haulmer';
 import { todayInChile } from '@/lib/finance/chileDates';
 import { recordOnlineExpensePayment } from '@/lib/payments/recordOnlineExpensePayment';
 import { recordOnlineSolidarityContribution } from '@/lib/payments/recordOnlineSolidarityContribution';
+import { expensePortionOfOnlinePayment } from '@/lib/payments/onlineExpenseAmount';
 import crypto from 'crypto';
 import { reconcileParkingPayoutCredits } from '@/lib/parkingPayouts/reconcileCredits';
 import { reconcileUnitStatuses } from '@/lib/finance/collectionService';
+import {
+    applyMarketplaceProviderResult,
+    MARKETPLACE_ORDER_REFERENCE_PREFIX,
+    recordLegacyMarketplacePayment,
+} from '@/lib/payments/marketplaceOrders';
 
 type CallbackParams = Record<string, string>;
 
@@ -78,23 +84,31 @@ async function processExpensePayment(recordId: string, params: CallbackParams, c
     const communityId = expense.community_id ? String(expense.community_id) : '';
     const unitId = expense.unit_id ? String(expense.unit_id) : '';
     const expenseId = String(expense.id);
-    const expenseAmount = Math.round(Number(expense.amount || 0));
     const previousMetadata = expense.payment_metadata && typeof expense.payment_metadata === 'object'
         ? expense.payment_metadata as Record<string, unknown>
         : {};
     const metadata = { ...previousMetadata, ...buildPaymentMetadata(params) };
+    const paidAmount = Math.round(Number(metadata.paid_amount || 0));
     const expectedAmount = Math.round(Number(previousMetadata.amount || expense.amount || 0));
-    const amountMatches = expectedAmount > 0 && Math.abs(Number(metadata.paid_amount || 0) - expectedAmount) <= 1;
+    const amountMatches = expectedAmount > 0 && Math.abs(paidAmount - expectedAmount) <= 1;
     const gatewayReference = String(params.x_gateway_reference || params.x_reference || '').trim();
     const paymentReference = gatewayReference ? `haulmer:${gatewayReference}` : `haulmer:${recordId}`;
 
+    // A la cuota va lo que se cobró de ella, no el monto bruto de la cuota: si la
+    // unidad ya había abonado una parte, acreditar la cuota entera dejaba un
+    // crédito que nadie pagó.
     async function writeUnitPayment() {
         if (!communityId || !unitId) return;
+        const amount = expensePortionOfOnlinePayment(previousMetadata, paidAmount);
+        if (amount <= 0) {
+            console.warn(`[Haulmer] Pago sin porción imputable a la cuota ${recordId}`);
+            return;
+        }
         await recordOnlineExpensePayment({
             communityId,
             unitId,
             expenseId,
-            amount: expenseAmount,
+            amount,
             reference: paymentReference,
             paidAt: todayInChile(),
             processor: 'haulmer_tuu',
@@ -102,10 +116,7 @@ async function processExpensePayment(recordId: string, params: CallbackParams, c
         await recordOnlineSolidarityContribution({ communityId, expenseId, metadata: previousMetadata, reference: paymentReference });
     }
 
-    if (expense.status === 'paid') {
-        if (completed && amountMatches) await writeUnitPayment();
-        return { status: 'idempotent' };
-    }
+    if (expense.status === 'paid' && !completed) return { status: 'idempotent' };
 
     if (completed && !amountMatches) {
         console.warn(`[Haulmer] Monto no coincide para expense ${recordId}: pagado ${metadata.paid_amount}, esperado ${expectedAmount}`);
@@ -117,49 +128,57 @@ async function processExpensePayment(recordId: string, params: CallbackParams, c
         return { status: 'amount_mismatch' };
     }
 
-    const update = completed
-        ? { status: 'paid', paid_at: new Date().toISOString(), payment_metadata: metadata }
-        : { payment_metadata: metadata };
-
+    // El status de la cuota no se escribe aquí: lo fija reconcileUnitStatuses
+    // al registrar el pago, según lo que la unidad efectivamente pagó. Marcarla
+    // 'paid' antes de registrar el pago hacía que la conciliación tomara el
+    // saldo como pagado por fuera (legacy_settled_amount) y lo sumara dos veces.
     const { error } = await supabaseAdmin
         .from('expenses')
-        .update(update)
+        .update({ payment_metadata: completed ? { ...metadata, status: 'completed' } : metadata })
         .eq('id', recordId);
 
     if (error) throw error;
     if (completed) await writeUnitPayment();
-    return { status: completed ? 'processed' : 'recorded' };
+    return { status: completed ? (expense.status === 'paid' ? 'idempotent' : 'processed') : 'recorded' };
 }
 
-async function processMarketplacePayment(recordId: string, params: CallbackParams, completed: boolean) {
-    const { data: item, error: readError } = await supabaseAdmin
-        .from('marketplace_items')
-        .select('id,status,payment_status,price')
-        .eq('id', recordId)
-        .maybeSingle();
-
-    if (readError) throw readError;
-    if (!item) return { status: 'unknown_reference' };
-    if (item.payment_status === 'completed') return { status: 'idempotent' };
-
-    const paidAmount = Number(params.x_amount || 0);
-    const expectedAmount = Math.round(Number(item.price || 0));
-    if (completed && (expectedAmount <= 0 || Math.abs(paidAmount - expectedAmount) > 1)) {
-        console.warn(`[Haulmer] Monto no coincide para marketplace ${recordId}: pagado ${paidAmount}, esperado ${expectedAmount}`);
-        return { status: 'amount_mismatch' };
+/**
+ * Compra del marketplace (referencia MKTORD_<id de la orden>). La base bloquea
+ * la orden y el artículo, compara el monto y decide: pagada, por reembolsar si
+ * el artículo ya no estaba disponible, o fallida. Reintentos son idempotentes.
+ */
+async function processMarketplaceOrderPayment(orderId: string, params: CallbackParams) {
+    const status = await applyMarketplaceProviderResult({
+        orderId,
+        result: params.x_result || '',
+        paidAmount: Number(params.x_amount || 0),
+        gatewayReference: marketplaceGatewayReference(params),
+    });
+    if (status === 'amount_mismatch' || status === 'paid_after_unavailable') {
+        console.warn(`[Haulmer] Orden de marketplace ${orderId} por reembolsar: ${status}`);
     }
+    return { status };
+}
 
-    const update = completed
-        ? { status: 'sold', payment_status: 'completed' }
-        : { payment_status: params.x_result === 'pending' ? 'pending' : 'none' };
+/**
+ * Links creados antes de las órdenes (MARKET_<id del artículo>). El cobro se
+ * anota igual, como una orden por revisar.
+ */
+async function processLegacyMarketplacePayment(itemId: string, params: CallbackParams) {
+    const status = await recordLegacyMarketplacePayment({
+        itemId,
+        result: params.x_result || '',
+        paidAmount: Number(params.x_amount || 0),
+        // Sin referencia de pasarela se usa la del link, para que un reintento
+        // no anote el mismo cobro dos veces.
+        gatewayReference: marketplaceGatewayReference(params) || `haulmer:${params.x_reference}`,
+    });
+    return { status };
+}
 
-    const { error } = await supabaseAdmin
-        .from('marketplace_items')
-        .update(update)
-        .eq('id', recordId);
-
-    if (error) throw error;
-    return { status: completed ? 'processed' : 'recorded' };
+function marketplaceGatewayReference(params: CallbackParams): string {
+    const reference = String(params.x_gateway_reference || '').trim();
+    return reference ? `haulmer:${reference}` : '';
 }
 
 /**
@@ -227,8 +246,10 @@ export async function POST(req: Request) {
         let result: { status: string };
         if ((type === 'EXP' || type === 'FEE') && recordId) {
             result = await processExpensePayment(recordId, params, completed);
+        } else if (type === MARKETPLACE_ORDER_REFERENCE_PREFIX && recordId) {
+            result = await processMarketplaceOrderPayment(recordId, params);
         } else if (type === 'MARKET' && recordId) {
-            result = await processMarketplacePayment(recordId, params, completed);
+            result = await processLegacyMarketplacePayment(recordId, params);
         } else if (type === 'PARKING' && recordId) {
             result = await processParkingPayment(recordId, params);
         } else {

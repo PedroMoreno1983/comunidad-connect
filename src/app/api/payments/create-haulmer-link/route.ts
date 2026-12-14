@@ -8,6 +8,14 @@ import { calculateHaulmerServiceFee } from '@/lib/payments/haulmerFees';
 import { isAllowedPaymentReturnUrl } from '@/lib/payments/returnOrigins';
 import { createProviderCheckout, resolvePaymentProvider } from '@/lib/payments/providers';
 import { getUnitStatement } from '@/lib/finance/collectionService';
+import {
+    MarketplaceOrderError,
+    marketplaceOrderReference,
+    marketplaceOrderSessionId,
+    openMarketplaceOrder,
+    registerMarketplaceCheckout,
+} from '@/lib/payments/marketplaceOrders';
+import { ledgerMetadataToKeep } from '@/lib/payments/onlineExpenseAmount';
 import type { HaulmerFeeCalculation, PaymentProviderId } from '@/lib/types';
 
 function sanitize(value: unknown, maxLen: number): string {
@@ -38,11 +46,33 @@ type PaymentTarget = {
     contributionAmount: number;
     communityId: string;
     unitId?: string;
+    /** Orden de compra del marketplace; es la que concilia el pago. */
+    orderId?: string;
 };
 
 function parseMoney(value: unknown): number {
     const amount = typeof value === 'number' ? value : Number(value);
     return Number.isFinite(amount) ? Math.round(amount) : 0;
+}
+
+function marketplaceOrderRequestError(error: MarketplaceOrderError): PaymentRequestError {
+    switch (error.code) {
+        case 'item_reserved':
+            return new PaymentRequestError('Otro vecino está pagando este articulo. Intenta de nuevo en unos minutos.', 409, 'ITEM_RESERVED');
+        case 'self_purchase':
+            return new PaymentRequestError('No puedes comprar tu propia publicacion.', 409, 'SELF_PURCHASE');
+        case 'amount_changed':
+            return new PaymentRequestError('El precio del articulo cambio. Actualiza la pagina.', 409, 'AMOUNT_CHANGED');
+        case 'orders_unavailable':
+        case 'invalid_commission':
+            return new PaymentRequestError(
+                'Los pagos del marketplace no estan habilitados todavia. No se genero ningun cobro.',
+                503,
+                'MARKETPLACE_ORDERS_UNAVAILABLE',
+            );
+        default:
+            return new PaymentRequestError('El articulo ya no esta disponible en tu comunidad.', 409, 'ITEM_NOT_AVAILABLE');
+    }
 }
 
 async function resolvePaymentTarget(
@@ -129,10 +159,21 @@ async function resolvePaymentTarget(
             throw new PaymentRequestError('El precio del articulo cambio. Actualiza la pagina.', 409, 'AMOUNT_CHANGED');
         }
 
+        // La orden bloquea el artículo y garantiza que solo un comprador tenga
+        // un pago en curso. Sin orden no se genera cobro.
+        let orderId: string;
+        try {
+            orderId = await openMarketplaceOrder({ itemId: item.id, buyerId: profile.id, amount: price });
+        } catch (orderError) {
+            if (orderError instanceof MarketplaceOrderError) throw marketplaceOrderRequestError(orderError);
+            throw orderError;
+        }
+
         return {
             type: 'marketplace',
             recordId: item.id,
-            reference: `MARKET_${item.id}`,
+            orderId,
+            reference: marketplaceOrderReference(orderId),
             amount: price,
             description: `Compra en Marketplace: ${sanitize(item.title, 120)}`,
             contributionAmount: 0,
@@ -176,9 +217,16 @@ async function markPaymentAttempt(
     };
 
     if (target.type === 'expense') {
+        // El intento de pago reemplaza los datos del intento anterior, pero no
+        // los del libro de la unidad (ver ledgerMetadataToKeep).
+        const { data: current } = await supabaseAdmin
+            .from('expenses')
+            .select('payment_metadata')
+            .eq('id', target.recordId)
+            .maybeSingle();
         const { error } = await supabaseAdmin
             .from('expenses')
-            .update({ payment_metadata: metadata })
+            .update({ payment_metadata: { ...ledgerMetadataToKeep(current?.payment_metadata), ...metadata } })
             .eq('id', target.recordId)
             .eq('unit_id', target.unitId || '')
             .eq('community_id', target.communityId)
@@ -188,15 +236,8 @@ async function markPaymentAttempt(
         return;
     }
 
-    if (target.type === 'marketplace') {
-        const { error } = await supabaseAdmin
-            .from('marketplace_items')
-            .update({ payment_status: 'pending' })
-            .eq('id', target.recordId)
-            .eq('community_id', target.communityId)
-            .eq('status', 'available');
-
-        if (error) console.warn('[payments/create-haulmer-link] Could not mark marketplace payment attempt:', error.message);
+    if (target.type === 'marketplace' && target.orderId) {
+        await registerMarketplaceCheckout(target.orderId, provider, token);
     }
 }
 
@@ -239,8 +280,6 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: 'Perfil no encontrado.' }, { status: 403 });
         }
 
-        const target = await resolvePaymentTarget(reference, amount, body, profile);
-        const includeServiceFee = target.type === 'expense' && body.includeServiceFee === true;
         const clientName = sanitize(profile.name, 100) || 'Residente';
         const clientEmail = sanitize(profile.email || user.email, 150);
         const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
@@ -248,6 +287,19 @@ export async function POST(req: NextRequest) {
         if (!emailRegex.test(clientEmail)) {
             return NextResponse.json({ error: 'Email del cliente invalido.' }, { status: 400 });
         }
+
+        const provider = resolvePaymentProvider();
+        if (!provider) {
+            return NextResponse.json({
+                error: 'Los pagos en línea todavía no están habilitados para tu comunidad. Contacta a administración.',
+                code: 'PAYMENT_NOT_CONFIGURED',
+            }, { status: 503 });
+        }
+
+        // Va después de las validaciones: en el marketplace abre la orden, que
+        // reserva el artículo para este comprador.
+        const target = await resolvePaymentTarget(reference, amount, body, profile);
+        const includeServiceFee = target.type === 'expense' && body.includeServiceFee === true;
 
         const rawSafeReturnUrl = returnUrl && isAllowedPaymentReturnUrl(returnUrl)
             ? returnUrl
@@ -258,14 +310,6 @@ export async function POST(req: NextRequest) {
         parsedReturnUrl.searchParams.set('payment', 'return');
         parsedReturnUrl.searchParams.set(target.type === 'expense' ? 'expenseId' : 'itemId', target.recordId);
         const safeReturnUrl = parsedReturnUrl.toString();
-
-        const provider = resolvePaymentProvider();
-        if (!provider) {
-            return NextResponse.json({
-                error: 'Los pagos en línea todavía no están habilitados para tu comunidad. Contacta a administración.',
-                code: 'PAYMENT_NOT_CONFIGURED',
-            }, { status: 503 });
-        }
 
         const feeCalculation = provider === 'haulmer' && includeServiceFee
             ? calculateHaulmerServiceFee(target.amount)
@@ -286,7 +330,9 @@ export async function POST(req: NextRequest) {
             reference: target.reference,
             returnUrl: providerReturnUrl,
             client: { name: clientName, email: clientEmail },
-            sessionId: `${target.type === 'expense' ? 'EXP' : 'MARKET'}:${target.recordId}`,
+            sessionId: target.type === 'expense'
+                ? `EXP:${target.recordId}`
+                : marketplaceOrderSessionId(target.orderId || ''),
         });
 
         await markPaymentAttempt(target, payableAmount, checkout.token, provider, safeReturnUrl, profile.id, feeCalculation);

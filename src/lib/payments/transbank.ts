@@ -97,11 +97,16 @@ export function isTransbankAuthorized(result: TransbankCommitResult): boolean {
     return result.status === 'AUTHORIZED' && result.responseCode === 0;
 }
 
-export function parseTransbankSession(sessionId: string): { type: 'expense' | 'marketplace'; recordId: string } | null {
+/**
+ * `marketplace_order`: MKTORD:<id de la orden>. `marketplace`: MARKET:<id del
+ * artículo>, de transacciones abiertas antes de las órdenes de compra.
+ */
+export function parseTransbankSession(sessionId: string): { type: 'expense' | 'marketplace_order' | 'marketplace'; recordId: string } | null {
     const [rawType, ...rest] = sessionId.split(':');
     const recordId = rest.join(':');
     if (!recordId) return null;
     if (rawType === 'EXP' || rawType === 'FEE') return { type: 'expense', recordId };
+    if (rawType === 'MKTORD') return { type: 'marketplace_order', recordId };
     if (rawType === 'MARKET') return { type: 'marketplace', recordId };
     return null;
 }
