@@ -5,7 +5,8 @@ import { CANONICAL_SITE_URL, PUBLIC_SITE_URL } from '@/lib/config';
  *
  * En producción solo el sitio público y el canónico (y lo que se agregue a
  * PAYMENT_RETURN_ORIGINS, separado por comas, p. ej. un dominio de staging).
- * localhost se acepta solo fuera de producción, en cualquier puerto, para no
+ * Solo https: aunque NEXT_PUBLIC_SITE_URL apunte a localhost, en producción no
+ * se acepta. localhost se acepta solo fuera de producción, en cualquier puerto, para no
  * mantener una lista de puertos de desarrollo dentro del código de pagos.
  */
 export function paymentReturnOrigins(env: Partial<Record<string, string | undefined>> = process.env): string[] {
@@ -22,8 +23,6 @@ export function paymentReturnOrigins(env: Partial<Record<string, string | undefi
                 // El mismo sitio con y sin www.
                 const host = parsed.hostname;
                 origins.add(`https://${host.startsWith('www.') ? host.slice(4) : `www.${host}`}`);
-            } else if (isLoopback(parsed.hostname)) {
-                origins.add(parsed.origin);
             }
         } catch {
             // Valor mal escrito en la variable: se ignora.
