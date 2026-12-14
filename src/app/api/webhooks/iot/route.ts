@@ -4,6 +4,7 @@ import { askCoCo } from '@/lib/coco/agent';
 import { enforceDistributedRateLimit } from '@/lib/security/rateLimit';
 import { getSupabaseAdmin } from '@/lib/supabase/supabaseAdmin';
 import { requireCommunityIotSecret } from '@/lib/iot/security';
+import { buildIotInterventionPrompt, normalizeIotEvent } from '@/lib/iot/eventPrompt';
 
 function cleanText(value: unknown, maxLength = 200) {
     return typeof value === 'string' ? value.trim().slice(0, maxLength) : '';
@@ -33,15 +34,14 @@ export async function POST(req: NextRequest) {
         const payload = await req.json() as Record<string, unknown>;
 
         // Payload tipico de un evento IoT (ej. Shelly Flood o boton fisico).
-        const sensor_id = cleanText(payload.sensor_id, 120);
+        // Nada del cuerpo llega crudo al prompt: ver src/lib/iot/eventPrompt.ts.
+        const event = normalizeIotEvent(payload);
         const type = cleanText(payload.type, 80);
         const unit_id = cleanText(payload.unit_id, 120);
         const community_id = cleanText(payload.community_id, 120);
-        const severity = cleanText(payload.severity, 30) || 'ALTA';
-        const location_detail = cleanText(payload.location_detail, 300) || 'No especificada';
         const timestamp = cleanText(payload.timestamp, 40);
 
-        if (!sensor_id || !type || !unit_id || !isUuid(community_id)) {
+        if (!event || !type || !unit_id || !isUuid(community_id)) {
             return NextResponse.json({ error: 'Faltan campos validos (sensor_id, type, unit_id, community_id)' }, { status: 400 });
         }
 
@@ -78,7 +78,7 @@ export async function POST(req: NextRequest) {
 
         const unitQuery = getSupabaseAdmin()
             .from('units')
-            .select('id')
+            .select('id, number')
             .eq('community_id', community_id);
         const { data: unit } = isUuid(unit_id)
             ? await unitQuery.eq('id', unit_id).maybeSingle()
@@ -87,24 +87,10 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: 'La unidad no pertenece a la comunidad indicada' }, { status: 403 });
         }
 
-        // Construir un mensaje del sistema que desencadene el loop agéntico de CoCo.
-        // En lugar de que un humano hable con CoCo, el sistema le inyecta el reporte de máquina.
-        const systemInterventionPrompt = `
-Alerta CRÍTICA del Sistema Biotérmico / IoT del edificio.
-DATOS DEL SENSOR:
-- Sensor ID: ${sensor_id}
-- Tipo de Alarma: ${type}
-- Unidad Afectada: ${unit_id}
-- Severidad: ${severity || 'ALTA'}
-- Locación: ${location_detail || 'No especificada'}
-
-Instrucciones para Agente Autónomo:
-1. Registra de inmediato un reclamo/alerta de MANTENCIÓN con prioridad URGENTE.
-2. Encuentra un proveedor ('plumbing' o 'general') disponible.
-3. Despacha al proveedor contactándolo (dispatch_provider) enviando el detalle de la urgencia.
-4. MUY IMPORTANTE: Genera una solicitud de acceso (request_urgent_access_approval) para el residente de la unidad indicándole el peligro inminente y pidiendo permiso para entrar con el proveedor.
-
-Reporta los pasos que has tomado de forma secuencial. ¡No hagas preguntas, ejecuta el protocolo y mitiga la alarma estructural en esta misma iteración!`;
+        // Mensaje del sistema que desencadena el loop agéntico de CoCo. La unidad
+        // sale de la base, no del cuerpo de la petición.
+        const unitLabel = cleanText((unit as { number?: unknown }).number, 40) || 'unidad del evento';
+        const systemInterventionPrompt = buildIotInterventionPrompt(event, unitLabel);
 
         // Contexto de sistema para el agente autonomo.
         const sysCtx = {
