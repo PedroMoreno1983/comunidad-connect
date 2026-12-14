@@ -4,6 +4,7 @@ import { enforceDistributedRateLimit } from '@/lib/security/rateLimit';
 import { signHaulmerParams } from '@/lib/services/haulmer';
 import { todayInChile } from '@/lib/finance/chileDates';
 import { recordOnlineExpensePayment } from '@/lib/payments/recordOnlineExpensePayment';
+import { recordOnlineSolidarityContribution } from '@/lib/payments/recordOnlineSolidarityContribution';
 import crypto from 'crypto';
 import { reconcileParkingPayoutCredits } from '@/lib/parkingPayouts/reconcileCredits';
 import { reconcileUnitStatuses } from '@/lib/finance/collectionService';
@@ -98,6 +99,7 @@ async function processExpensePayment(recordId: string, params: CallbackParams, c
             paidAt: todayInChile(),
             processor: 'haulmer_tuu',
         });
+        await recordOnlineSolidarityContribution({ communityId, expenseId, metadata: previousMetadata, reference: paymentReference });
     }
 
     if (expense.status === 'paid') {

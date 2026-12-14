@@ -153,6 +153,7 @@ async function markPaymentAttempt(
     token: string,
     provider: PaymentProviderId,
     appReturnUrl: string,
+    payerProfileId: string,
     feeCalculation?: HaulmerFeeCalculation | null,
 ) {
     const metadata = {
@@ -162,6 +163,8 @@ async function markPaymentAttempt(
         amount,
         base_amount: target.amount,
         contribution_amount: target.contributionAmount,
+        // Quién pagó: el aporte solidario se registra a su nombre al confirmar.
+        payer_profile_id: payerProfileId,
         service_fee: feeCalculation?.totalFee ?? 0,
         service_fee_net: feeCalculation?.netFee ?? 0,
         service_fee_vat: feeCalculation?.vat ?? 0,
@@ -286,7 +289,7 @@ export async function POST(req: NextRequest) {
             sessionId: `${target.type === 'expense' ? 'EXP' : 'MARKET'}:${target.recordId}`,
         });
 
-        await markPaymentAttempt(target, payableAmount, checkout.token, provider, safeReturnUrl, feeCalculation);
+        await markPaymentAttempt(target, payableAmount, checkout.token, provider, safeReturnUrl, profile.id, feeCalculation);
 
         return NextResponse.json({
             url: checkout.url,
