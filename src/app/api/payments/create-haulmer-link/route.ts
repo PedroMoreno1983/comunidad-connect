@@ -5,29 +5,10 @@ import { supabaseAdmin } from '@/lib/supabase/supabaseAdmin';
 import { PUBLIC_SITE_URL } from '@/lib/config';
 import { enforceDistributedRateLimit } from '@/lib/security/rateLimit';
 import { calculateHaulmerServiceFee } from '@/lib/payments/haulmerFees';
+import { isAllowedPaymentReturnUrl } from '@/lib/payments/returnOrigins';
 import { createProviderCheckout, resolvePaymentProvider } from '@/lib/payments/providers';
 import { getUnitStatement } from '@/lib/finance/collectionService';
 import type { HaulmerFeeCalculation, PaymentProviderId } from '@/lib/types';
-
-const ALLOWED_ORIGINS = [
-    PUBLIC_SITE_URL,
-    'http://localhost:3000',
-    'http://localhost:3001',
-    'http://localhost:3002',
-    'http://localhost:3011',
-    'http://localhost:3018',
-    'https://conviveconnect.com',
-    'https://www.conviveconnect.com',
-].filter(Boolean) as string[];
-
-function isAllowedReturnUrl(url: string): boolean {
-    try {
-        const parsed = new URL(url);
-        return ALLOWED_ORIGINS.some(origin => parsed.origin === new URL(origin).origin);
-    } catch {
-        return false;
-    }
-}
 
 function sanitize(value: unknown, maxLen: number): string {
     if (typeof value !== 'string') return '';
@@ -265,7 +246,7 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: 'Email del cliente invalido.' }, { status: 400 });
         }
 
-        const rawSafeReturnUrl = returnUrl && isAllowedReturnUrl(returnUrl)
+        const rawSafeReturnUrl = returnUrl && isAllowedPaymentReturnUrl(returnUrl)
             ? returnUrl
             : `${PUBLIC_SITE_URL}/home`;
         const parsedReturnUrl = new URL(rawSafeReturnUrl);
