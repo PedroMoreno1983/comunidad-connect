@@ -174,7 +174,10 @@ export function isProductSuitableForRequest(
   // 21-11-2026 (prueba de punta a punta): para "leche entera" elegía una sin
   // lactosa y para "papel higiénico 12 rollos" un paquete de 4. Una variante que
   // la lista no pidió es otro producto; un conteo explícito tiene que calzar.
-  if (!options.allowVariants && hasUnrequestedVariant(normalizedTerm, normalizedName)) return false;
+  // Pedir la marca a secas ("milo") acepta su formato habitual, aunque sea en polvo.
+  const termWords = significantWords(requestedTerm);
+  const brandOnly = termWords.length === 1 && significantWords(options.brand ?? '').includes(termWords[0] ?? '');
+  if (!options.allowVariants && !brandOnly && hasUnrequestedVariant(normalizedTerm, normalizedName)) return false;
   const requestedCount = normalizedTerm.match(/\b(\d{1,3})\s*(?:rollos?|unidades|un|uds?)\b/);
   if (requestedCount) {
     const actualCount = normalizedName.match(/\b(\d{1,3})\s*(?:rollos?|unidades|un|uds?)\b/)

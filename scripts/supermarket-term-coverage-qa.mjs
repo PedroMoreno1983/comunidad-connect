@@ -77,7 +77,7 @@ async function rowsFor(store, anchors, limit = 3000) {
 
 function best(rows, item, store) {
   return rows
-    .map(row => ({ row, score: text.catalogSearchScore(item.term, text.catalogProductSearchText(row.name, row.brand || '')) }))
+    .map(row => ({ row, score: text.catalogSearchScore(item.term, row.name, row.brand || '') }))
     .filter(({ row, score }) => score >= 0
       && basket.isProductSuitableForRequest(row.name, item.term, item.unit, { brand: row.brand || '' })
       && (store !== 'Lider' || (row.sku && row.offer_id)))

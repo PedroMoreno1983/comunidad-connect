@@ -434,12 +434,13 @@ export function productMatchScore(term: string, productName: string, brand = '')
         && !produceIsProcessed(firstTerm, allTermWords)
         && produceIsProcessed(firstTerm, nameWords)) return -1;
     if (firstTerm === 'aji' && nameWords.some(word => ['aceituna', 'jalapeno', 'rellena'].includes(word))) return -1;
+    const brandOnly = termWords.length === 1
+        && stemmedWords(brand).some(word => word === firstTerm || withinOneTypo(firstTerm, word));
     if (termWords.length === 1) {
         const packagePrefixed = firstPosition > 0 && onlyPrefixBefore(nameWords, firstPosition);
         // Pedir la marca a secas ("nescafé", "confort") es pedir ese producto,
         // aunque la ficha la escriba al medio o solo en el campo marca.
-        const brandAnywhere = BRAND_ANYWHERE.has(firstTerm)
-            || stemmedWords(brand).some(word => word === firstTerm || withinOneTypo(firstTerm, word));
+        const brandAnywhere = BRAND_ANYWHERE.has(firstTerm) || brandOnly;
         if (firstPosition !== 0 && !packagePrefixed && !brandAnywhere) return -1;
     }
 
@@ -449,7 +450,8 @@ export function productMatchScore(term: string, productName: string, brand = '')
             return stemEquals(termWords, word, candidate) || withinOneTypo(word, candidate);
         })
     ));
-    const directBonus = firstPosition === 0 ? 100 : 70;
+    // "Pasta Tallarín N°78" empieza por el pedido igual que "Tallarín N°78".
+    const directBonus = firstPosition === 0 || onlyPrefixBefore(nameWords, firstPosition) ? 100 : 70;
     const phraseBonus = phrasePosition >= 0 ? 30 : 0;
     const compactnessPenalty = termWords.reduce((sum, word) => (
         sum + Math.max(0, termWordIndex(termWords, nameWords, word) - firstPosition)
@@ -460,7 +462,8 @@ export function productMatchScore(term: string, productName: string, brand = '')
      * Solo aplica cuando la persona NO la pidio: si escribe "leche condensada",
      * el marcador esta en su termino y no se castiga.
      */
-    const variantPenalty = termWords.length === 1
+    // Quien pide la marca ("milo") acepta su polvo, su leche o su cereal.
+    const variantPenalty = termWords.length === 1 && !brandOnly
         ? nameWords.filter(word => (
             VARIANT_SHIFT_MARKERS.has(word) && !termWords.includes(word)
         )).length * VARIANT_SHIFT_PENALTY
@@ -481,12 +484,12 @@ export function productMatchScore(term: string, productName: string, brand = '')
  * Lider muestra para esa palabra: unidad, pote, brotes, congelado y mix.
  * Leche y el resto de términos generales conservan el filtro estricto.
  */
-export function catalogBrowseScore(term: string, productName: string): number {
-    const strict = productMatchScore(term, productName);
+export function catalogBrowseScore(term: string, productName: string, brand = ''): number {
+    const strict = productMatchScore(term, productName, brand);
     if (strict >= 0) return strict;
     if (productIntent(term) !== 'fresh_produce') return -1;
     const termWords = requiredStemmedWords(term);
-    const nameWords = stemmedWords(productName);
+    const nameWords = productWords(productName, brand);
     if (termWords.length === 0 || !termCovered(termWords, nameWords)) return -1;
     const firstPosition = termWordIndex(termWords, nameWords, termWords[0]);
     const leadBonus = firstPosition === 0 ? 30 : 8;
@@ -506,13 +509,13 @@ const REQUEST_FORMAT_WORDS = new Set([
  * ("champiñones bandeja" y el SKU dice solo "Champiñones"), igual se muestra,
  * debajo de la coincidencia completa.
  */
-export function catalogSearchScore(term: string, productName: string): number {
-    const direct = catalogBrowseScore(term, productName);
+export function catalogSearchScore(term: string, productName: string, brand = ''): number {
+    const direct = catalogBrowseScore(term, productName, brand);
     if (direct >= 0) return direct;
     const words = significantWords(term);
     const relaxed = words.filter(word => !REQUEST_FORMAT_WORDS.has(word));
     if (relaxed.length === 0 || relaxed.length === words.length) return -1;
-    const fallback = catalogBrowseScore(relaxed.join(' '), productName);
+    const fallback = catalogBrowseScore(relaxed.join(' '), productName, brand);
     return fallback >= 0 ? 1 : -1;
 }
 

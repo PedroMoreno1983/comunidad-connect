@@ -116,4 +116,15 @@ describe('búsqueda tolerante del súper', () => {
             expect(matchAnchors(canonicalCatalogTerm(item.term)).length, term).toBeGreaterThan(0);
         }
     });
+
+    it('auditoría 14-12-2026: la marca a secas y "Pasta Tallarin" con la marca solo en su campo', () => {
+        // Fichas reales del catálogo, con su campo marca.
+        expect(catalogSearchScore('nescafé', 'Café Instantáneo Nescafé Tradición Tarro 170 g', 'Nescafé')).toBeGreaterThanOrEqual(70);
+        expect(catalogSearchScore('milo', 'Saborizante en Polvo Milo Chocolate Pote 380 g', 'MILO')).toBeGreaterThanOrEqual(70);
+        expect(catalogSearchScore('milo', 'Leche Sabor Chocolate', 'Milo')).toBeGreaterThanOrEqual(70);
+        expect(isProductSuitableForRequest('Leche Sabor Chocolate', 'milo', undefined, { brand: 'Milo' })).toBe(true);
+        expect(isProductSuitableForRequest('Saborizante en Polvo Milo Chocolate Pote 380 g', 'milo', undefined, { brand: 'MILO' })).toBe(true);
+        expect(isProductSuitableForRequest('Leche en Polvo Entera 800 g', 'leche', undefined, { brand: 'Colun' })).toBe(false);
+        expect(catalogSearchScore('tallarines taliani', 'Pasta Tallarin N°78 Huevo', 'TALLIANI')).toBeGreaterThanOrEqual(70);
+    });
 });
