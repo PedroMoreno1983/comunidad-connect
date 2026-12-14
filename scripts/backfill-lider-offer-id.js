@@ -57,6 +57,11 @@ const LIMIT = limitFlag > -1 ? Number(process.argv[limitFlag + 1]) || 500 : 500;
 
 /** Pausa entre fichas: el objetivo es completar el catalogo, no saturar a Lider. */
 const DELAY_MS = 900;
+/**
+ * Fichas fallidas seguidas antes de rendirse: si Lider bloquea (HTTP 412), las
+ * mil fichas del lote fallan igual y solo se suma presión al bloqueo.
+ */
+const MAX_CONSECUTIVE_FAILURES = 25;
 /** PostgREST corta cualquier select en 1000 filas: un --limit mayor exige paginar. */
 const PAGE_SIZE = 1000;
 const USER_AGENT = 'Mozilla/5.0';
@@ -163,10 +168,16 @@ async function main() {
   const resolved = new Map();
   let visited = 0;
   let failed = 0;
+  let consecutiveFailures = 0;
 
   for (const product of pending) {
     // Otra ficha ya pudo aportar este par desde su carrusel.
     if (resolved.has(product.sku)) continue;
+    if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
+      console.log(`Se detiene tras ${consecutiveFailures} fichas fallidas seguidas (probable bloqueo de Lider).`);
+      break;
+    }
+    const failedBefore = failed;
 
     try {
       const response = await fetch(product.product_url, {
@@ -189,6 +200,7 @@ async function main() {
     } catch {
       failed += 1;
     }
+    consecutiveFailures = failed > failedBefore ? consecutiveFailures + 1 : 0;
     await sleep(DELAY_MS);
   }
 

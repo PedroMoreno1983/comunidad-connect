@@ -109,7 +109,7 @@ jobs:
         env:
           REQUESTED_STORE: ${{ inputs.store || 'all' }}
         run: |
-          # Lider va por lider-catalog-rotation.yml (cada 6 h, 2 departamentos): de noche solo choca con su límite.
+          # Lider va por lider-catalog-rotation.yml (cada 4 h, 1 departamento): de noche solo choca con su límite.
           if [ "${{ github.event_name }}" = "schedule" ] && [ "${{ matrix.store }}" = "lider" ]; then
             echo "run=false" >> "$GITHUB_OUTPUT"
           elif [ "$REQUESTED_STORE" = "all" ] || [ "$REQUESTED_STORE" = "${{ matrix.store }}" ]; then

@@ -6,6 +6,8 @@ import html
 import json
 import sys
 import unittest
+import os
+import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -29,6 +31,7 @@ from full_catalog import (
     jumbo_payload_candidates,
     lider_department_browse_urls,
     lider_departments_from_search,
+    lider_stalest_departments,
     lider_rotation_slice,
     parse_acuenta_categories,
     parse_acuenta_category_page,
@@ -764,6 +767,93 @@ class FullCatalogParserTests(unittest.TestCase):
             "https://super.lider.cl/browse/lacteos/1473434",
         ])
         self.assertEqual(lider_departments_from_search("<html></html>"), [])
+
+    def test_lider_department_skips_a_first_level_with_id_zero(self) -> None:
+        # 14-12-2026: path[0] "/content/alimentacion/0" responde 404, y por eso
+        # lácteos y frutas y verduras nunca entraban a la rotación.
+        item = {"category": {"path": [
+            {"name": "Alimentación", "url": "/content/alimentacion/0"},
+            {"name": "Lácteos", "url": "/content/alimentacion/lacteos/0_6432551"},
+            {"name": "Leches", "url": "/content/alimentacion/lacteos/leches/0_6432551_1"},
+        ]}}
+        html = self._lider_next_data_html({"itemStacks": [{"items": [item]}]})
+        self.assertEqual(lider_departments_from_search(html), [
+            "https://super.lider.cl/browse/alimentacion/lacteos/0_6432551",
+        ])
+        only_zero = {"category": {"path": [{"name": "Mascotas", "url": "/content/mascotas/0"}]}}
+        html = self._lider_next_data_html({"itemStacks": [{"items": [only_zero]}]})
+        self.assertEqual(lider_departments_from_search(html), [])
+
+    def test_lider_stalest_departments_start_with_never_read_discoveries(self) -> None:
+        known = "https://super.lider.cl/browse/belleza/70159643"
+        state = {"departments": {
+            "https://super.lider.cl/browse/a/1": {"last_crawled_at": 200.0},
+            "https://super.lider.cl/browse/b/2": {"last_crawled_at": 100.0},
+            known: {},
+            "https://super.lider.cl/browse/lacteos/3": {},
+        }}
+        self.assertEqual(lider_stalest_departments(state), [
+            "https://super.lider.cl/browse/lacteos/3",
+            known,
+            "https://super.lider.cl/browse/b/2",
+            "https://super.lider.cl/browse/a/1",
+        ])
+
+    def _rotate_lider_with_state(self, state: dict, pages: dict[str, str], discovered: list[str]) -> tuple[list, list[str], dict]:
+        requested: list[str] = []
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "state.json")
+            Path(path).write_text(json.dumps(state), encoding="utf-8")
+
+            def fake_fetch(url: str, **_: object) -> str:
+                requested.append(url)
+                key = url.split("browse/", 1)[-1]
+                if key not in pages:
+                    raise RuntimeError(f"Public catalog request failed after 3 attempts (HTTP 404): {url}")
+                return pages[key]
+
+            products: list = []
+            env = {"LIDER_DEPARTMENTS_PER_RUN": "1", "LIDER_ROTATION_STATE": path}
+            with patch.dict(os.environ, env), patch("full_catalog.fetch_text", side_effect=fake_fetch), patch(
+                "full_catalog.discover_lider_departments", return_value=discovered
+            ) as discover, patch("full_catalog.LIDER_KNOWN_DEPARTMENTS", ()), patch("full_catalog.time.sleep"):
+                with self.assertRaises(CatalogCoverageWarning):
+                    for product in crawl_lider():
+                        products.append(product)
+            saved = json.loads(Path(path).read_text(encoding="utf-8"))
+            saved["_discovered"] = discover.called
+        return products, requested, saved
+
+    def test_lider_rotation_reads_the_stalest_department_and_records_it(self) -> None:
+        items = [self._lider_item("00780000000001")]
+        page = self._lider_browse_html(items, max_page=1, aggregated=1)
+        state = {"discovered_at": 9e12, "departments": {
+            "https://super.lider.cl/browse/fresh/1": {"last_crawled_at": 9e12},
+            "https://super.lider.cl/browse/stale/2": {"last_crawled_at": 1.0},
+        }}
+        products, requested, saved = self._rotate_lider_with_state(
+            state, {"stale/2?sort=price_low&page=1": page, "fresh/1?sort=price_low&page=1": page}, []
+        )
+        self.assertEqual(len(products), 1)
+        self.assertTrue(all("stale/2" in url for url in requested))
+        self.assertFalse(saved["_discovered"])
+        self.assertGreater(saved["departments"]["https://super.lider.cl/browse/stale/2"]["last_crawled_at"], 1.0)
+
+    def test_lider_rotation_replaces_a_missing_department_and_forgets_it(self) -> None:
+        items = [self._lider_item("00780000000001")]
+        page = self._lider_browse_html(items, max_page=1, aggregated=1)
+        state = {"departments": {}}
+        products, requested, saved = self._rotate_lider_with_state(
+            state,
+            {"lacteos/7?sort=price_low&page=1": page},
+            ["https://super.lider.cl/browse/alimentacion/9", "https://super.lider.cl/browse/lacteos/7"],
+        )
+        self.assertEqual(len(products), 1)
+        self.assertTrue(saved["_discovered"])
+        self.assertIn("discovered_at", saved)
+        self.assertNotIn("https://super.lider.cl/browse/alimentacion/9", saved["departments"])
+        self.assertIn("last_crawled_at", saved["departments"]["https://super.lider.cl/browse/lacteos/7"])
+        self.assertEqual(sum("alimentacion/9" in url for url in requested), 1)
 
     @staticmethod
     def _lider_next_data_html(search_result: dict) -> str:
