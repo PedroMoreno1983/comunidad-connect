@@ -21,6 +21,9 @@ import type {
   SupermarketSelectedProduct,
 } from '@/lib/types';
 
+/** Productos por consulta al resolver una lista: menos espera por tanda y avance visible. */
+const LIST_RESOLVE_BATCH = 8;
+
 const STORE_COLORS: Record<string, string> = {
   Jumbo: '#2e7d32',
   'Santa Isabel': '#c62828',
@@ -86,6 +89,8 @@ export default function SupermarketPage() {
   const savedSnapshot = useRef('');
   const activeListIdRef = useRef<string | null>(null);
   const [listLoading, setListLoading] = useState(false);
+  const [listDone, setListDone] = useState(0);
+  const [listTotal, setListTotal] = useState(0);
   const [listError, setListError] = useState('');
   /** Compra repartida desde CoCo: este carro lleva solo parte de la lista. */
   const [splitNote, setSplitNote] = useState('');
@@ -280,8 +285,12 @@ export default function SupermarketPage() {
     const missing: string[] = [];
     const processed = new Set<string>();
     try {
-      for (let offset = 0; offset < requested.length; offset += 20) {
-        const batch = requested.slice(offset, offset + 20);
+      // Tandas cortas: cada una muestra sus productos apenas llega, y un
+      // producto que obliga a consultar la tienda no retiene a otros veinte.
+      setListDone(0);
+      setListTotal(requested.length);
+      for (let offset = 0; offset < requested.length; offset += LIST_RESOLVE_BATCH) {
+        const batch = requested.slice(offset, offset + LIST_RESOLVE_BATCH);
         const results = await SupermarketCatalogService.resolveList(storeName, batch.map(item => `${item.quantity} paquetes ${item.term}`).join('\n'), controller.signal);
         if (controller.signal.aborted) return;
         for (const result of results) {
@@ -298,6 +307,7 @@ export default function SupermarketPage() {
         }
         setCart(current => [...current.filter(item => !found.has(item.id)), ...found.values()]);
         setUnresolved([...missing]);
+        setListDone(Math.min(requested.length, offset + batch.length));
       }
     } catch (error) {
       if (!controller.signal.aborted) {
@@ -305,7 +315,10 @@ export default function SupermarketPage() {
         setUnresolved([...missing, ...requested.map(item => item.term).filter(term => !processed.has(term))]);
       }
     } finally {
-      if (!controller.signal.aborted) setListLoading(false);
+      if (!controller.signal.aborted) {
+        setListLoading(false);
+        setListTotal(0);
+      }
     }
   };
 
@@ -499,7 +512,7 @@ export default function SupermarketPage() {
                     Usar lista de ejemplo
                   </button>
                 )}
-                {listLoading ? <span role="status" className="flex items-center gap-1 text-xs cc-text-secondary"><Loader2 className="h-4 w-4 animate-spin" /> Cargando productos…</span> : null}
+                {listLoading ? <span role="status" className="flex items-center gap-1 text-xs cc-text-secondary"><Loader2 className="h-4 w-4 animate-spin" /> {listTotal > LIST_RESOLVE_BATCH ? `Cargando productos… ${listDone} de ${listTotal}` : 'Cargando productos…'}</span> : null}
               </div>
               {splitNote ? <p className="mt-2 text-xs cc-text-secondary">{splitNote}</p> : null}
               {listError ? <p role="alert" className="mt-2 text-xs text-red-700">{listError}</p> : null}

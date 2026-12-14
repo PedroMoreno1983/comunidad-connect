@@ -110,11 +110,11 @@ export async function fetchBatchSupermarketRows(
       .filter(row => row.requested_term === term || row.requested_term === queryTerm)
       .map((row): Record<string, unknown> & { match_relevance: number } => ({
         ...row,
-        match_relevance: productMatchScore(term, String(row.name || '')),
+        match_relevance: productMatchScore(term, String(row.name || ''), String(row.brand || '')),
       }))
       .filter(row => (
         row.match_relevance >= 0
-        && isProductSuitableForRequest(String(row.name || ''), term, requestedUnits[term])
+        && isProductSuitableForRequest(String(row.name || ''), term, requestedUnits[term], { brand: String(row.brand || '') })
       ));
     const bestRelevanceByStore = new Map<string, number>();
     for (const row of scored) {

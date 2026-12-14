@@ -163,7 +163,7 @@ export async function GET(req: NextRequest) {
     const catalogAlreadyChecked = solidMatches.length === 0 && queryFilledRecently(data ?? [], query);
     if (query && page === 0 && isLiveStore(store) && solidMatches.length < LIVE_FILL_BELOW && !queryFilledRecently(solidMatches, query) && !catalogAlreadyChecked) {
       try {
-        const live = (await searchAllRetailerProducts(store, query))
+        const live = (await searchAllRetailerProducts(store, query, { interactive: true }))
           .filter(item => item.store === store
             && item.price > 0
             && (store !== 'Lider' || Boolean(item.sku && item.offerId))

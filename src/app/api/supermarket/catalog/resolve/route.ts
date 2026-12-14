@@ -66,7 +66,7 @@ export async function POST(req: NextRequest) {
       }
       const suitable = (name: string, brand: string, sku?: string, offerId?: string) => (
         catalogSearchScore(item.term, catalogProductSearchText(name, brand)) >= 0
-        && isProductSuitableForRequest(name, item.term, item.unit)
+        && isProductSuitableForRequest(name, item.term, item.unit, { brand })
         && !needsProduceQuantityReview(name, item.term, item.quantity, item.unit)
         && matchesRequestedPackageSize(name, item.term)
         && (store !== 'Lider' || Boolean(sku && offerId))
@@ -81,7 +81,7 @@ export async function POST(req: NextRequest) {
         if (older && (!best || older.score > best.score)) best = older;
       }
       if ((!best || best.score < SOLID_MATCH_SCORE) && LIVE_STORES.has(store as ScrapedItem['store'])) {
-        const live = (await searchAllRetailerProducts(store as ScrapedItem['store'], item.term).catch(error => {
+        const live = (await searchAllRetailerProducts(store as ScrapedItem['store'], item.term, { interactive: true }).catch(error => {
           console.error('[supermarket list resolution] live search failed', error);
           return [];
         }))
