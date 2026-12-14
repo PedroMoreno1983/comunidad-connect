@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getWhatsAppConfigStatus } from "@/lib/whatsapp";
 import { getAuthenticatedAgentProfile } from "@/lib/server/agentIdentity";
-import { enforceRateLimit } from "@/lib/security/rateLimit";
+import { enforceDistributedRateLimit } from "@/lib/security/rateLimit";
 import { isPlatformCreatorEmail } from "@/lib/platformAccess";
 import { ensureAllTemplates } from "@/lib/server/twilioContentTemplate";
 import type { WhatsAppStatus } from "@/lib/types";
 
 async function requirePlatformCreator(request: NextRequest, rateLimitKey: string) {
-    const limited = enforceRateLimit(request, rateLimitKey, { limit: 10, windowMs: 60_000 });
+    const limited = await enforceDistributedRateLimit(request, rateLimitKey, { limit: 10, windowMs: 60_000 });
     if (limited) return { response: limited, profile: null };
 
     const profile = await getAuthenticatedAgentProfile();

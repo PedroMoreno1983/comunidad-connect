@@ -48,7 +48,7 @@ vi.mock('@/lib/supabase/supabaseAdmin', () => ({
     getSupabaseAdmin: () => fakeClient(mocks.db),
     supabaseAdmin: new Proxy({}, { get: (_target, property) => (fakeClient(mocks.db) as Record<string | symbol, unknown>)[property] }),
 }));
-vi.mock('@/lib/security/rateLimit', () => ({ enforceRateLimit: () => null }));
+vi.mock('@/lib/security/rateLimit', () => ({ enforceDistributedRateLimit: async () => null }));
 vi.mock('@/lib/server/agentIdentity', () => ({ getAuthenticatedAgentProfile: async () => mocks.profile }));
 vi.mock('@/lib/coco/session-store', () => ({
     getSession: async () => null,

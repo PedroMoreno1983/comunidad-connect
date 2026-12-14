@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { enforceRateLimit } from '@/lib/security/rateLimit';
+import { enforceDistributedRateLimit } from '@/lib/security/rateLimit';
 import type { GeocodeSuggestion, GeocodeSuggestionsResponse } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
@@ -167,7 +167,7 @@ async function geocodeWithNominatim(query: string): Promise<GeocodeSuggestion[]>
 }
 
 export async function GET(request: NextRequest) {
-    const limited = enforceRateLimit(request, 'geocode.address', { limit: 40, windowMs: 60_000 });
+    const limited = await enforceDistributedRateLimit(request, 'geocode.address', { limit: 40, windowMs: 60_000 });
     if (limited) return limited;
 
     const query = cleanQuery(request.nextUrl.searchParams.get('q'));

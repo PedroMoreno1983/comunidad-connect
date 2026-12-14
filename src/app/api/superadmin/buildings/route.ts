@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { enforceRateLimit } from '@/lib/security/rateLimit';
+import { enforceDistributedRateLimit } from '@/lib/security/rateLimit';
 import { requireSuperAdmin } from '@/lib/security/superadminAuth';
 import { NeighborBuildingError, activateBuilding, listUnmanagedBuildings } from '@/lib/onboarding/neighborBuildings';
 
@@ -13,7 +13,7 @@ function failure(error: unknown) {
 
 /** Edificios sin administrar, ordenados por vecinos: los prospectos comerciales. */
 export async function GET(request: NextRequest) {
-    const limited = enforceRateLimit(request, 'superadmin.buildings.read', { limit: 60, windowMs: 60_000 });
+    const limited = await enforceDistributedRateLimit(request, 'superadmin.buildings.read', { limit: 60, windowMs: 60_000 });
     if (limited) return limited;
     const auth = await requireSuperAdmin();
     if (auth.error) return auth.error;
@@ -26,7 +26,7 @@ export async function GET(request: NextRequest) {
 
 /** Entregar un edificio a su administración: { communityId }. Devuelve el código de administración. */
 export async function POST(request: NextRequest) {
-    const limited = enforceRateLimit(request, 'superadmin.buildings.write', { limit: 20, windowMs: 60_000 });
+    const limited = await enforceDistributedRateLimit(request, 'superadmin.buildings.write', { limit: 20, windowMs: 60_000 });
     if (limited) return limited;
     const auth = await requireSuperAdmin();
     if (auth.error) return auth.error;

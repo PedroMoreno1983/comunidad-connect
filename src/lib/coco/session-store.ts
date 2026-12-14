@@ -207,21 +207,3 @@ export async function deleteWebThread(userId: string, threadId: string): Promise
         .delete({ count: 'exact' }).eq('user_key', `web:${userId}:${threadId}`);
     return !error && (count ?? 0) > 0;
 }
-
-// ── Rate limiting simple en memoria ─────────────────────────────────────────
-// (Suficiente para serverless — se reinicia con cada cold start, lo cual es OK)
-const rlMap = new Map<string, { count: number; reset: number }>();
-
-export function checkRateLimit(key: string, maxPerMinute = 20): boolean {
-    const now = Date.now();
-    const bucket = Math.floor(now / 60_000);
-    const rlKey = `${key}:${bucket}`;
-    const entry = rlMap.get(rlKey);
-    if (!entry) {
-        rlMap.set(rlKey, { count: 1, reset: now + 60_000 });
-        return true;
-    }
-    if (entry.count >= maxPerMinute) return false;
-    entry.count++;
-    return true;
-}

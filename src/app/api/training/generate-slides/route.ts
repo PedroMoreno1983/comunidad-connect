@@ -9,7 +9,7 @@ import {
     isAiBudgetExceededError,
     recordAiUsage,
 } from '@/lib/ai/budget';
-import { enforceRateLimit } from '@/lib/security/rateLimit';
+import { enforceDistributedRateLimit } from '@/lib/security/rateLimit';
 import { ensureInteractiveTrainingCourse, normalizeTrainingSlides, trainingQualityReport, trainingSourceEvidence } from '@/lib/training/courseContent';
 
 export const dynamic = 'force-dynamic';
@@ -28,7 +28,7 @@ function audienceLabel(audience: TrainingAudience) {
 }
 
 export async function POST(request: Request) {
-    const limited = enforceRateLimit(request, 'training.generate-slides', { limit: 10, windowMs: 60_000 });
+    const limited = await enforceDistributedRateLimit(request, 'training.generate-slides', { limit: 10, windowMs: 60_000 });
     if (limited) return limited;
 
     const cookieStore = await cookies();

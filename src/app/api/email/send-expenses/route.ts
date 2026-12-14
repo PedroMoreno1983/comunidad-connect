@@ -3,14 +3,14 @@ import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
 import { getSupabaseAdmin } from '@/lib/supabase/supabaseAdmin';
 import { getRequestId } from '@/lib/operations/audit';
-import { enforceRateLimit } from '@/lib/security/rateLimit';
+import { enforceDistributedRateLimit } from '@/lib/security/rateLimit';
 import { sendExpenseNotices } from '@/lib/finance/expenseNoticeEmail';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
 export async function POST(request: Request) {
-    const limited = enforceRateLimit(request, 'email.send_expenses', { limit: 10, windowMs: 60_000 });
+    const limited = await enforceDistributedRateLimit(request, 'email.send_expenses', { limit: 10, windowMs: 60_000 });
     if (limited) return limited;
 
     try {

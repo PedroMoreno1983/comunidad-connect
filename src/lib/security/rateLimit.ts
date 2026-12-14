@@ -16,7 +16,7 @@ function getClientIp(request: Request) {
         || 'unknown';
 }
 
-export function checkRateLimit(
+function checkLocalRateLimit(
     request: Request,
     scope: string,
     options: { limit: number; windowMs: number }
@@ -50,12 +50,18 @@ export function checkRateLimit(
     };
 }
 
-export function enforceRateLimit(
+/**
+ * Cubo en memoria: en serverless es uno por instancia, así que no sirve como
+ * límite real. Solo es el respaldo de enforceDistributedRateLimit cuando la
+ * RPC no responde. Las rutas usan siempre la versión distribuida
+ * (tests/unit/rate-limit-distributed-only.test.ts).
+ */
+function enforceLocalRateLimit(
     request: Request,
     scope: string,
     options: { limit: number; windowMs: number }
 ) {
-    const result = checkRateLimit(request, scope, options);
+    const result = checkLocalRateLimit(request, scope, options);
     if (result.allowed) return null;
 
     return NextResponse.json(
@@ -117,7 +123,7 @@ export async function enforceDistributedRateLimit(
         if (process.env.NODE_ENV !== 'production') {
             console.warn('[rate-limit] Distributed limiter unavailable; using local fallback.', error);
         }
-        return enforceRateLimit(request, scope, options);
+        return enforceLocalRateLimit(request, scope, options);
     }
 }
 

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { enforceRateLimit } from '@/lib/security/rateLimit';
+import { enforceDistributedRateLimit } from '@/lib/security/rateLimit';
 import { requireSuperAdmin } from '@/lib/security/superadminAuth';
 import { ProviderPortalError } from '@/lib/services/providerPortal';
 import { ProviderNetworkError, createNetworkInvite } from '@/lib/services/providerNetworkAdmin';
@@ -8,7 +8,7 @@ export const runtime = 'nodejs';
 
 /** Enlace del portal para un maestro de la red (revoca el anterior). */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-    const limited = enforceRateLimit(request, 'superadmin.providers.invite', { limit: 20, windowMs: 60_000 });
+    const limited = await enforceDistributedRateLimit(request, 'superadmin.providers.invite', { limit: 20, windowMs: 60_000 });
     if (limited) return limited;
     const auth = await requireSuperAdmin();
     if (auth.error) return auth.error;

@@ -17,10 +17,12 @@ const state = vi.hoisted(() => ({
 vi.mock('@/lib/coco/session-store', () => ({
     getSession: vi.fn(async () => state.session),
     saveDeliveredTurn: vi.fn(async (_key: string, session: SessionData) => { state.session = session; }),
-    checkRateLimit: vi.fn(() => true),
 }));
 vi.mock('@/lib/ai/budget', async importOriginal => ({ ...await importOriginal<typeof import('@/lib/ai/budget')>(), getPersonAllowance: state.allowance }));
-vi.mock('@/lib/security/rateLimit', () => ({ enforceRateLimit: vi.fn(() => null) }));
+vi.mock('@/lib/security/rateLimit', () => ({
+    enforceDistributedRateLimit: vi.fn(async () => null),
+    checkDistributedRateLimitBySubject: vi.fn(async () => true),
+}));
 vi.mock('@/lib/server/agentIdentity', () => ({ getAuthenticatedAgentProfile: vi.fn(async () => state.profile) }));
 vi.mock('@/lib/coco/usageSignals', () => ({ recordUsageSignal: vi.fn() }));
 vi.mock('@/lib/supabase/supabaseAdmin', () => ({

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { enforceRateLimit } from '@/lib/security/rateLimit';
+import { enforceDistributedRateLimit } from '@/lib/security/rateLimit';
 import { mediaFailure, requireProviderManager } from '@/lib/server/providerAccess';
 import { deleteWorkPhoto, listWorkPhotos, uploadProviderPhoto } from '@/lib/services/providerMedia';
 
@@ -19,7 +19,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
 
 /** Foto de perfil (kind=profile) o de un trabajo (kind=work), multipart con `file`. */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-    const limited = enforceRateLimit(request, 'providers.media.write', { limit: 30, windowMs: 60_000 });
+    const limited = await enforceDistributedRateLimit(request, 'providers.media.write', { limit: 30, windowMs: 60_000 });
     if (limited) return limited;
     const { id } = await params;
     const manager = await requireProviderManager(id);

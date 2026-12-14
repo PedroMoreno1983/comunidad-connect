@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
 import { supabaseAdmin } from "@/lib/supabase/supabaseAdmin";
-import { enforceRateLimit } from "@/lib/security/rateLimit";
+import { enforceDistributedRateLimit } from "@/lib/security/rateLimit";
 import type { SolidarityResolutionResult } from "@/lib/types";
 
 async function getSupabaseUserClient() {
@@ -23,7 +23,7 @@ export async function PATCH(
   request: NextRequest,
   props: { params: Promise<{ id: string }> }
 ) {
-  const limited = enforceRateLimit(request, "solidarity.applications.status", {
+  const limited = await enforceDistributedRateLimit(request, "solidarity.applications.status", {
     limit: 50,
     windowMs: 60_000,
   });

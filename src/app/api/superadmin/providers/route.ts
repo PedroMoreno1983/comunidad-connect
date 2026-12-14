@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { enforceRateLimit } from '@/lib/security/rateLimit';
+import { enforceDistributedRateLimit } from '@/lib/security/rateLimit';
 import { requireSuperAdmin } from '@/lib/security/superadminAuth';
 import { ProviderNetworkError, createNetworkProvider, listProviderNetwork } from '@/lib/services/providerNetworkAdmin';
 import type { NetworkProviderInput } from '@/lib/types';
@@ -14,7 +14,7 @@ function failure(error: unknown) {
 
 /** Red Convive de maestros y los maestros de cada comunidad (candidatos). */
 export async function GET(request: NextRequest) {
-    const limited = enforceRateLimit(request, 'superadmin.providers.read', { limit: 60, windowMs: 60_000 });
+    const limited = await enforceDistributedRateLimit(request, 'superadmin.providers.read', { limit: 60, windowMs: 60_000 });
     if (limited) return limited;
     const auth = await requireSuperAdmin();
     if (auth.error) return auth.error;
@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
 
 /** Registra un maestro directo en la red. */
 export async function POST(request: NextRequest) {
-    const limited = enforceRateLimit(request, 'superadmin.providers.write', { limit: 30, windowMs: 60_000 });
+    const limited = await enforceDistributedRateLimit(request, 'superadmin.providers.write', { limit: 30, windowMs: 60_000 });
     if (limited) return limited;
     const auth = await requireSuperAdmin();
     if (auth.error) return auth.error;

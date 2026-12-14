@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { getSupabaseAdmin } from '@/lib/supabase/supabaseAdmin';
 import { getRequestId, recordOperationEvent } from '@/lib/operations/audit';
-import { enforceRateLimit } from '@/lib/security/rateLimit';
+import { enforceDistributedRateLimit } from '@/lib/security/rateLimit';
 import { hasSuperAdminConfig, isSuperAdminEmail } from '@/lib/security/superadmin';
 import type { CommercialLeadStatus, CommunitySubscriptionStatus, SuperAdminCommunity } from '@/lib/types';
 
@@ -25,7 +25,7 @@ function cleanText(value: unknown, max: number) {
 }
 
 export async function GET(request: NextRequest) {
-    const limited = enforceRateLimit(request, 'superadmin.communities.read', { limit: 80, windowMs: 60_000 });
+    const limited = await enforceDistributedRateLimit(request, 'superadmin.communities.read', { limit: 80, windowMs: 60_000 });
     if (limited) return limited;
 
     const auth = await getSuperAdminUser();
@@ -63,7 +63,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function PATCH(request: NextRequest) {
-    const limited = enforceRateLimit(request, 'superadmin.communities.write', { limit: 20, windowMs: 60_000 });
+    const limited = await enforceDistributedRateLimit(request, 'superadmin.communities.write', { limit: 20, windowMs: 60_000 });
     if (limited) return limited;
 
     const auth = await getSuperAdminUser();

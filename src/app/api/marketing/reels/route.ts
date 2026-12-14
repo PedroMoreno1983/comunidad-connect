@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { enforceRateLimit } from '@/lib/security/rateLimit';
+import { enforceDistributedRateLimit } from '@/lib/security/rateLimit';
 import { getAuthenticatedAgentProfile } from '@/lib/server/agentIdentity';
 import { isPlatformCreatorEmail } from '@/lib/platformAccess';
 import { recordOperationEvent } from '@/lib/operations/audit';
@@ -20,7 +20,7 @@ function cleanText(value: unknown, max = 500) {
 }
 
 export async function GET(req: NextRequest) {
-    const limited = enforceRateLimit(req, 'marketing.reels.read', { limit: 80, windowMs: 60_000 });
+    const limited = await enforceDistributedRateLimit(req, 'marketing.reels.read', { limit: 80, windowMs: 60_000 });
     if (limited) return limited;
 
     try {
@@ -38,7 +38,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-    const limited = enforceRateLimit(req, 'marketing.reels', { limit: 20, windowMs: 60_000 });
+    const limited = await enforceDistributedRateLimit(req, 'marketing.reels', { limit: 20, windowMs: 60_000 });
     if (limited) return limited;
 
     try {
