@@ -149,6 +149,39 @@ CREATE TABLE IF NOT EXISTS public.marketplace_items (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Órdenes de compra del marketplace: una por intento de pago con tarjeta.
+-- Funciones y RLS en supabase/migrations/20261214170000_marketplace_orders.sql.
+CREATE TABLE IF NOT EXISTS public.marketplace_orders (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  community_id UUID NOT NULL REFERENCES public.communities(id) ON DELETE RESTRICT,
+  item_id UUID NOT NULL REFERENCES public.marketplace_items(id) ON DELETE RESTRICT,
+  buyer_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  seller_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  amount INTEGER NOT NULL CHECK (amount > 0),
+  commission_amount INTEGER NOT NULL DEFAULT 0 CHECK (commission_amount >= 0),
+  seller_payout_amount INTEGER NOT NULL CHECK (seller_payout_amount >= 0),
+  status TEXT NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending', 'paid', 'failed', 'expired', 'refund_required', 'refunded')),
+  provider TEXT,
+  provider_token TEXT,
+  gateway_reference TEXT,
+  paid_amount INTEGER,
+  paid_at TIMESTAMPTZ,
+  failure_reason TEXT,
+  payout_status TEXT NOT NULL DEFAULT 'not_due'
+    CHECK (payout_status IN ('not_due', 'pending', 'paid')),
+  payout_reference TEXT,
+  payout_paid_at TIMESTAMPTZ,
+  payout_recorded_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  refund_reference TEXT,
+  refunded_at TIMESTAMPTZ,
+  refund_recorded_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  expires_at TIMESTAMPTZ NOT NULL DEFAULT (NOW() + INTERVAL '30 minutes'),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT marketplace_orders_split_check CHECK (commission_amount + seller_payout_amount = amount)
+);
+
 -- =====================================================================
 -- 6. ESPACES COMUNES & RESERVAS (AMENITIES)
 -- =====================================================================
