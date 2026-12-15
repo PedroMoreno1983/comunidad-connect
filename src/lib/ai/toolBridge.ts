@@ -60,6 +60,7 @@ export const FALLBACK_READ_ONLY_TOOLS: readonly string[] = [
     'preview_billing',
     'list_supermarket_group_orders',
     'compare_supermarket_group_order',
+    'get_clinic_coverage',
     'get_platform_guide',
 ] as const;
 

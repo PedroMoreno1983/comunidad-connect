@@ -106,6 +106,20 @@ export async function executeAssistantTool(name: string, input: Record<string, s
             }
 
             // ── MEMORIA ──────────────────────────────────────────────────────
+            case 'get_clinic_coverage': {
+                if (userCtx.role !== 'resident') return { error: 'Solo para residentes.' };
+                if (typeof input.site !== 'string' || !input.site.trim()) return { error: 'Indica la clínica u hospital.' };
+                const { marketSnapshot } = await import('@/lib/health/marketSnapshot');
+                const { clinicLookup } = await import('@/lib/health/clinicLookup');
+                try {
+                    const { plans, period } = await marketSnapshot();
+                    return clinicLookup(plans, period, input.site.trim().slice(0, 120),
+                        String(input.plan_code || ''), String(input.insurer || ''));
+                } catch {
+                    return { error: 'No se pudo verificar el catálogo de planes. No confirmes coberturas.' };
+                }
+            }
+
             case 'get_platform_guide': {
                 const query = (input.query || '').trim().slice(0, 300);
                 if (!query) return { error: 'Dime qué quieres hacer o encontrar.' };

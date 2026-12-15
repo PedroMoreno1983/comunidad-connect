@@ -17,7 +17,7 @@ const control = { borderColor: "var(--cc-line)", background: "var(--cc-paper-war
 const controlClass = "block min-h-11 w-full rounded-lg border px-3 text-sm";
 const format = new Intl.NumberFormat("es-CL", { maximumFractionDigits: 3 });
 const month = new Intl.DateTimeFormat("es-CL", { year: "numeric", month: "long", timeZone: "UTC" });
-const initialFilters = { q: "", insurer: "", region: "", mode: "" };
+const initialFilters = { clinic: "", q: "", insurer: "", region: "", mode: "" };
 
 function basePrice(plan: HealthMarketPlan) {
     if (plan.priceUnit === "7%") return "Modalidad al 7 %";
@@ -108,6 +108,14 @@ export function HealthMarketCatalog({ clinic, onUseAsCurrent }: {
                         </select>
                     </label>
                 </div>
+                {clinic && clinic !== "other" && <div className="space-y-1">
+                    <label className="flex items-center gap-2 text-sm font-medium">
+                        <input type="checkbox" checked={filters.clinic === clinic}
+                            onChange={e => setFilter("clinic", e.target.checked ? clinic : "")} />
+                        Solo planes con ficha revisada para {clinicLabel}
+                    </label>
+                    <p className="text-xs cc-text-secondary">Se consideran las fichas del período del catálogo. Sin ficha, la cobertura queda por confirmar.</p>
+                </div>}
                 {error && <p role="alert" className="text-sm">{error}{" "}<button type="button" className="underline" onClick={() => {
                     setError(""); setLoading(true); setReload(value => value + 1);
                 }}>Reintentar</button></p>}
