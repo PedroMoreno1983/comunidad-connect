@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { clinicLookup } from '../../src/lib/health/clinicLookup';
+import { clinicLookup, clinicAnswer, parseClinicQuestion } from '../../src/lib/health/clinicLookup';
 import { buildHealthMarketResponse, parseHealthMarketFilters } from '../../src/lib/health/market';
 
 const plan = { code: '13-LF187-26', name: 'Life', careMode: 'preferente', period: '202610',
@@ -19,4 +19,12 @@ it('filters the complete catalog before pagination and rejects unknown sites', (
     const all = [...Array.from({ length: 16 }, (_, n) => ({ ...plans[0], code: String(n) })), ...plans];
     expect(buildHealthMarketResponse(all, plan.period, filters)).toMatchObject({ total: 1, plans });
     expect(parseHealthMarketFilters(new URLSearchParams('clinic=unknown'))).toBeNull();
+});
+
+it('answers direct questions from the active period only', () => {
+    const query = parseClinicQuestion('¿Qué cobertura tiene el plan 13-LF187-26 de Consalud en Hospital Clínico UC?')!;
+    expect(clinicAnswer(plans, '202610', query)).toContain('Hospitalización 70 %');
+    expect(clinicAnswer(plans, '202609', query)).toContain('Sin ficha verificada');
+    expect(clinicAnswer(plans, '202610', parseClinicQuestion('¿Qué planes cubren Clínica Dávila?')!)).toContain('¿Qué sede');
+    expect(parseClinicQuestion('¿Qué planes tienen para el sábado?')).toBeNull();
 });
