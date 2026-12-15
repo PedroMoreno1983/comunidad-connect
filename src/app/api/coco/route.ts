@@ -806,6 +806,33 @@ export async function POST(req: NextRequest) {
             }, false);
         }
 
+        if (!resolutions && storedMessage && safeRole === 'resident' && !pending.length
+            && !imageAttachment && !legalDocument && !attachmentFailures.length && !attachmentNames.length
+            && !quickQuote && isToolAllowedForRole('get_clinic_coverage', safeRole)) {
+            const { parseClinicQuestion, clinicAnswer } = await import('@/lib/health/clinicLookup');
+            const question = parseClinicQuestion(message);
+            if (question) {
+                let reply: string;
+                try {
+                    const { marketSnapshot } = await import('@/lib/health/marketSnapshot');
+                    const { plans, period } = await marketSnapshot();
+                    reply = clinicAnswer(plans, period, question);
+                } catch {
+                    reply = 'No pude verificar el catálogo de planes. La cobertura queda sin confirmar.';
+                }
+                await saveDeliveredTurn(selectedThreadKey, {
+                    conversation: [...(session?.conversation || []), { role: 'user', content: storedMessage }, { role: 'assistant', content: reply }],
+                    user_context: {
+                        ...session?.user_context, user_id: userId, community_id: communityId, role: safeRole,
+                        name: userName, channel: 'web',
+                        title: session?.user_context.title && session.user_context.title !== 'Nueva conversación'
+                            ? session.user_context.title : 'Consulta de planes de salud',
+                    },
+                }, false);
+                return NextResponse.json({ reply }, { headers: { 'Cache-Control': 'private, no-store' } });
+            }
+        }
+
         // Solicitud explícita y de solo lectura: no invoca el agente ni sus
         // fallbacks, no acepta resoluciones y no modifica listas, carritos o pedidos.
         if (quickQuote) {
