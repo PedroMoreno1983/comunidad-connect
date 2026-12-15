@@ -1,20 +1,24 @@
 import type { HealthClinicCoverageEvidence, HealthClinicId } from '../../types/health';
 
-// Page 1 checked against the individual offers in 202609. Excluded from savings.
+// Page 1 checked against the individual offers for the indicated period. Excluded from savings.
 function sheet(isapreCode: number, planCode: string, planName: string, sourceSha256: string,
-    sites: Partial<Record<HealthClinicId, [number | null, number | null]>>): HealthClinicCoverageEvidence[] {
+    sites: Partial<Record<HealthClinicId, [number | null, number | null]>>, catalogPeriod = '202609'): HealthClinicCoverageEvidence[] {
+    const splitHospital = planCode.startsWith('PPV25');
     return (Object.keys(sites) as HealthClinicId[]).map(clinicId => {
         const [hospital, outpatient] = sites[clinicId]!;
         return {
             clinicId, isapreCode, planCode, planName, sourceSha256, sourcePage: 1,
-            careMode: 'preferente', catalogPeriod: '202609', reviewedOn: '2026-12-15',
+            careMode: 'preferente', catalogPeriod, reviewedOn: '2026-12-15',
             externalCopy: true, sourceUrl: 'https://cotizadorsalud.cl/pdf/' + planCode + '.pdf#page=1',
-            hospitalAndMajorOutpatientPct: hospital, outpatientPct: outpatient,
+            hospitalAndMajorOutpatientPct: splitHospital ? null : hospital, outpatientPct: outpatient,
+            ...(splitHospital && hospital !== null ? { hospitalPartialPct: hospital } : {}),
             conditions: [
                 'Copia externa de CotizadorSalud. Confirma la vigencia con la isapre antes de decidir.',
                 'Los porcentajes corresponden a los grupos preferentes de hospitalización y cirugía mayor ambulatoria y de consulta médica. No los extiendas a urgencias ni a otras prestaciones.',
                 'Revisa los topes por prestación y año, el equipo médico en convenio, la habitación y los requisitos de bono.',
                 ...(clinicId === 'davila' ? ['Clínica Dávila y Dávila Vespucio se informan por separado.'] : []),
+                ...(splitHospital ? ['Porcentaje hospitalario parcial para el primer grupo, que incluye día cama y pabellón. Procedimientos y honorarios tienen una red específica. Revisa cada fila.'] : []),
+                ...(planCode.startsWith('PROO') ? ['La ficha distingue prestadores de la zona de Biobío y Ñuble de los de la Región Metropolitana. Confirma los requisitos territoriales.'] : []),
                 ...(isapreCode === 78 ? ['Algunas prestaciones hospitalarias solo tienen libre elección. Revisa la nota 1.a.3.'] : []),
             ],
         };
@@ -225,4 +229,315 @@ export const commercialSheets = [
         'san-carlos': [60, 50],
         'uandes': [60, 50],
     }),
+
+    // GitHub Actions 49634874219, followed by additional September offers.
+    ...sheet(67, 'NP3261005A', 'MAX NORTE PF 3261005A', 'eb105cbceeed734e8c02db13e5bc27102e106c6c3d6c8a5510b7ef4fce730b1e', {
+        'sede-arica-san-jose': [100, 60], 'sede-iquique-redsalud': [100, 60], 'sede-iquique-tarapaca': [100, 60],
+        'sede-antofagasta-la-portada': [100, 60], 'sede-calama-andes-salud-el-loa': [100, 60], 'sede-copiapo-atacama': [100, 60],
+        'sede-la-serena-redsalud-elqui': [100, 60], 'bupa-antofagasta': [100, 50], 'indisa-providencia': [100, null],
+        'indisa-maipu': [100, null], 'davila': [100, null], 'davila-vespucio': [100, null],
+        'bupa-santiago': [100, null], 'las-condes': [70, null],
+    }, '202609'),
+    ...sheet(67, 'NP3261005B', 'MAX NORTE PF 3261005B', '4cb3b7d07f808ae0440b09da0d2dc3d8ff6d9807b239b91c5538f79915d05e9f', {
+        'sede-arica-san-jose': [100, 60], 'sede-iquique-redsalud': [100, 60], 'sede-iquique-tarapaca': [100, 60],
+        'sede-antofagasta-la-portada': [100, 60], 'sede-calama-andes-salud-el-loa': [100, 60], 'sede-copiapo-atacama': [100, 60],
+        'sede-la-serena-redsalud-elqui': [100, 60], 'bupa-antofagasta': [100, 50], 'indisa-providencia': [100, null],
+        'indisa-maipu': [100, null], 'davila': [100, null], 'davila-vespucio': [100, null],
+        'bupa-santiago': [100, null], 'las-condes': [80, null],
+    }, '202609'),
+    ...sheet(67, 'NP3261005C', 'MAX NORTE PF 3261005C', 'ca834aeec0b0b4f8c179d21fcc33b5896f4ce2d6c2fa85a8fedaa95f2aa24319', {
+        'sede-arica-san-jose': [100, 60], 'sede-iquique-redsalud': [100, 60], 'sede-iquique-tarapaca': [100, 60],
+        'sede-antofagasta-la-portada': [100, 60], 'sede-calama-andes-salud-el-loa': [100, 60], 'sede-copiapo-atacama': [100, 60],
+        'sede-la-serena-redsalud-elqui': [100, 60], 'bupa-antofagasta': [100, 50], 'indisa-providencia': [100, null],
+        'indisa-maipu': [100, null], 'davila': [100, null], 'davila-vespucio': [100, null],
+        'bupa-santiago': [100, null], 'las-condes': [90, null],
+    }, '202609'),
+    ...sheet(67, 'NP3261005D', 'MAX NORTE PF 3261005D', '8fca1c2e54406b257ce604ec2180b39982d9757e90529c3de7c96e3948927b35', {
+        'sede-arica-san-jose': [100, 60], 'sede-iquique-redsalud': [100, 60], 'sede-iquique-tarapaca': [100, 60],
+        'sede-antofagasta-la-portada': [100, 60], 'sede-calama-andes-salud-el-loa': [100, 60], 'sede-copiapo-atacama': [100, 60],
+        'sede-la-serena-redsalud-elqui': [null, 60], 'bupa-antofagasta': [100, 50], 'indisa-providencia': [100, null],
+        'indisa-maipu': [100, null], 'davila': [100, null], 'davila-vespucio': [100, null],
+        'bupa-santiago': [100, null], 'las-condes': [100, null],
+    }, '202609'),
+    ...sheet(67, 'NP32610060', 'MAX NORTE PF 32610060', 'db51f9178e5bc235e5304cc8fce3d089306bae0941c7e7f41d3ac40071faea98', {
+        'sede-arica-san-jose': [100, 70], 'sede-iquique-redsalud': [100, 70], 'sede-iquique-tarapaca': [100, 70],
+        'sede-antofagasta-la-portada': [100, 70], 'sede-calama-andes-salud-el-loa': [100, 70], 'sede-copiapo-atacama': [100, 70],
+        'sede-la-serena-redsalud-elqui': [100, 70], 'bupa-antofagasta': [100, 60], 'indisa-providencia': [100, null],
+        'indisa-maipu': [100, null], 'davila': [100, null], 'davila-vespucio': [100, null],
+        'bupa-santiago': [100, null],
+    }, '202609'),
+    ...sheet(67, 'NP3261006A', 'MAX NORTE PF 3261006A', '9109c61c56c4612477d5019407f2f3bdbcaa6a9f38ced626241d0b1ce1a8b71e', {
+        'sede-arica-san-jose': [100, 70], 'sede-iquique-redsalud': [100, 70], 'sede-iquique-tarapaca': [100, 70],
+        'sede-antofagasta-la-portada': [100, 70], 'sede-calama-andes-salud-el-loa': [100, 70], 'sede-copiapo-atacama': [100, 70],
+        'sede-la-serena-redsalud-elqui': [100, 70], 'bupa-antofagasta': [100, 60], 'indisa-providencia': [100, null],
+        'indisa-maipu': [100, null], 'davila': [100, null], 'davila-vespucio': [100, null],
+        'bupa-santiago': [100, null], 'las-condes': [70, null],
+    }, '202609'),
+    ...sheet(67, 'NP3261006B', 'MAX NORTE PF 3261006B', '2c0faaaf6d3f251af94c5fc2ab7bf1650db13f54872561c4354dc9e54bd0b959', {
+        'sede-arica-san-jose': [100, 70], 'sede-iquique-redsalud': [100, 70], 'sede-iquique-tarapaca': [100, 70],
+        'sede-antofagasta-la-portada': [100, 70], 'sede-calama-andes-salud-el-loa': [100, 70], 'sede-copiapo-atacama': [100, 70],
+        'sede-la-serena-redsalud-elqui': [100, 70], 'bupa-antofagasta': [100, 60], 'indisa-providencia': [100, null],
+        'indisa-maipu': [100, null], 'davila': [100, null], 'davila-vespucio': [100, null],
+        'bupa-santiago': [100, null], 'las-condes': [80, null],
+    }, '202609'),
+    ...sheet(67, 'NP3261006C', 'MAX NORTE PF 3261006C', '8c1e939dbda70c9815845b8d26b1ec11310ab3592e3b06664f8e40862024f070', {
+        'sede-arica-san-jose': [100, 70], 'sede-iquique-redsalud': [100, 70], 'sede-iquique-tarapaca': [100, 70],
+        'sede-antofagasta-la-portada': [100, 70], 'sede-calama-andes-salud-el-loa': [100, 70], 'sede-copiapo-atacama': [100, 70],
+        'sede-la-serena-redsalud-elqui': [100, 70], 'bupa-antofagasta': [100, 60], 'indisa-providencia': [100, null],
+        'indisa-maipu': [100, null], 'davila': [100, null], 'davila-vespucio': [100, null],
+        'bupa-santiago': [100, null], 'las-condes': [90, null],
+    }, '202609'),
+    ...sheet(78, 'PROO106526', 'PROTECCION 1 OCTAVA 600 526', 'e04e2e90dca2b40218b1894af07e2b407985ca41ed579fcd5d41ecc53274459a', {
+        'bio-bio': [70, 80], 'andes-concepcion': [70, 80], 'andes-chillan': [70, 80],
+        'bupa-santiago': [70, 80], 'davila': [60, 80],
+    }, '202609'),
+    ...sheet(78, 'PROO107526', 'PROTECCION 1 OCTAVA 700 526', '179bf103b8ca7bbafd059d0f6793b127950800a7bbbca1dd494704c602ec949e', {
+        'bio-bio': [80, 60], 'andes-concepcion': [80, 60], 'andes-chillan': [80, 60],
+        'bupa-santiago': [80, 60], 'davila': [70, 60],
+    }, '202609'),
+    ...sheet(78, 'PROO108526', 'PROTECCION 1 OCTAVA 800 526', '29a2933c599841567f0dcaeda181761dcc6d6384268e2ec0122838f60307f03c', {
+        'bio-bio': [80, 70], 'andes-concepcion': [80, 70], 'andes-chillan': [80, 70],
+        'bupa-santiago': [80, 70], 'davila': [70, 70],
+    }, '202609'),
+    ...sheet(78, 'PROO109526', 'PROTECCION 1 OCTAVA 900 526', 'ad281914b6e5a3212f21bce55f78af3fbe4d876a44ca78ff194f29154c50a54f', {
+        'bio-bio': [80, 80], 'andes-concepcion': [80, 80], 'andes-chillan': [80, 80],
+        'bupa-santiago': [80, 80], 'davila': [70, 80],
+    }, '202609'),
+    ...sheet(78, 'PROO110526', 'PROTECCION 1 OCTAVA 1000 526', 'f5967de9f2e2038cc5fa440b09e64c7cae1904d7d419c425627906b070e1dbb5', {
+        'bio-bio': [90, 60], 'andes-concepcion': [90, 60], 'andes-chillan': [90, 60],
+        'bupa-santiago': [90, 60], 'davila': [80, 60],
+    }, '202609'),
+    ...sheet(78, 'PROO111526', 'PROTECCION 1 OCTAVA 1100 526', '4f32f53cadeb46558d80b836034a2a4038f9c8d0ef009607885650e3b3e8c983', {
+        'bio-bio': [90, 70], 'andes-concepcion': [90, 70], 'andes-chillan': [90, 70],
+        'bupa-santiago': [90, 70], 'davila': [80, 70],
+    }, '202609'),
+    ...sheet(78, 'PROO112526', 'PROTECCION 1 OCTAVA 1200 526', '7f307797374ac1ff2e81eaad3a663e881403cb12f16734b4816dafe6db7c444b', {
+        'bio-bio': [90, 80], 'andes-concepcion': [90, 80], 'andes-chillan': [90, 80],
+        'bupa-santiago': [90, 80], 'davila': [80, 80],
+    }, '202609'),
+    ...sheet(78, 'PROO113526', 'PROTECCION 1 OCTAVA 1300 526', '81f7c8ea6ab002afe291d4b053e1dc9239086e29eb9119921d5f323b740f141c', {
+        'bio-bio': [90, 60], 'andes-concepcion': [90, 60], 'andes-chillan': [90, 60],
+        'bupa-santiago': [100, 60], 'davila': [90, 60],
+    }, '202609'),
+    ...sheet(80, 'VPG260755', 'VANGUARDIA PLUS GOLD 55/2607', '2a2c7be3ec25a87ec04ad18be9306262c71c5ee07715d5f7339de66049f75a6f', {
+        'davila': [70, 70], 'davila-vespucio': [70, 70], 'redsalud-santiago': [70, 70],
+        'redsalud-providencia': [60, 60], 'santa-maria': [50, 50], 'hospital-clinico-uc': [50, null],
+    }, '202609'),
+    ...sheet(80, 'VPG260756', 'VANGUARDIA PLUS GOLD 56/2607', '9917d2bd9c0053ce3aca3e1c13fc1caf602e6714ab7bebc1587d91b91201ee88', {
+        'davila': [80, 70], 'davila-vespucio': [80, 70], 'redsalud-santiago': [80, 70],
+        'redsalud-providencia': [70, 60], 'santa-maria': [60, 50], 'hospital-clinico-uc': [60, null],
+    }, '202609'),
+    ...sheet(80, 'VPGO261057', 'VANGUARDIA PLUS GOLD ONE 57/2610', '8a44b72a716c21be510db78551e71a4c5df63bbc948f13825565bb793961d5c3', {
+        'davila': [90, 70], 'davila-vespucio': [90, 70], 'redsalud-santiago': [90, 70],
+        'redsalud-providencia': [80, 60], 'santa-maria': [70, 50], 'hospital-clinico-uc': [70, 50],
+    }, '202610'),
+    ...sheet(80, 'VPGO261066', 'VANGUARDIA PLUS GOLD ONE 66/2610', '2fb0c91ef7485fc49d9d5f780cad67614fb884b80345ac94c2a84372d062c293', {
+        'davila': [80, 80], 'davila-vespucio': [80, 80], 'redsalud-santiago': [80, 80],
+        'redsalud-providencia': [70, 70], 'santa-maria': [60, 60], 'hospital-clinico-uc': [60, 60],
+    }, '202610'),
+    ...sheet(80, 'VPGO261068', 'VANGUARDIA PLUS GOLD ONE 68/2610', '79ae9918b1a5c67d0efcbb7bd0237d03e0ea3dbf3c0ffc9260df61cecff26bb4', {
+        'davila': [100, 80], 'davila-vespucio': [100, 80], 'redsalud-santiago': [100, 80],
+        'redsalud-providencia': [90, 70], 'santa-maria': [80, 60], 'hospital-clinico-uc': [80, 60],
+    }, '202610'),
+    ...sheet(80, 'VPGO261077', 'VANGUARDIA PLUS GOLD ONE 77/2610', '3c7f603aeb25b1dbe8ab35b213ec939564103bc3f0807f3e5fcdcb6efdc5b021', {
+        'davila': [90, 80], 'davila-vespucio': [90, 80], 'redsalud-santiago': [90, 80],
+        'redsalud-providencia': [80, 80], 'santa-maria': [70, 70], 'hospital-clinico-uc': [70, 70],
+    }, '202610'),
+    ...sheet(80, 'VPGQ261055', 'VANGUARDIA PLUS GOLD QUINTA 55/2610', '04db74578be6f5559074b62122b3e0fb230ac80f5278d1059406510f77fd850c', {
+        'davila': [70, 70], 'davila-vespucio': [70, 70], 'redsalud-santiago': [70, 70],
+        'redsalud-providencia': [60, 60], 'santa-maria': [50, 50], 'hospital-clinico-uc': [50, 50],
+        'interclinica-vina': [70, 60], 'los-carrera': [70, 60], 'redsalud-valparaiso': [70, 60],
+        'ciudad-mar': [60, 50], 'bupa-renaca': [50, 40],
+    }, '202610'),
+    ...sheet(80, 'VPGQ261066', 'VANGUARDIA PLUS GOLD QUINTA 66/2610', '4f487974472f846264724cf4a029350511b718fc303c688651c4884573f1ba96', {
+        'davila': [80, 80], 'davila-vespucio': [80, 80], 'redsalud-santiago': [80, 80],
+        'redsalud-providencia': [70, 70], 'santa-maria': [60, 60], 'hospital-clinico-uc': [60, 60],
+        'interclinica-vina': [80, 70], 'los-carrera': [80, 70], 'redsalud-valparaiso': [80, 70],
+        'ciudad-mar': [70, 60], 'bupa-renaca': [60, 50],
+    }, '202610'),
+    ...sheet(81, 'PPV25110', 'PLENO PLUS V REGION PPV25110', '7e32ec8d78fca9e31a51887a04537da123581bd91630a9968fead5a75d861953', {
+        'los-leones': [80, 60], 'los-carrera': [80, 60], 'hospital-vina': [70, 60],
+        'davila': [60, 60], 'bupa-santiago': [60, 60], 'ciudad-mar': [60, 50],
+        'bupa-renaca': [60, 50],
+    }, '202609'),
+    ...sheet(81, 'PPV25120', 'PLENO PLUS V REGION PPV25120', '444b727b76ca1b302ed690eb0c474eabeed0802876be8815973f5039f720ba8c', {
+        'los-leones': [90, 60], 'los-carrera': [90, 60], 'hospital-vina': [80, 60],
+        'davila': [70, 60], 'bupa-santiago': [70, 60], 'ciudad-mar': [60, 50],
+        'bupa-renaca': [60, 50],
+    }, '202609'),
+    ...sheet(81, 'PPV25130', 'PLENO PLUS V REGION PPV25130', '0f8f5d3e3ffc76e96200b70ba1ae065fb7cff7bc23b468dcf357c8532be097bf', {
+        'los-leones': [90, 60], 'los-carrera': [90, 60], 'hospital-vina': [80, 60],
+        'davila': [70, 60], 'bupa-santiago': [70, 60], 'ciudad-mar': [70, 50],
+        'bupa-renaca': [70, 50],
+    }, '202609'),
+    ...sheet(81, 'PPV25140', 'PLENO PLUS V REGION PPV25140', '9de267a8db22ae4ee15d70518454ca2179bc7b0bc13ad40a73da947e887dea25', {
+        'los-leones': [100, 60], 'los-carrera': [100, 60], 'hospital-vina': [90, 60],
+        'davila': [80, 60], 'bupa-santiago': [80, 60], 'ciudad-mar': [70, 60],
+        'bupa-renaca': [70, 60],
+    }, '202609'),
+    ...sheet(81, 'PPV25150', 'PLENO PLUS V REGION PPV25150', '8bb773465801f2819b65c08da06b765031c47274cb063a20c1f3a40d02f20e9c', {
+        'los-leones': [100, 70], 'los-carrera': [100, 70], 'hospital-vina': [90, 70],
+        'davila': [80, 70], 'bupa-santiago': [80, 70], 'ciudad-mar': [80, 60],
+        'bupa-renaca': [80, 60],
+    }, '202609'),
+    ...sheet(81, 'PPV25160', 'PLENO PLUS V REGION PPV25160', '99d83693117ef097d0bc60d067fee4136dbcf1af9e66d28c01f869ba509f951d', {
+        'los-leones': [100, 70], 'los-carrera': [100, 70], 'hospital-vina': [100, 70],
+        'davila': [90, 70], 'bupa-santiago': [90, 70], 'ciudad-mar': [80, 60],
+        'bupa-renaca': [80, 60],
+    }, '202609'),
+    ...sheet(81, 'PPV25170', 'PLENO PLUS V REGION PPV25170', 'c19261d2200187fbc87d23445c12a09282d876f8f4c8f81d005d248849f1d83d', {
+        'los-leones': [100, 70], 'los-carrera': [100, 70], 'hospital-vina': [100, 70],
+        'davila': [90, 70], 'bupa-santiago': [90, 70], 'ciudad-mar': [80, 70],
+        'bupa-renaca': [80, 70],
+    }, '202609'),
+    ...sheet(81, 'PS260600', 'PLENO SALUD PS260600', '255ff01fa542cf6e723d7330aefb6edd4c89a0da40bc238c8f36bc9a1aa31990', {
+        'cordillera': [70, 60], 'hospital-profesor': [70, 60], 'davila': [50, 50],
+        'bupa-santiago': [50, 50], 'redsalud-providencia': [50, 50], 'davila-vespucio': [50, 50],
+        'redsalud-santiago': [50, 50],
+    }, '202609'),
+    ...sheet(99, 'BCSLU2411C2', 'SALUD SUPERIOR REG. CENTRO ULTRA C2/2411', 'dcf00085837c56f7c755a7eb9fb7f0f91435685ac4e32bca06b673598e57e68c', {
+        'ciudad-mar': [100, 80], 'redsalud-valparaiso': [100, 80], 'fusat': [100, 80],
+        'los-carrera': [100, 80], 'davila': [100, 90], 'davila-vespucio': [100, 90],
+        'santa-maria': [70, 70], 'hospital-clinico-uc': [70, null], 'uandes': [60, 60],
+        'san-carlos': [60, 60],
+    }, '202609'),
+    ...sheet(99, 'BCSLU2411C3', 'SALUD SUPERIOR REG. CENTRO ULTRA C3/2411', '9fa49b828dedb6a1233636cdb827425fbd2b5dac9dd318f90da0764db6eb8575', {
+        'ciudad-mar': [100, 80], 'redsalud-valparaiso': [100, 80], 'fusat': [100, 80],
+        'los-carrera': [100, 80], 'davila': [100, 90], 'davila-vespucio': [100, 90],
+        'santa-maria': [80, 70], 'hospital-clinico-uc': [75, null], 'uandes': [70, 60],
+        'san-carlos': [70, 60],
+    }, '202609'),
+    ...sheet(99, 'BCSLU2411C4', 'SALUD SUPERIOR REG. CENTRO ULTRA C4/2411', '4ec966fb19213e9c3cd84e0f0e18a7b8a1a31f976e6c0e3aaead2f77616a8b8b', {
+        'ciudad-mar': [100, 80], 'redsalud-valparaiso': [100, 80], 'fusat': [100, 80],
+        'los-carrera': [100, 80], 'davila': [100, 90], 'davila-vespucio': [100, 90],
+        'santa-maria': [90, 70], 'hospital-clinico-uc': [80, null], 'uandes': [80, 60],
+        'san-carlos': [80, 60],
+    }, '202609'),
+    ...sheet(99, 'BCSLU2411C5', 'SALUD SUPERIOR REG. CENTRO ULTRA C5/2411', '73159559f37a1d4021ce45fa9846cd602d10359ac855596b79d72a426a080c7b', {
+        'ciudad-mar': [100, 80], 'redsalud-valparaiso': [100, 80], 'fusat': [100, 80],
+        'los-carrera': [100, 80], 'davila': [100, 90], 'davila-vespucio': [100, 90],
+        'santa-maria': [100, 70], 'hospital-clinico-uc': [90, null], 'uandes': [90, 60],
+        'san-carlos': [90, 60],
+    }, '202609'),
+    ...sheet(99, 'BNCU241102', 'SALUD CLASICO REG. NORTE ULTRA 02/2411', '1553c3327a252eca2e228661e11f4bbd4bcd1a9a39ac4c355a1d1f14ee5969da', {
+        'sede-arica-san-jose': [80, null], 'sede-iquique-tarapaca': [70, 50], 'davila': [60, 50],
+        'davila-vespucio': [60, 50],
+    }, '202609'),
+    ...sheet(99, 'BNCU2411A2', 'SALUD CLASICO REG. NORTE ULTRA A2/2411', 'af1c171a30d8fae62d9de4656bbaede0bec49064c0a20a97097f8d0f5569d26b', {
+        'sede-arica-san-jose': [80, null], 'sede-iquique-tarapaca': [70, 60], 'davila': [60, 60],
+        'davila-vespucio': [60, 60],
+    }, '202609'),
+    ...sheet(99, 'BNCU2411A3', 'SALUD CLASICO REG. NORTE ULTRA A3/2411', '0d57243f818ec176f43148ba6580d493795ae82ea1afd24a91bd3586383c2166', {
+        'sede-arica-san-jose': [90, null], 'sede-iquique-tarapaca': [80, 60], 'davila': [70, 60],
+        'davila-vespucio': [70, 60],
+    }, '202609'),
+    ...sheet(99, 'BNCU2411C2', 'SALUD CLASICO REG. NORTE ULTRA C2/2411', '742c89391b2c5d89abbf76ae96c25240fedca359c757171a75fda2451571cc9e', {
+        'sede-arica-san-jose': [80, null], 'sede-iquique-tarapaca': [70, 70], 'davila': [60, 80],
+        'davila-vespucio': [60, 80],
+    }, '202609'),
+    ...sheet(108, 'SM90600626', 'ESENCIAL SANTA MARÍA 90H60A-0626', 'b46d73f44ea8f60ad37991740bfa613881b026416e0cbefafc43434c73420934', {
+        'davila': [100, 80], 'davila-vespucio': [100, 80], 'redsalud-santiago': [100, 70],
+        'redsalud-providencia': [100, 70], 'bupa-santiago': [100, 70], 'santa-maria': [90, 60],
+        'redsalud-vitacura': [90, 60], 'indisa-providencia': [90, 60], 'indisa-maipu': [90, 60],
+        'uandes': [40, 40], 'san-carlos': [40, 40], 'alemana-santiago': [40, 40],
+    }, '202609'),
+    ...sheet(108, 'SM90700626', 'ESENCIAL SANTA MARÍA 90H70A-0626', '98687b6ebcca3a717565d5614d510dd7bfa0f46695482ed68532857ccfb772bd', {
+        'davila': [100, 90], 'davila-vespucio': [100, 90], 'redsalud-santiago': [100, 80],
+        'redsalud-providencia': [100, 80], 'bupa-santiago': [100, 80], 'santa-maria': [90, 70],
+        'redsalud-vitacura': [90, 70], 'indisa-providencia': [90, 70], 'indisa-maipu': [90, 70],
+        'uandes': [40, 40], 'san-carlos': [40, 40], 'alemana-santiago': [40, 40],
+    }, '202609'),
+    ...sheet(108, 'SM90800626', 'ESENCIAL SANTA MARÍA 90H80A-0626', '07fca83500a177664c91a0d0341043c5b3702625cffb4063529090b22044b4d3', {
+        'davila': [100, 90], 'davila-vespucio': [100, 90], 'redsalud-santiago': [100, 90],
+        'redsalud-providencia': [100, 90], 'bupa-santiago': [100, 90], 'santa-maria': [90, 80],
+        'redsalud-vitacura': [90, 80], 'indisa-providencia': [90, 80], 'indisa-maipu': [90, 80],
+        'uandes': [50, 40], 'san-carlos': [50, 40], 'alemana-santiago': [50, 40],
+    }, '202609'),
+    ...sheet(108, 'SMA90800726', 'ESENCIAL SANTA MARIA 90H80A', '7e652f0e0269b08f5cb6ca97bb6fea42cbf0c9795be2d1e2cbaf13a8584df813', {
+        'davila': [100, 90], 'davila-vespucio': [100, 90], 'redsalud-santiago': [100, 90],
+        'redsalud-providencia': [100, 90], 'bupa-santiago': [100, 90], 'santa-maria': [90, 80],
+        'redsalud-vitacura': [90, 80], 'indisa-providencia': [90, 80], 'indisa-maipu': [90, 80],
+        'uandes': [60, 50], 'san-carlos': [60, 50], 'alemana-santiago': [60, 50],
+    }, '202609'),
+    ...sheet(108, 'SMB90800726', 'ESENCIAL SANTA MARIA 90H80A', 'd5049d607899e53c5483a0a0083efeadc6c4281280c5e52d7b721d4284fc4c53', {
+        'davila': [100, 90], 'davila-vespucio': [100, 90], 'redsalud-santiago': [100, 90],
+        'redsalud-providencia': [100, 90], 'bupa-santiago': [100, 90], 'santa-maria': [90, 80],
+        'redsalud-vitacura': [90, 80], 'indisa-providencia': [90, 80], 'indisa-maipu': [90, 80],
+        'uandes': [60, 60], 'san-carlos': [60, 60], 'alemana-santiago': [60, 60],
+    }, '202609'),
+    ...sheet(108, 'SMC90800726', 'ESENCIAL SANTA MARIA 90H80A', 'e590476c9ebd320d035c6f6b0181886a8aa031ac5249755eeeba604befeb0b32', {
+        'davila': [100, 90], 'davila-vespucio': [100, 90], 'redsalud-santiago': [100, 90],
+        'redsalud-providencia': [100, 90], 'bupa-santiago': [100, 90], 'santa-maria': [90, 80],
+        'redsalud-vitacura': [90, 80], 'indisa-providencia': [90, 80], 'indisa-maipu': [90, 80],
+        'uandes': [70, 60], 'san-carlos': [70, 60], 'alemana-santiago': [70, 60],
+    }, '202609'),
+    ...sheet(108, 'SMD90800726', 'ESENCIAL SANTA MARIA 90H80A', 'f15a310493706466a7b69bc5f3fdd517866ad8053ac9f34c5d5629c7b6072a76', {
+        'davila': [100, 90], 'davila-vespucio': [100, 90], 'redsalud-santiago': [100, 90],
+        'redsalud-providencia': [100, 90], 'bupa-santiago': [100, 90], 'santa-maria': [90, 80],
+        'redsalud-vitacura': [90, 80], 'indisa-providencia': [90, 80], 'indisa-maipu': [90, 80],
+        'uandes': [70, 70], 'san-carlos': [70, 70], 'alemana-santiago': [70, 70],
+    }, '202609'),
+    ...sheet(108, 'CS50400826', 'ESENCIAL CENTRO SUR 50H40A', 'd200aa5f024605f669c5091ce8571d5a175ac2b1d8ee52f8db2679e7d4e7d4b5', {
+        'redsalud-santiago': [60, 50], 'redsalud-vitacura': [60, 50], 'redsalud-providencia': [60, 50],
+        'davila': [60, 50], 'davila-vespucio': [60, 50], 'alemana-temuco': [50, 40],
+        'alemana-valdivia': [50, 40], 'alemana-osorno': [50, 40], 'andes-concepcion': [50, 40],
+        'andes-puerto-montt': [50, 40], 'sanatorio-aleman': [50, 40], 'mayor-temuco': [50, 40],
+        'ciudad-mar': [50, 40], 'bupa-renaca': [50, 40], 'redsalud-valparaiso': [50, 40],
+        'redsalud-rancagua': [40, 40], 'fusat': [40, 40], 'isamedica': [40, 40],
+        'andes-chillan': [40, 40], 'lircay': [40, 40], 'achs-puerto-montt': [40, 40],
+        'puerto-varas': [40, 40],
+    }, '202609'),
+
+    // Additional offers, checked separately from the scheduled batch.
+    ...sheet(78, 'PROO101526', 'PROTECCION 1 OCTAVA 100 526', '67b5f6c0cdf30943fcb9f545d1ca7b7a00fff045d4820f204d68f2ee93fc1868', {
+        'bio-bio': [60, 60], 'andes-concepcion': [60, 60], 'andes-chillan': [60, 60],
+        'bupa-santiago': [60, 60], 'davila': [50, 60],
+    }, '202609'),
+    ...sheet(78, 'PROO102526', 'PROTECCION 1 OCTAVA 200 526', '00d197699461c6c07e39ca3d13a190b38f92054e066adea79d0939c0fba32b41', {
+        'bio-bio': [60, 70], 'andes-concepcion': [60, 70], 'andes-chillan': [60, 70],
+        'bupa-santiago': [60, 70], 'davila': [50, 70],
+    }, '202609'),
+    ...sheet(78, 'PROO103526', 'PROTECCION 1 OCTAVA 300 526', 'd8f0067bf0346ddbffff1f97ffba51513066f32a543313549a3359147e7427f7', {
+        'bio-bio': [60, 80], 'andes-concepcion': [60, 80], 'andes-chillan': [60, 80],
+        'bupa-santiago': [60, 80], 'davila': [50, 80],
+    }, '202609'),
+    ...sheet(78, 'PROO104526', 'PROTECCION 1 OCTAVA 400 526', 'fe6970a0af749e5df44e61f414dd189fded5cf92e1ef6ab92790e2b97b55d2f9', {
+        'bio-bio': [70, 60], 'andes-concepcion': [70, 60], 'andes-chillan': [70, 60],
+        'bupa-santiago': [70, 60], 'davila': [60, 60],
+    }, '202609'),
+    ...sheet(78, 'PROO105526', 'PROTECCION 1 OCTAVA 500 526', 'deec2c2328d122b83e90a6b3a765b4e2f87f6681c8f23cc7ef2d17229fd07dff', {
+        'bio-bio': [70, 70], 'andes-concepcion': [70, 70], 'andes-chillan': [70, 70],
+        'bupa-santiago': [70, 70], 'davila': [60, 70],
+    }, '202609'),
+    ...sheet(78, 'PROO114526', 'PROTECCION 1 OCTAVA 1400 526', '20b059bb6273814271517711d0376c72cd81b8ad8f187f322b6d8a4796395cf4', {
+        'bio-bio': [90, 70], 'andes-concepcion': [90, 70], 'andes-chillan': [90, 70],
+        'bupa-santiago': [100, 70], 'davila': [90, 70],
+    }, '202609'),
+    ...sheet(78, 'PROO115526', 'PROTECCION 1 OCTAVA 1500 526', '3a1a095d4a62f3e67bb9b43c57dddd7fd84aa16bc3dee4393e2544f56bd515d6', {
+        'bio-bio': [90, 80], 'andes-concepcion': [90, 80], 'andes-chillan': [90, 80],
+        'bupa-santiago': [100, 80], 'davila': [90, 80],
+    }, '202609'),
+    ...sheet(80, 'VPG260700', 'VANGUARDIA PLUS GOLD 00/2607', 'de3a88e48fd9f8b3a49de3f26302dec1611df96a2a5194e2a656fe2f3258f159', {
+        'davila': [40, 40], 'davila-vespucio': [40, 40], 'redsalud-santiago': [40, 40],
+    }, '202609'),
+    ...sheet(80, 'VPG260722', 'VANGUARDIA PLUS GOLD 22/2607', 'f45020070a0c2f11efd5a3b764c328277d007861d9fc642acf642f06e393360f', {
+        'davila': [50, 50], 'davila-vespucio': [50, 50], 'redsalud-santiago': [50, 50],
+        'redsalud-providencia': [40, 40],
+    }, '202609'),
+    ...sheet(80, 'VPG260744', 'VANGUARDIA PLUS GOLD 44/2607', 'b812cc2fa2f2f59ca57d05f42320fe37cfee8db68d041501d033389649dab61f', {
+        'davila': [60, 60], 'davila-vespucio': [60, 60], 'redsalud-santiago': [60, 60],
+        'redsalud-providencia': [50, 50], 'santa-maria': [40, 40], 'hospital-clinico-uc': [40, null],
+    }, '202609'),
+    ...sheet(80, 'VPG260745', 'VANGUARDIA PLUS GOLD 45/2607', 'e6a4ee96181c133bdc6eacd25dde5102ce400b37d35481b010ceed0ec2e03ff9', {
+        'davila': [70, 60], 'davila-vespucio': [70, 60], 'redsalud-santiago': [70, 60],
+        'redsalud-providencia': [60, 50], 'santa-maria': [50, 40], 'hospital-clinico-uc': [50, null],
+    }, '202609'),
+    ...sheet(80, 'VPG260746', 'VANGUARDIA PLUS GOLD 46/2607', 'fa9bf4cd79bbcae794ec54839a31c8d16698f77fd199a6e191060ad650275b14', {
+        'davila': [80, 60], 'davila-vespucio': [80, 60], 'redsalud-santiago': [80, 60],
+        'redsalud-providencia': [70, 50], 'santa-maria': [60, 40], 'hospital-clinico-uc': [60, null],
+    }, '202609'),
+    ...sheet(80, 'VPG260747', 'VANGUARDIA PLUS GOLD 47/2607', '7b95a85f9599c6bbcf343062045ad9c48ec870dafb16fcfd73ca7a6541e0f9e2', {
+        'davila': [90, 60], 'davila-vespucio': [90, 60], 'redsalud-santiago': [90, 60],
+        'redsalud-providencia': [80, 50], 'santa-maria': [70, 40], 'hospital-clinico-uc': [70, null],
+    }, '202609'),
 ];

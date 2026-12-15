@@ -189,10 +189,31 @@ def collect(insurer, plans, args):
     return report
 
 
+def reviewed_hashes():
+    path = Path(__file__).resolve().parents[1] / 'src/lib/health/clinicEvidence/commercial.ts'
+    text = path.read_text(encoding='utf8')
+    records = re.findall(r"\.\.\.sheet\((\d+), '([A-Z0-9]+)', '[^']+', '([a-f0-9]{64})'", text)
+    if not records or len(records) != text.count('...sheet('):
+        raise ValueError('Revisar el formato del índice de fichas comerciales')
+    return {(int(company), code): digest for company, code, digest in records}
+
+
+def next_batch(codes, insurer, known, batch, limit):
+    pending = [code for code in codes if (insurer, code) not in known]
+    reviewed = [code for code in codes if (insurer, code) in known]
+    size = min(8, limit)
+    start = batch * size % max(1, len(pending))
+    result = (pending[start:] + pending[:start])[:size]
+    if reviewed and limit > len(result):
+        result.append(reviewed[batch % len(reviewed)])
+    return result
+
+
 def external_candidates(plans, args):
     """Secondary source, never merged into the primary queue."""
     domain = 'cotizadorsalud.cl'
-    result = dict(documents=[], attempts=0, failures=0, limited=False, indexed={})
+    known = reviewed_hashes()
+    result = dict(documents=[], attempts=0, failures=0, limited=False, indexed={}, unchanged=0, changed=0)
     try:
         _, sitemap = fetch('https://' + domain + '/sitemap.xml', domain, 3_000_000)
         listed = {code.upper() for code in re.findall(
@@ -203,9 +224,7 @@ def external_candidates(plans, args):
             result['indexed'][insurer] = len(codes)
             if not codes:
                 continue
-            size = min(8, args.limit)
-            start = args.batch * size % len(codes)
-            for code in (codes[start:] + codes[:start])[:size]:
+            for code in next_batch(codes, insurer, known, args.batch, args.limit):
                 result['attempts'] += 1
                 url = 'https://' + domain + '/pdf/' + code + '.pdf'
                 try:
@@ -217,10 +236,18 @@ def external_candidates(plans, args):
                     result['failures'] += 1
                     continue
                 digest = hashlib.sha256(data).hexdigest()
+                previous = known.get((insurer, code))
+                if previous == digest:
+                    result['unchanged'] += 1
+                    continue
+                if previous:
+                    result['changed'] += 1
+                    print('::warning::Cambio de documento para revisión', insurer, code)
                 if args.local:
                     (args.out / (digest + '.pdf')).write_bytes(data)
                 result['documents'].append(dict(isapreCode=insurer, planCode=code, sourceUrl=url,
-                                                externalCopy=True, exactSiteReviewed=False, sha256=digest))
+                                                externalCopy=True, exactSiteReviewed=False, sha256=digest,
+                                                status='changed' if previous else 'new', previousSha256=previous))
     except Limited:
         result['limited'] = True
     except ValueError:
@@ -251,7 +278,8 @@ def main():
               'limitado', row['limited'])
     copies = external_candidates(plans, args)
     print('Copias externas para revisión', len(copies['documents']), 'intentos', copies['attempts'])
-    if copies['limited'] or not copies['documents']:
+    print('Sin cambios', copies['unchanged'], 'modificadas', copies['changed'])
+    if copies['limited'] or not (copies['documents'] or copies['unchanged']):
         print('::warning::Revisar disponibilidad de copias externas')
     (args.out / 'report.json').write_text(json.dumps(dict(catalogPeriod=period, batch=args.batch,
                                                           insurers=reports, externalCopies=copies), indent=2), encoding='utf8')
