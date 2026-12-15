@@ -80,9 +80,20 @@ const PROVIDER_PROFILE_PATH = /^\/services\/provider\/[0-9a-f]{8}-[0-9a-f]{4}-[0
 export function getSafeCoCoNavigation(target?: string): string | undefined {
     if (!target) return undefined;
     if (PROVIDER_PROFILE_PATH.test(target)) return target;
+    if (target.indexOf('?') !== target.lastIndexOf('?')) return undefined;
     const [path, query] = target.split('?', 2);
     if (query !== undefined) {
-        return path === '/resident/supermercado' && SUPERMARKET_LIST_QUERY.test(query) ? target : undefined;
+        if (path !== '/resident/supermercado') return undefined;
+        const [base, only, ...extra] = query.split('&only=');
+        if (!SUPERMARKET_LIST_QUERY.test(base) || extra.length) return undefined;
+        if (only !== undefined) {
+            if (!base.includes('&store=') || !only || only.length > 12000 || /[&#?]/.test(only)) return undefined;
+            try {
+                const terms = decodeURIComponent(only.replace(/\+/g, ' ')).split('|');
+                if (terms.length > 200 || terms.some(t => !/^[\p{L}\p{N}][\p{L}\p{M}\p{N} .,'%-]{0,119}$/u.test(t))) return undefined;
+            } catch { return undefined; }
+        }
+        return target;
     }
     return target in COCO_NAV_MAP && !COCO_HIDDEN_NAV_ROUTES.has(target) ? target : undefined;
 }

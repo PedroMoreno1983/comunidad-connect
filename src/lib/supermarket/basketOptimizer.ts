@@ -434,16 +434,16 @@ export function optimizeBasket<T extends BasketOptimizerOption>(
     : searchBest(indexed, rules, defaultDeliveryFee, 1, nodeBudget);
   const plan = best.plan ?? emptyPlan(terms);
   const bestSingleStore = single.plan;
-  const sameCoverage = bestSingleStore !== null
-    && bestSingleStore.coveredTerms.length === plan.coveredTerms.length
-    && plan.coveredTerms.length > 0;
+  // Ambos planes se generan sobre los mismos pedidos indexados. Solo una
+  // cobertura completa garantiza que incluyan exactamente la misma compra.
+  const sameCoverage = plan.status === 'complete' && bestSingleStore?.status === 'complete';
   const budget = validAmount(settings.budget);
 
   return {
     plan,
     bestSingleStore,
     savingsVsBestSingleStore: sameCoverage ? Math.max(0, bestSingleStore.total - plan.total) : null,
-    budget: budget !== undefined && budget > 0
+    budget: plan.status === 'complete' && budget !== undefined && budget > 0
       ? { limit: budget, withinBudget: plan.total <= budget + 0.5, overBy: Math.max(0, plan.total - budget) }
       : null,
     provenOptimal: best.exact,

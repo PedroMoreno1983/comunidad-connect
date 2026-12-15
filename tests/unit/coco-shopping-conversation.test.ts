@@ -4,6 +4,15 @@ import { requiredMutationTool } from '@/lib/coco/agent';
 import { shoppingListFromConversation } from '@/lib/coco/shoppingConversation';
 
 describe('CoCo continúa la lista de compras', () => {
+    it('orienta en privado y distingue las cartolas incluso sin modelo', () => {
+        const context = { name: 'Residente', role: 'resident', currentPage: '/chat' };
+        expect(buildLocalCoCoFallback('Quiero ahorrar en el súper',context).navigate).toBe('/resident/supermercado');
+        expect(buildLocalCoCoFallback('Estoy pagando mucho por mi isapre',context).reply).toContain('/resident/salud');
+        const question = buildLocalCoCoFallback('Quiero comparar mi cartola',context);
+        expect(question.reply).toContain('gastos comunes');
+        expect(question.navigate).toBeUndefined();
+    });
+
     it('interpreta la lista como respuesta al turno previo sin saludar de nuevo', () => {
         const reply = buildLocalCoCoFallback('arroz, pan, lechuga, garbanzos, leche', {
             name: 'Andrea', role: 'resident', currentPage: '/chat',

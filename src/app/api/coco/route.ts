@@ -21,7 +21,7 @@ import { resolveAiModel } from '@/lib/ai/modelRouter';
 import { runDeepSeekToolLoop } from '@/lib/ai/deepseek';
 import { fallbackToolsForRole, isFallbackReadOnlyTool, type AnthropicStyleTool } from '@/lib/ai/toolBridge';
 import { TOOL_DEFINITIONS, describePendingAction, executeTool, isToolAllowedForRole } from '@/lib/coco/tools';
-import { buildPlatformContext, describeScreen, searchPlatformMap } from '@/lib/coco/platformMap';
+import { buildPlatformContext, describeScreen, isGroceryQuestion, searchPlatformMap } from '@/lib/coco/platformMap';
 import { parseGroupShoppingList } from '@/lib/supermarket/groupDomain';
 import { shoppingListFromConversation } from '@/lib/coco/shoppingConversation';
 import { inferNavigation, isGoIntent, recentAssistantTexts } from '@/lib/coco/navigationIntent';
@@ -442,6 +442,17 @@ export function buildLocalCoCoFallback(
     const text = message.toLowerCase();
     const page = context.currentPage || '';
     const lastAssistant = [...(context.recentConversation || [])].reverse().find(turn => turn.role === 'assistant')?.text || '';
+    if (context.role === 'resident') {
+        if (/\b(isapres?|fonasa|planes? de salud|coberturas? de salud|ahorrar en salud)\b/i.test(text)) {
+            return {
+                reply: 'En [Mi plan de salud](/resident/salud) puedes comparar tu plan, los copagos y las alternativas de tu región. Ingresa los datos ahí en privado, sin enviar tu cartola al chat.',
+                action: 'HEALTH_GUIDE',
+            };
+        }
+        if (/\bcartola\b/.test(text) && !/gastos? comunes?|banco|pago|cobros?|deuda/.test(text)) {
+            return { reply: '¿Te refieres a la cartola de tu plan de salud o a la de gastos comunes?', action: 'CLARIFY_STATEMENT' };
+        }
+    }
     const groceryContext = /supermercado|lista de compras|arroz|carrito/i.test(lastAssistant) || /supermercado|lista de compras/i.test(page);
     const groceryItems = groceryContext && /[,;\n]/.test(message) ? parseGroupShoppingList(message, true) : [];
     if (groceryItems.length >= 2) {
@@ -600,7 +611,7 @@ export function buildLocalCoCoFallback(
         };
     }
 
-    if (text.includes('supermercado') || text.includes('mercado') || text.includes('compra') || text.includes('abarrote') || page.includes('supermercado')) {
+    if (isGroceryQuestion(text) || text.includes('mercado') || text.includes('compra') || text.includes('abarrote') || page.includes('supermercado')) {
         if (context.role === 'admin') {
             return {
                 reply: 'Como administrador no necesitas comprar ni armar un carro. En Gestion de Convivencia puedes supervisar compras comunitarias, su avance, proveedor y fecha de cierre.',

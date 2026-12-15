@@ -34,7 +34,7 @@ async function download(url: string): Promise<Uint8Array | null> {
 }
 
 /** Líneas del único archivo de un ZIP, sin descomprimirlo entero en memoria. */
-async function* zipLines(zip: Uint8Array): AsyncGenerator<string> {
+export async function* zipLines(zip: Uint8Array): AsyncGenerator<string> {
     const { method, offset } = zipEntryStart(zip);
     const data = Readable.from([Buffer.from(zip.buffer, zip.byteOffset + offset, zip.byteLength - offset)]);
     const stream = method === 8 ? data.pipe(createInflateRaw()) : data;
@@ -77,7 +77,10 @@ export async function importHealthPlans(supabase: SupabaseClient, options: { per
         if (arancel) planAranceles.set(arancel.key, arancel);
     }
     if (rows.length < 1000) throw new Error(`El archivo de planes de ${period} trae solo ${rows.length} planes: no lo cargo.`);
-    period = rows[0].period || period;
+    period = period || rows[0].period;
+    if (!/^\d{4}(0[1-9]|1[0-2])$/.test(period) || rows.some(row => row.period !== period)) {
+        throw new Error('El archivo mezcla períodos o no corresponde al mes solicitado.');
+    }
 
     const selling = new Set(rows.filter(row => row.selling).map(row => `${row.isapre_code}|${row.plan_code}`));
     const coverage = new Map<string, Record<keyof HealthCoverageSummary, number[]>>();
@@ -85,10 +88,13 @@ export async function importHealthPlans(supabase: SupabaseClient, options: { per
     const coverageZip = options.coverageZip ?? await download(coverageZipUrl(period));
     if (coverageZip) {
         for await (const line of zipLines(coverageZip)) {
+            if (line.split('|', 2)[1] !== period) throw new Error('La cobertura corresponde a otro período.');
             addCoverageLine(coverage, line, selling);
             addBenefitLine(benefitLines, line, selling);
         }
     }
+
+    if (!coverage.size || !benefitLines.size) throw new Error('Sin cobertura y prestaciones verificables no se reemplaza el catálogo.');
 
     // El arancel del año del período; a comienzos de año puede no estar publicado todavía.
     const arancelValues: ArancelValues = new Map();

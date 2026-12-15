@@ -1,4 +1,6 @@
 import {
+    FamilyPreferences,
+    FamilyQuote,
     SupermarketCartHandoff,
     SupermarketCartHandoffItem,
     SupermarketCatalogResponse,
@@ -86,6 +88,12 @@ export const SupermarketCatalogService = {
         const params = new URLSearchParams({ store, q: query, page: String(page) });
         const response = await fetch(`/api/supermarket/catalog?${params}`, { signal });
         return readJsonResponse<SupermarketCatalogResponse>(response);
+    },
+    async familyQuote(preferences: FamilyPreferences) {
+        return readApi<FamilyQuote>('/api/supermarket/savings', 'No pudimos comparar esta lista.', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ listId: preferences.listId, maxStores: preferences.maxStores, brands: preferences.brands }),
+        });
     },
     async savedLists(): Promise<SavedShoppingList[]> {
         const data = await readApi<{ lists: SavedShoppingList[] }>('/api/supermarket/lists', 'No se pudieron leer tus listas.');

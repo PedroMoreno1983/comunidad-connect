@@ -191,6 +191,8 @@ export const AGENT_COVERAGE: Record<string, AgentCoverage> = {
     'SupermarketGroupService.settle': { tool: 'lock_supermarket_group_order' },
     'SupermarketGroupService.recordPurchase': { tool: 'record_supermarket_group_purchase' },
     'POST /api/supermarket/group-orders': { tool: ['create_supermarket_group_order', 'join_supermarket_group_order', 'lock_supermarket_group_order', 'record_supermarket_group_purchase'] },
+    'POST /api/supermarket/savings': { read: 'Calcula una cotización privada sin guardar la consulta ni comprar.' },
+    'SupermarketCatalogService.familyQuote': { read: 'Compara una lista propia con despacho y preferencias.' },
     'POST /api/supermarket': { read: 'Busca productos y precios.' },
     'POST /api/supermarket/alternatives': { read: 'Sugiere productos alternativos.' },
     'POST /api/supermarket/cart-plan': { read: 'Arma el plan de compra por tienda.' },

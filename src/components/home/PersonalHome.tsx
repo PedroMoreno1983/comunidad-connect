@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { ArrowRight, HeartPulse, Store, Users, Wrench, Zap } from "lucide-react";
+import { PiggyBank, ArrowRight, HeartPulse, Store, Users, Wrench, Zap } from "lucide-react";
 import { DisplayHeading, Eyebrow } from "@/components/cc/Eyebrow";
 
 const features = [
+    { href: "/resident/ahorro", name: "Mi ahorro familiar", icon: PiggyBank, description: "Compara tus compras y revisa lo que gastaste.", action: "Revisar mi ahorro" },
     { href: "/resident/salud", name: "Mi plan de salud", icon: HeartPulse, description: "Compara estimaciones de isapre, Fonasa y seguros.", action: "Comparar planes" },
     { href: "/resident/supermercado", name: "Supermercado", icon: Store, description: "Arma tu lista y compara precios antes de comprar.", action: "Comparar mi lista" },
     { href: "/resident/servicios", name: "Cuentas", icon: Zap, description: "Organiza tus cuentas de luz, agua, gas, internet, TAG y celular.", action: "Ver mis cuentas" },
