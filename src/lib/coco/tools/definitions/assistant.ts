@@ -198,6 +198,19 @@ export const ASSISTANT_TOOL_DEFINITIONS = [
     },
     // ── MÓDULO: GUÍA DE LA PLATAFORMA (todos los perfiles, solo lectura) ────
     {
+        name: 'get_clinic_coverage',
+        description: 'Busca fichas verificadas del catálogo activo por clínica u hospital para residentes. Usa el nombre completo, o el id de una sede ya aclarada. Nunca envíes datos médicos.',
+        input_schema: {
+            type: 'object' as const,
+            properties: {
+                site: { type: 'string', description: 'Nombre de sede tal como lo indicó el residente o id confirmado' },
+                plan_code: { type: 'string', description: 'Código exacto opcional' },
+                insurer: { type: 'string', description: 'Nombre de isapre opcional' },
+            },
+            required: ['site'],
+        },
+    },
+    {
         name: 'get_platform_guide',
         description: 'Guía de Convive Connect: para "¿cómo hago X?" o "¿dónde está X?" devuelve las pantallas que el rol de la persona puede ver, con ruta, qué permite hacer y pasos típicos. No consulta datos de nadie.',
         input_schema: {

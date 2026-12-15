@@ -78,6 +78,7 @@ export const COCO_TOOL_POLICY: Record<string, CoCoToolPolicy> = {
     list_supermarket_group_orders: { roles: 'resident', risk: 'read' },
     compare_supermarket_group_order: { roles: 'resident', risk: 'read' },
     // Solo devuelve el mapa estático de pantallas; no toca datos.
+    get_clinic_coverage: { roles: 'resident', residentOnly: true, risk: 'read' },
     get_platform_guide: { roles: 'resident', risk: 'read' },
     consult_official_legal_source: { roles: 'resident', risk: 'read' },
     research_chilean_law: { roles: 'resident', risk: 'read' },

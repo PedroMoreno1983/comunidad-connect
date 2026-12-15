@@ -56,3 +56,14 @@ npm run health:clinic-import -- /ruta/Planes_de_Salud_202609.zip /ruta/indice-re
 El primer comando solo informa los cruces nuevos y los ya publicados. El segundo emite un archivo nuevo para revisión; se niega a sobrescribir uno existente. Ambos validan código, isapre, venta, corte y modalidad contra el catálogo, existencia de la página, texto, huella del documento y duplicados. Si hay errores se rechaza el lote completo. Si un cruce publicado cambia, hay que revisar el cambio en el repositorio, no sobreescribirlo desde el lote. Los registros de cortes anteriores nunca se cuentan como evidencia de un corte nuevo.
 
 Después de revisar el cambio y el permiso de publicación, actualiza `src/lib/health/clinicEvidence/imported.json` con la salida. Ejecuta pruebas, comprueba que solo contiene datos documentales públicos y publica por el proceso normal de Convive. No subas los originales ni la planilla de trabajo a Git. El comando no escribe en producción ni llama a terceros.
+
+## Recopilación de fichas públicas
+
+El flujo 'Fichas públicas de isapres' revisa cada martes a las 09:37 UTC y a pedido el último archivo mensual legible de los seis anteriores. Consulta hasta ocho páginas por isapre del registro, incluidas las cerradas, y rota hasta 40 enlaces por semana por institución. Consalud también permite construir el enlace desde el código. Las otras fuentes dependen de enlaces públicos HTML. Visores con JavaScript, documentos escaneados, enlaces firmados, portales con sesión y errores de origen pueden dejar planes sin ficha. El informe distingue páginas, intentos, fallos, documentos sin código único y respuestas 429. Revisar las advertencias aun con ejecución verde. Un nuevo código de isapre en venta detiene la tarea para actualizar SOURCES.
+
+El artefacto revision-isapres conserva report.json durante 30 días. No se publican los PDF ni se escribe en la base. Para reproducir un lote con copias locales usar Python 3, curl y pdftotext o PyMuPDF.
+
+    python scripts/collect_health.py --out ../revision --local --zip ../planes.zip --period 202610 --batch 0
+    python -B scripts/test_collect_health.py
+
+Usar el período y batch del informe. Los enlaces pueden cambiar. Comparar el SHA-256 antes de revisar. Cada entrada de insurers[].documents es una candidata. candidatePages solo señala páginas con porcentajes y posibles prestadores. Revisar visualmente sede, grupo de prestaciones, vigencia, topes, condiciones y páginas. Completar el manifiesto anterior con las filas comprobadas, quitar candidatePages, fechar y marcar exactSiteReviewed solo tras esa revisión. Ejecutar el importador y revisar el cambio en PR. El comparador y get_clinic_coverage cruzan el catálogo activo con las fichas revisadas por período, isapre, código, modalidad y sede.

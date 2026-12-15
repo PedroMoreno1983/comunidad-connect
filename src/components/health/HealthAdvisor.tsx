@@ -230,7 +230,7 @@ export function HealthAdvisor() {
 
             <HealthClinicPicker selection={clinic} onSelect={setClinic} />
 
-            <HealthMarketCatalog clinic={clinic} onUseAsCurrent={useCatalogPlan} />
+            <HealthMarketCatalog key={clinic} clinic={clinic} onUseAsCurrent={useCatalogPlan} />
 
             <form onChange={clearComparison} onSubmit={compare} aria-labelledby="comparar-mi-plan" className="space-y-6 rounded-2xl border p-5" style={{ borderColor: "var(--cc-line)", background: "var(--cc-paper)" }}>
                 <div className="space-y-1">
