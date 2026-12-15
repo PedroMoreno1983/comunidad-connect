@@ -57,8 +57,8 @@ export function HealthClinicCoverageDetail({ evidence }: { evidence: HealthClini
             <p className="text-xs">El porcentaje no indica cuánto pagarás. Confirma la prestación, el profesional y la sede con tu isapre.</p>
             <p className="text-xs">Código {evidence.planCode} · Catálogo: {periodName.format(periodDate)}. Ficha revisada el {date.format(new Date(`${evidence.reviewedOn}T00:00:00Z`))}.</p>
             <a href={evidence.sourceUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center gap-1 text-xs underline cc-text-primary"
-                aria-label={`Ficha oficial de ${insurer}, plan ${evidence.planCode}, página ${evidence.sourcePage}`}>
-                Ver ficha oficial · pág. {evidence.sourcePage} <ExternalLink aria-hidden="true" className="h-3 w-3" />
+                aria-label={`${evidence.externalCopy ? 'Copia externa' : 'Ficha oficial'} de ${insurer}, plan ${evidence.planCode}, página ${evidence.sourcePage}`}>
+                Ver {evidence.externalCopy ? "copia externa" : "ficha oficial"} · pág. {evidence.sourcePage} <ExternalLink aria-hidden="true" className="h-3 w-3" />
             </a>
             {evidence.conditionsUrl && <a href={evidence.conditionsUrl} target="_blank" rel="noopener noreferrer" className="block text-xs underline cc-text-primary">Ver notas de la red en la ficha</a>}
         </div>
@@ -74,7 +74,7 @@ function ClinicPlans({ selection }: { selection: HealthClinicSelection }) {
     return (
         <div className="space-y-2">
             <p role="status" className="text-sm font-semibold cc-text-primary">{entries.length === 1 ? "1 plan documentado" : `${entries.length} planes documentados`} para {healthClinicLabel(selection)}.</p>
-            <p className="text-xs cc-text-secondary">Mostramos la última ficha revisada de cada plan. Los períodos pueden variar. Confirma si el plan sigue disponible para contratar.</p>
+            <p className="text-xs cc-text-secondary">Mostramos la última ficha revisada de cada plan. Los períodos pueden variar. Las copias externas son referenciales y no intervienen en el cálculo de ahorro. Confirma si el plan sigue disponible para contratar.</p>
             <ol className="space-y-2">
                 {entries.slice(0, limit).map(entry => (
                     <li key={`${entry.isapreCode}:${entry.planCode}:${entry.catalogPeriod}:${entry.careMode}`} className="min-w-0 rounded-xl border p-3" style={border}>
@@ -82,7 +82,7 @@ function ClinicPlans({ selection }: { selection: HealthClinicSelection }) {
                             <div className="min-w-0">
                                 <p className="text-xs cc-text-tertiary">{isapreInfo(entry.isapreCode)?.name}</p>
                                 <h3 className="break-words text-sm font-semibold cc-text-primary">{entry.planName}</h3>
-                                <p className="text-xs cc-text-secondary">Corte {entry.catalogPeriod.slice(4)}/{entry.catalogPeriod.slice(0,4)} · {entry.planCode}</p>
+                                <p className="text-xs cc-text-secondary">Corte {entry.catalogPeriod.slice(4)}/{entry.catalogPeriod.slice(0,4)} · {entry.planCode}{entry.externalCopy && " · Copia externa de CotizadorSalud"}</p>
                             </div>
                             <dl className="flex flex-wrap gap-x-4 gap-y-1 text-sm cc-text-primary">
                                 <div><dt className="text-xs cc-text-secondary">Hospitalización</dt><dd className="font-semibold">{hospitalRate(entry)}</dd></div>
@@ -118,7 +118,7 @@ export function HealthClinicPicker({ selection, onSelect }: { selection: HealthC
                     <option value="other">Mi clínica no aparece</option>
                 </select>
             </label>
-            {!selection && <p className="text-xs cc-text-tertiary">Fichas revisadas: {stats.plans} planes de {stats.insurers} {stats.insurers === 1 ? "isapre" : "isapres"}, en {stats.branches} clínicas o sedes.</p>}
+            {!selection && <p className="text-xs cc-text-tertiary">Fichas revisadas, incluidas copias externas: {stats.plans} planes de {stats.insurers} {stats.insurers === 1 ? "isapre" : "isapres"}, en {stats.branches} clínicas o sedes.</p>}
             <ClinicPlans key={selection} selection={selection} />
         </section>
     );

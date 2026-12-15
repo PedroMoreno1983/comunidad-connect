@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 from types import SimpleNamespace
-from collect_health import allowed, collect, identify, Links
+from collect_health import allowed, external_candidates, collect, identify, Links
 
 
 class CollectorTest(unittest.TestCase):
@@ -12,6 +12,18 @@ class CollectorTest(unittest.TestCase):
         links = Links('https://www.example.cl/', 'example.cl')
         links.feed('<a href="/plan.pdf">a</a><a href="//evil.cl/ficha.pdf">b</a>')
         self.assertEqual(links.links, {'https://www.example.cl/plan.pdf'})
+
+    @patch('collect_health.pages', return_value=['ST3264040'])
+    @patch('collect_health.fetch', side_effect=lambda url, *_: (url, b'<loc>https://cotizadorsalud.cl/planes/st3264040/</loc>'))
+    def test_external_queue(self, fetch, pages):
+        plans = {i: {} for i in (67, 78, 80, 81, 99, 108)}
+        plans[67]['ST3264040'] = 'preferente'
+        args = SimpleNamespace(limit=1, batch=0, local=False)
+        doc, = external_candidates(plans, args)['documents']
+        self.assertTrue(doc['externalCopy'])
+        self.assertFalse(doc['exactSiteReviewed'])
+        pages.return_value = ['ST32640401']
+        self.assertEqual(external_candidates(plans, args)['documents'], [])
 
     def test_exact(self):
         self.assertIsNone(identify(['AA-10'], ['AA-1']))

@@ -189,6 +189,45 @@ def collect(insurer, plans, args):
     return report
 
 
+def external_candidates(plans, args):
+    """Secondary source, never merged into the primary queue."""
+    domain = 'cotizadorsalud.cl'
+    result = dict(documents=[], attempts=0, failures=0, limited=False, indexed={})
+    try:
+        _, sitemap = fetch('https://' + domain + '/sitemap.xml', domain, 3_000_000)
+        listed = {code.upper() for code in re.findall(
+            r'<loc>https://cotizadorsalud\.cl/planes/([a-zA-Z0-9]{4,30})/</loc>',
+            sitemap.decode('utf8', 'replace'))}
+        for insurer in (67, 78, 80, 81, 99, 108):
+            codes = sorted(code for code, mode in plans[insurer].items() if mode == 'preferente' and code in listed)
+            result['indexed'][insurer] = len(codes)
+            if not codes:
+                continue
+            size = min(8, args.limit)
+            start = args.batch * size % len(codes)
+            for code in (codes[start:] + codes[:start])[:size]:
+                result['attempts'] += 1
+                url = 'https://' + domain + '/pdf/' + code + '.pdf'
+                try:
+                    final, data = fetch(url, domain)
+                    texts = pages(data)
+                    if final != url or not texts or identify(texts[:1], plans[insurer]) != code:
+                        raise ValueError('unmatched')
+                except (ValueError, RuntimeError, subprocess.SubprocessError):
+                    result['failures'] += 1
+                    continue
+                digest = hashlib.sha256(data).hexdigest()
+                if args.local:
+                    (args.out / (digest + '.pdf')).write_bytes(data)
+                result['documents'].append(dict(isapreCode=insurer, planCode=code, sourceUrl=url,
+                                                externalCopy=True, exactSiteReviewed=False, sha256=digest))
+    except Limited:
+        result['limited'] = True
+    except ValueError:
+        result['failures'] += 1
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--out', type=Path, required=True)
@@ -210,8 +249,12 @@ def main():
         print(row['domain'], 'planes', row['plans'], 'páginas', row['pages'], 'enlaces', row['links'],
               'intentos', row['attempts'], 'candidatas', len(row['documents']), 'fallos', row['failures'],
               'limitado', row['limited'])
+    copies = external_candidates(plans, args)
+    print('Copias externas para revisión', len(copies['documents']), 'intentos', copies['attempts'])
+    if copies['limited'] or not copies['documents']:
+        print('::warning::Revisar disponibilidad de copias externas')
     (args.out / 'report.json').write_text(json.dumps(dict(catalogPeriod=period, batch=args.batch,
-                                                          insurers=reports), indent=2), encoding='utf8')
+                                                          insurers=reports, externalCopies=copies), indent=2), encoding='utf8')
     if not any(row['documents'] for row in reports):
         raise SystemExit('Sin fichas identificadas. Revisar fuentes y extracción.')
 

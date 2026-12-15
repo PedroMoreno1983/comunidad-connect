@@ -229,6 +229,7 @@ export type HealthClinicId = keyof typeof HEALTH_CLINIC_BRANCHES | `sede-${strin
 export type HealthClinicSelection = HealthClinicId | 'other' | '';
 
 export interface HealthClinicCoverageEvidence {
+    externalCopy?: true;
     clinicId: HealthClinicId;
     isapreCode: number;
     planCode: string;

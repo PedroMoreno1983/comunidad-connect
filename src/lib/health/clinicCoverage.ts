@@ -4,6 +4,7 @@ import {
 } from '../types/health';
 import { octoberEvidence } from './clinicEvidence/october2026';
 import { consaludClinicEvidence } from './clinicEvidence/consalud';
+import { commercialSheets } from './clinicEvidence/commercial';
 import imported from './clinicEvidence/imported.json';
 import { consaludAnnexEvidence } from './clinicEvidence/consaludAnnex';
 
@@ -14,7 +15,8 @@ export const HEALTH_CLINIC_EVIDENCE: readonly HealthClinicCoverageEvidence[] = [
     ...HEALTH_CURATED_CLINIC_EVIDENCE, ...(imported.evidence as HealthClinicCoverageEvidence[]),
 ];
 const branches: Readonly<Partial<Record<HealthClinicId, string>>> = { ...HEALTH_IMPORTED_CLINICS, ...HEALTH_CLINIC_BRANCHES };
-const evidence = HEALTH_CLINIC_EVIDENCE;
+export const MARKET_CLINIC_SHEETS = [...HEALTH_CLINIC_EVIDENCE, ...commercialSheets];
+const evidence = MARKET_CLINIC_SHEETS;
 
 export function healthClinicPlanKey(isapreCode: number, planCode: string, period: string, mode: string | null) {
     return JSON.stringify([isapreCode, planCode, period, mode]);
@@ -58,10 +60,16 @@ export function healthClinicEvidenceFor(selection: HealthClinicSelection): Reado
 }
 
 /** Coverage is only identified by the exact clinic, insurer, plan code, period, and network. */
-export function matchHealthClinicCoverage(selection: HealthClinicSelection, plan: Pick<HealthPlan, 'isapreCode' | 'code' | 'period' | 'careMode'> | null): HealthClinicCoverageEvidence | null {
+export function matchMarketClinicSheet(selection: HealthClinicSelection, plan: Pick<HealthPlan, 'isapreCode' | 'code' | 'period' | 'careMode'> | null): HealthClinicCoverageEvidence | null {
     if (!plan || selection === '' || selection === 'other') return null;
     return byClinic.get(selection)?.find(item =>
         item.isapreCode === plan.isapreCode && item.planCode === plan.code &&
         item.catalogPeriod === plan.period && item.careMode === plan.careMode,
     ) ?? null;
+}
+
+/** Savings calculations require a primary source. */
+export function matchHealthClinicCoverage(selection: HealthClinicSelection, plan: Pick<HealthPlan, 'isapreCode' | 'code' | 'period' | 'careMode'> | null): HealthClinicCoverageEvidence | null {
+    const sheet = matchMarketClinicSheet(selection, plan);
+    return sheet?.externalCopy ? null : sheet;
 }

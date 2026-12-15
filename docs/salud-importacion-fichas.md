@@ -67,3 +67,9 @@ El artefacto revision-isapres conserva report.json durante 30 días. No se publi
     python -B scripts/test_collect_health.py
 
 Usar el período y batch del informe. Los enlaces pueden cambiar. Comparar el SHA-256 antes de revisar. Cada entrada de insurers[].documents es una candidata. candidatePages solo señala páginas con porcentajes y posibles prestadores. Revisar visualmente sede, grupo de prestaciones, vigencia, topes, condiciones y páginas. Completar el manifiesto anterior con las filas comprobadas, quitar candidatePages, fechar y marcar exactSiteReviewed solo tras esa revisión. Ejecutar el importador y revisar el cambio en PR. El comparador y get_clinic_coverage cruzan el catálogo activo con las fichas revisadas por período, isapre, código, modalidad y sede.
+
+## Copias comerciales de referencia
+
+El informe mantiene externalCopies separado de las fuentes primarias. Cada semana se consultan hasta ocho códigos preferentes por isapre del índice público de CotizadorSalud para las seis isapres sin fichas directas. Se exige que el PDF contenga el código exacto en la portada. Los documentos candidatos no se publican automáticamente.
+
+En commercial.ts se transcriben solo los grupos de hospitalización y consulta médica de la primera página revisada. Se registra la huella SHA-256 de cada copia, la modalidad y el período del catálogo donde aparece el plan. La vigencia contractual se debe confirmar con la isapre. No se infieren sedes de INDISA ni porcentajes ambulatorios de centros de la misma red. No usar esas filas para ordenar recomendaciones de ahorro ni admitir esos dominios en el importador oficial. Al conseguir una fuente primaria para la misma sede y el mismo corte, retirar el duplicado externo.

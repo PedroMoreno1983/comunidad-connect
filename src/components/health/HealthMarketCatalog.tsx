@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { ExternalLink, Search } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { healthClinicLabel, matchHealthClinicCoverage } from "@/lib/health/clinicCoverage";
+import { healthClinicLabel, matchMarketClinicSheet } from "@/lib/health/clinicCoverage";
 import {
     HEALTH_MARKET_REGIONS, HEALTH_MARKET_INSURERS, HEALTH_MARKET_SOURCE,
     type HealthMarketResponse, type HealthMarketPlan,
@@ -130,13 +130,13 @@ export function HealthMarketCatalog({ clinic, onUseAsCurrent }: {
                 )}
                 {response && response.catalogTotal > 0 && (
                     <details className="text-xs cc-text-secondary">
-                        <summary className="cursor-pointer font-medium">Ver fichas verificadas por isapre</summary>
-                        <p className="mt-2">De los planes de red preferente o cerrada, contamos los que tienen respaldo para al menos una sede. No significa que se haya verificado toda su red ni que los demás planes no cubran tu clínica.</p>
+                        <summary className="cursor-pointer font-medium">Ver fichas revisadas por isapre</summary>
+                        <p className="mt-2">Incluye copias externas pendientes de confirmación con la isapre. De los planes de red preferente o cerrada, contamos los que tienen respaldo para al menos una sede. No significa que se haya verificado toda su red ni que los demás planes no cubran tu clínica.</p>
                         <ul className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                             {response.insurers.map(({ code, total, networkPlans, documented }) => (
                                 <li key={code}>
                                     <strong className="block">{HEALTH_MARKET_INSURERS.find(item => item.code === code)?.name}</strong>
-                                    <span className="block">{networkPlans === 0 ? "Sin planes de red en este corte" : `${format.format(documented)} de ${format.format(networkPlans)} planes de red con ficha verificada`}</span>
+                                    <span className="block">{networkPlans === 0 ? "Sin planes de red en este corte" : `${format.format(documented)} de ${format.format(networkPlans)} planes de red con ficha revisada`}</span>
                                     <span className="block">{format.format(total)} planes en el catálogo</span>
                                 </li>
                             ))}
@@ -152,14 +152,14 @@ export function HealthMarketCatalog({ clinic, onUseAsCurrent }: {
                         <ul className="grid gap-2 md:grid-cols-2">
                             {response.plans.map(plan => {
                                 const insurer = HEALTH_MARKET_INSURERS.find(item => item.code === plan.isapreCode);
-                                const coverage = plan.careMode ? matchHealthClinicCoverage(clinic, { ...plan, careMode: plan.careMode }) : null;
+                                const coverage = plan.careMode ? matchMarketClinicSheet(clinic, { ...plan, careMode: plan.careMode }) : null;
                                 return <li key={`${plan.isapreCode}:${plan.code}`} className="min-w-0 space-y-1 rounded-xl border p-3" style={control}>
                                     <p className="text-xs cc-text-secondary">{insurer?.name} · {plan.careMode ? CARE_MODE_INFO[plan.careMode].label : "Modalidad no informada"}</p>
                                     <h3 className="break-words font-semibold cc-text-primary">{plan.name || plan.code}</h3>
                                     <p className="break-all font-mono text-xs cc-text-secondary">{plan.code}</p>
                                     <p className="text-sm cc-text-secondary">Precio base: <strong>{basePrice(plan)}</strong></p>
                                     {clinicLabel && <details className="pt-1">
-                                        <summary className="cursor-pointer text-sm font-medium">Cobertura en la clínica: {coverage ? "Ficha verificada" : "No verificado"}</summary>
+                                        <summary className="cursor-pointer text-sm font-medium">Cobertura en la clínica: {coverage?.externalCopy ? "Copia externa de CotizadorSalud" : coverage ? "Ficha verificada" : "No verificado"}</summary>
                                         <div className="pt-2"><HealthClinicCoverageDetail evidence={coverage} /></div>
                                     </details>}
                                     <div className="flex flex-wrap items-center gap-x-3">

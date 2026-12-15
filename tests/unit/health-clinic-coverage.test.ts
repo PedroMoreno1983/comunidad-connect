@@ -13,7 +13,7 @@ describe('clinic evidence matching', () => {
     });
 
     it('shows separate results across plans for the same clinic', () => {
-        const entries = healthClinicEvidenceFor('redsalud-santiago');
+        const entries = healthClinicEvidenceFor('redsalud-santiago').filter(row => row.isapreCode === 107);
         expect(entries.map(item => [item.planCode, item.hospitalAndMajorOutpatientPct, item.outpatientPct])).toEqual([
             ['13-FCL3307-26', 90, 70], ['13-LF147-26', 100, 70], ['13-LF187-26', 100, 80],
             ['13-FCL177-26', 70, 70], ['13-FCL267-26', 100, 80], ['13-SF127-26', 100, 70], ['13-SF267-26', 100, 80], ['13-EFN47-26', 70, 50],
@@ -98,9 +98,9 @@ describe('clinic evidence matching', () => {
     it('links each reviewed source to the exact insurer host and page', () => {
         for (const item of healthClinicEvidenceFor('bupa-santiago')) {
             const url = new URL(item.sourceUrl);
-            expect(url.origin).toBe('https://publicaproductos.consalud.cl');
+            expect(url.origin).toBe(item.externalCopy ? 'https://cotizadorsalud.cl' : 'https://publicaproductos.consalud.cl');
             expect(url.pathname).toContain(item.planCode);
-            expect(url.hash).toEqual('#page=2');
+            expect(url.hash).toEqual(item.externalCopy ? '#page=1' : '#page=2');
         }
     });
 });
