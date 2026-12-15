@@ -20,6 +20,18 @@ describe('clinic evidence matching', () => {
         ]);
     });
 
+    it('distingue el corte exacto de la última ficha por sede sin duplicar planes', () => {
+        const plan = {...focus, code:'13-LF147-26'};
+        expect(matchHealthClinicCoverage('davila',plan)).toBeNull();
+        expect(matchHealthClinicCoverage('davila',{...plan,period:'202610'})).toMatchObject({sourcePage:4, outpatientPct:70});
+        expect(matchHealthClinicCoverage('davila',{...plan,period:'202611'})).toBeNull();
+        expect(matchHealthClinicCoverage('bupa-santiago',plan)?.catalogPeriod).toBe('202609');
+        const rows = healthClinicEvidenceFor('bupa-santiago').filter(r=>r.planCode===plan.code);
+        expect(rows.map(r=>r.catalogPeriod)).toEqual(['202610']);
+        expect(matchHealthClinicCoverage('sede-arica-san-jose',{...plan,code:'13-EFN47-26',period:'202610'}))
+            .toMatchObject({hospitalAndMajorOutpatientPct:null,hospitalPartialPct:70});
+    });
+
     it('does not extrapolate to similar plan codes, other isapres, later periods, or other networks', () => {
         expect(matchHealthClinicCoverage('bupa-santiago', { ...focus, code: '13-FCL3307-27' })).toBeNull();
         expect(matchHealthClinicCoverage('bupa-santiago', { ...focus, isapreCode: 78 })).toBeNull();

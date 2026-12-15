@@ -774,7 +774,7 @@ export default function CoCoChatPage() {
                         </p>
                     )}
                     {/* Suggestion Chips */}
-                    {msgs.length <= 2 && (
+                    {(msgs.length <= 2 || user?.role === 'resident') && (
                         <div className="flex flex-wrap gap-2 justify-center">
                             {user?.role === 'resident' && <button type="button"
                                 className={`rounded-full border px-4 py-2.5 text-xs font-semibold ${surface} ${muted}`}
@@ -785,7 +785,7 @@ export default function CoCoChatPage() {
                                         setInput(shoppingDraft(saved?.preferences));
                                     } catch { setInput(shoppingDraft()); }
                                 }}>Preparar comparación con mis preferencias</button>}
-                            {chips.map(chip => {
+                            {msgs.length <= 2 && chips.map(chip => {
                                 const Icon = chip.icon;
                                 return (
                                     <button

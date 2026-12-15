@@ -39,6 +39,39 @@ export function HealthAdvisor() {
     const [compareError, setCompareError] = useState("");
     const [planResults, setPlanResults] = useState<HealthPlanSearchResult[]>([]);
     const [plan, setPlan] = useState<Pick<HealthPlanSearchResult, "isapreCode" | "code" | "name"> | null>(null);
+    const pdfController = useRef<AbortController | null>(null);
+    const [pdfState, setPdfState] = useState<'idle' | 'loading' | 'failed'>('idle');
+    useEffect(() => () => pdfController.current?.abort(), []);
+    function resetReading() {
+        pdfController.current?.abort();
+        pdfController.current = null;
+        setReading(null);
+        setPdfState('idle');
+    }
+    async function previewPdf(file: File) {
+        resetReading();
+        const controller = new AbortController();
+        pdfController.current = controller;
+        setPdfState('loading');
+        const timer = window.setTimeout(() => {
+            if (pdfController.current === controller) {
+                controller.abort();
+                setPdfState('failed');
+            }
+        }, 20000);
+        try {
+            const { readStatementPdf } = await import('@/lib/health/statementPdf');
+            const preview = await readStatementPdf(file, controller.signal);
+            if (!controller.signal.aborted) {
+                setReading(preview);
+                setPdfState('idle');
+            }
+        } catch {
+            if (!controller.signal.aborted) setPdfState('failed');
+        } finally {
+            window.clearTimeout(timer);
+        }
+    }
     const [reading, setReading] = useState<ReturnType<typeof readStatement> | null>(null);
     const [manual, setManual] = useState(false);
     const [ambulatory, setAmbulatory] = useState("");
@@ -154,7 +187,7 @@ export function HealthAdvisor() {
 
     function switchManual(next: boolean) {
         clearComparison();
-        setReading(null);
+        resetReading();
         setManual(next);
         setPlan(null);
         setPlanQuery("");
@@ -213,7 +246,7 @@ export function HealthAdvisor() {
                                 if (situation === value) return;
                                 clearComparison();
                                 if (value === "isapre" && manual && goal === "coverage") setGoal("balanced");
-                                setReading(null);
+                                resetReading();
                                 setSituation(value);
                             }}
                                 className="rounded-full border px-3 py-1.5 text-sm"
@@ -232,13 +265,24 @@ export function HealthAdvisor() {
                             </label>}
                             {useManual ? <div className="space-y-1 rounded-lg border p-2" style={fieldStyle}>
                                 <h3 ref={manualTitle} tabIndex={-1} className="text-sm font-semibold cc-text-primary">Mi plan según mi cartola</h3>
-                                <details className="text-sm cc-text-secondary" onToggle={e => { if (!e.currentTarget.open) setReading(null); }}>
-                                    <summary className="cursor-pointer py-2 underline">Leer texto de mi cartola en este dispositivo</summary>
-                                    <p>Copia solo las líneas de precio mensual y cobertura, sin RUT ni diagnósticos. Al pegar, autorizas la lectura local. El texto se descarta de inmediato. Al comparar se envía el precio al cálculo privado, sin los porcentajes ni el texto.</p>
+                                <details className="text-sm cc-text-secondary" onToggle={e => { if (!e.currentTarget.open) resetReading(); }}>
+                                    <summary className="cursor-pointer py-2 underline">Leer mi cartola en este dispositivo</summary>
+                                    <p>Al seleccionar un PDF o pegar texto autorizas la lectura en este navegador. El archivo y su texto no se suben ni se guardan. Al comparar se envía el precio al cálculo privado, sin los porcentajes ni el documento.</p>
+                                    <label className="block py-2">PDF con texto, sin clave, hasta 8 MB y 20 páginas
+                                        <input type="file" accept="application/pdf,.pdf" className="mt-2 block w-full text-xs" onChange={event => {
+                                            const file = event.currentTarget.files?.[0];
+                                            event.currentTarget.value = "";
+                                            if (file) void previewPdf(file);
+                                        }} />
+                                    </label>
+                                    {pdfState === 'loading' && <p role="status">Leyendo el PDF en tu dispositivo…</p>}
+                                    {pdfState === 'failed' && <p role="alert">No pudimos leer el PDF. Revisa el formato y los límites o pega solo las líneas de precio y cobertura.</p>}
+                                    <p>También puedes pegar las líneas de precio mensual y cobertura, sin RUT ni diagnósticos.</p>
                                     <textarea aria-label="Pegar texto de cartola" autoComplete="off" spellCheck={false} value="" onChange={() => undefined}
                                         className="mt-2 w-full rounded-lg border p-2" placeholder="Precio mensual: 4,85 UF"
                                         onPaste={e => {
                                             e.preventDefault();
+                                            resetReading();
                                             const text = e.clipboardData.getData("text/plain");
                                             setReading(readStatement(text.length <= 30000 ? text : ""));
                                         }} />
@@ -248,7 +292,7 @@ export function HealthAdvisor() {
                                             clearComparison();
                                             setCurrentPrice(reading.price); setCurrentUnit(reading.unit);
                                             setHospital(reading.hospital); setAmbulatory(reading.ambulatory);
-                                            setReading(null);
+                                            resetReading();
                                         }}>Reemplazar los tres campos y revisar</button>
                                     </> : <p role="alert">No encontré valores únicos con etiqueta. Escríbelos manualmente.</p>)}
                                 </details>

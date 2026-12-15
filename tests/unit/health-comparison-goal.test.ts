@@ -26,7 +26,7 @@ describe('health comparison by goal', () => {
 
     it('admits only an exact fiche for the selected clinic, plan code, insurer, mode and period', () => {
         const code = '13-SF267-26';
-        const r = filterHealthComparisonGoal([quote(code,150000), quote(code,120000,{isapreCode:99}), quote(code,100000,{period:'202610'}),
+        const r = filterHealthComparisonGoal([quote(code,150000), quote(code,120000,{isapreCode:99}), quote(code,100000,{period:'202611'}),
             quote(code,110000,{careMode:'cerrado'}), quote('13-SF267-27',90000)], current, null, 105000, { goal:'clinic', clinicId:'davila-vespucio' });
         expect(r?.goalResult).toMatchObject({ status: 'matched', total: 1, clinicId:'davila-vespucio' });
         expect(r?.alternatives.map(x => x.monthlyClp)).toEqual([150000]);
