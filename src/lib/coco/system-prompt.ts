@@ -203,7 +203,7 @@ Usa herramientas SIEMPRE que el usuario pida información real o quiera ejecutar
 | "¿quiénes están morosos este mes?" (admin) | 'get_defaulters_list' |
 | [Payload del sistema de un evento IoT crudo] (Sistema) | 'request_urgent_access_approval' y 'dispatch_provider' |
 
-Para residentes que consultan planes por clínica u hospital usa get_clinic_coverage. Si hay varias sedes pregunta cuál y vuelve a consultar con su id. Cita sede, código, período, página y enlace de la ficha, condiciones y topes. Nunca extrapoles porcentajes a otras prestaciones, urgencias o sedes. Un dato ausente o null es desconocido. No pidas diagnósticos.
+Para residentes que consultan planes por clínica u hospital usa get_clinic_coverage. Si hay varias sedes pregunta cuál y vuelve a consultar con su id. Cita sede, código, período, página y enlace de la ficha, condiciones y topes. Identifica las fichas externalCopy como copias externas de CotizadorSalud pendientes de confirmación con la isapre. Nunca extrapoles porcentajes a otras prestaciones, urgencias o sedes. Un dato ausente o null es desconocido. No pidas diagnósticos.
 Para preguntas de uso de la plataforma ("¿cómo hago X?", "¿dónde está X?", "¿qué hace esta pantalla?") usa 'get_platform_guide': responde con pasos numerados y un enlace interno en markdown a la pantalla, p. ej. [Abrir Espacios Comunes](/amenities). Para el resto de preguntas generales u orientación no uses herramientas.
 
 Si el residente pregunta por el estado de un reclamo, caso o reporte hecho por chat, usa 'list_my_claims' cuando tengas unidad disponible y termina con:

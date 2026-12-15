@@ -5,7 +5,7 @@ import { HealthCoverageChange } from "./HealthCoverageChange";
 import { HealthPlanBenefits } from "./HealthPlanBenefits";
 import { useState } from "react";
 import { healthAnnualCost, parseAnnualCopaysClp } from "@/lib/health/annualCosts";
-import { healthClinicLabel, matchHealthClinicCoverage } from "@/lib/health/clinicCoverage";
+import { healthClinicLabel, matchHealthClinicCoverage, matchMarketClinicSheet } from "@/lib/health/clinicCoverage";
 import { healthMonthlyPriceDelta, type HealthReportedCoverage } from "@/lib/health/currentPlan";
 import { comparePublishedCoverage, publishedPercentage } from "@/lib/health/coverageComparison";
 import { isapreInfo } from "@/lib/health/rules";
@@ -216,7 +216,7 @@ export function HealthComparisonTable({ advice, situation, clinic, manualCoverag
                             <h4 className="break-words font-semibold cc-text-primary">{column.title}</h4>
                             {clinicLabel && <div className="space-y-1 rounded-lg border p-3" style={border}>
                                 <p className="text-xs font-semibold cc-text-primary">{clinicLabel}</p>
-                                <HealthClinicCoverageDetail evidence={matchHealthClinicCoverage(clinic, column.plan)} />
+                                <HealthClinicCoverageDetail evidence={matchMarketClinicSheet(clinic, column.plan)} />
                             </div>}
                             {column.plan && situation === "isapre" && !manualCoverage && column.key !== baseline?.key && (
                                 <HealthCoverageChange current={advice.current?.plan ?? null} candidate={column.plan} />

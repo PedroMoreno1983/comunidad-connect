@@ -1,4 +1,4 @@
-import { HEALTH_VERIFIED_CLINICS, matchHealthClinicCoverage } from './clinicCoverage';
+import { HEALTH_VERIFIED_CLINICS, matchMarketClinicSheet } from './clinicCoverage';
 import { HEALTH_MARKET_INSURERS, type HealthMarketPlan } from './market';
 
 function words(value: string) {
@@ -20,12 +20,12 @@ export function clinicLookup(plans: HealthMarketPlan[], period: string | null, s
         if (plan.period !== period || !plan.careMode || (code && plan.code !== code.trim().toUpperCase())) return [];
         const company = HEALTH_MARKET_INSURERS.find(item => item.code === plan.isapreCode);
         if (!company || (insurer && words(company.name).join('') !== words(insurer).join(''))) return [];
-        const evidence = matchHealthClinicCoverage(selected.id, { ...plan, careMode: plan.careMode });
+        const evidence = matchMarketClinicSheet(selected.id, { ...plan, careMode: plan.careMode });
         return evidence ? [{ isapre: company.name, ...evidence }] : [];
     });
     return {
-        period, selected, total: results.length, results: results.slice(0, 10),
-        message: results.length ? 'Cita ficha, página y período. Distingue grupos parciales, hospitalización y atención ambulatoria. Revisa condiciones y topes. Si hay más de diez resultados pide filtrar.'
+        period, selected, total: results.length, results: results.slice(0, 30),
+        message: results.length ? 'Cita ficha, página y período. Distingue grupos parciales, hospitalización y atención ambulatoria. Revisa condiciones y topes. Si hay más de treinta resultados pide filtrar.'
             : 'Sin ficha verificada para esta búsqueda en el catálogo activo. Confirma con la isapre. No implica exclusión.',
     };
 }
@@ -38,7 +38,7 @@ export function parseClinicQuestion(message: string) {
     const includes = (label: string) => text.includes(' ' + words(label).join(' ') + ' ');
     const sites = HEALTH_VERIFIED_CLINICS.filter(site => includes(site.label));
     const companies = HEALTH_MARKET_INSURERS.filter(company => includes(company.name));
-    const codes = message.toUpperCase().match(/\b[A-Z0-9]+(?:-[A-Z0-9]+)+\b/g) ?? [];
+    const codes = message.toUpperCase().match(/\b(?:[A-Z0-9]+(?:-[A-Z0-9]+)+|[A-Z]{2,8}\d{5,10})\b/g) ?? [];
     if (companies.length > 1 || codes.length > 1 || /\b(fonasa|urgencia|urgencias|ges|caec)\b/i.test(message)) return null;
     const precise = sites.filter(site => !sites.some(other => other !== site && other.label.startsWith(site.label + ' ')));
     if (precise.length > 1) return null;
@@ -56,7 +56,8 @@ export function clinicAnswer(plans: HealthMarketPlan[], period: string | null, q
     if (data.choices) return '¿Qué sede quieres revisar? ' + data.choices.map(item => item.label).join(' o ') + '.';
     const heading = '**' + data.selected.label + '** · Catálogo ' + (period ? period.slice(4) + '/' + period.slice(0, 4) : 'sin período disponible');
     if (!data.total) return heading + '\n\n' + data.message + ' ' + link;
-    const rows = data.results.slice(0, 4).map(row => {
+    const first = data.results.filter((row, index, all) => all.findIndex(item => item.isapreCode === row.isapreCode) === index);
+    const rows = [...first, ...data.results.filter(row => !first.includes(row))].slice(0, 4).map(row => {
         const hospital = row.hospitalPartialPct != null ? 'Solo algunas prestaciones hospitalarias ' + row.hospitalPartialPct + ' %'
             : row.hospitalAndMajorOutpatientPct == null ? 'Hospitalización sin confirmar'
             : (row.hospitalOnly ? 'Hospitalización ' : 'Hospitalización y cirugía mayor ambulatoria ') + row.hospitalAndMajorOutpatientPct + ' %';

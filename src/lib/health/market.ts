@@ -1,4 +1,4 @@
-import { HEALTH_CLINIC_EVIDENCE, readHealthClinicSelection, matchHealthClinicCoverage, healthClinicPlanKey } from './clinicCoverage';
+import { MARKET_CLINIC_SHEETS, readHealthClinicSelection, matchMarketClinicSheet, healthClinicPlanKey } from './clinicCoverage';
 import type { HealthCareMode } from '@/lib/types/health';
 import { normalizeHealthPlanName } from './catalogText';
 import { ISAPRES } from './rules';
@@ -89,7 +89,7 @@ function fold(value: string) {
 
 export function buildHealthMarketResponse(all: HealthMarketPlan[], period: string | null, filters: HealthMarketFilters): HealthMarketResponse {
     const insurerCounts = new Map(HEALTH_MARKET_INSURERS.map(({ code }) => [code, { code, total: 0, networkPlans: 0, documented: 0 }]));
-    const reviewed = new Set(HEALTH_CLINIC_EVIDENCE.filter(item => item.catalogPeriod === period)
+    const reviewed = new Set(MARKET_CLINIC_SHEETS.filter(item => item.catalogPeriod === period)
         .map(item => healthClinicPlanKey(item.isapreCode, item.planCode, item.catalogPeriod, item.careMode)));
     const query = fold(filters.q);
     const matching = all.filter(plan => {
@@ -101,7 +101,7 @@ export function buildHealthMarketResponse(all: HealthMarketPlan[], period: strin
                 if (reviewed.has(healthClinicPlanKey(plan.isapreCode, plan.code, plan.period, plan.careMode))) counts.documented++;
             }
         }
-        if (filters.clinic && (!plan.careMode || !matchHealthClinicCoverage(filters.clinic, { ...plan, careMode: plan.careMode }))) return false;
+        if (filters.clinic && (!plan.careMode || !matchMarketClinicSheet(filters.clinic, { ...plan, careMode: plan.careMode }))) return false;
         return (!filters.insurer || plan.isapreCode === filters.insurer) &&
             (!filters.region || plan.regions.includes(filters.region)) &&
             (!filters.mode || plan.careMode === filters.mode) &&
