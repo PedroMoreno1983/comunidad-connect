@@ -110,9 +110,14 @@ export const PLATFORM_SCREENS: readonly PlatformScreen[] = [
     { route: '/resident/servicios', title: 'Cuentas', module: 'Hogar', roles: ['resident'],
         does: 'Guarda cuentas de luz, agua, gas, internet, TAG y celular. Lee el vencimiento de la boleta y paga en el portal de la empresa.',
         keywords: ['luz', 'agua', 'gas', 'internet', 'autopista', 'tag', 'celular', 'cuenta de la luz', 'pagar luz', 'enel', 'cge', 'aguas andinas', 'metrogas', 'numero de cliente', 'vencimiento'] },
+    { route: '/resident/ahorro', title: 'Mi ahorro familiar', module: 'Hogar', roles: ['resident'],
+        does: 'Revisa el balance mensual de tus compras y configura comparaciones semanales en este dispositivo.',
+        steps: ['Elige una lista guardada y tus preferencias', 'Compara y comprueba el despacho', 'Después de comprar, registra el monto pagado'],
+        keywords: ['ahorro familiar', 'presupuesto familiar', 'mi ahorro', 'ahorro del mes'] },
     { route: '/resident/salud', title: 'Mi plan de salud', module: 'Hogar', roles: ['resident'],
         does: 'Compara tu isapre con los planes en venta, Fonasa y Fonasa con seguro complementario (datos de la Superintendencia). Explica GES, CAEC y cómo cambiarse.',
-        keywords: ['isapre', 'fonasa', 'plan de salud', 'seguro complementario', 'seguro de salud', 'ges', 'caec', 'cargas', '7%', 'cambiarme de isapre', 'banmedica', 'colmena', 'consalud', 'cruz blanca', 'vida tres', 'nueva masvida', 'esencial'] },
+        steps: ['Abre Mi plan de salud en privado', 'Busca tu plan o elige Ingresar datos de mi cartola', 'Compara el costo anual, los copagos y la cobertura verificada por clínica'],
+        keywords: ['salud', 'planes de salud', 'isapre', 'fonasa', 'plan de salud', 'seguro complementario', 'seguro de salud', 'ges', 'caec', 'cargas', '7%', 'cambiarme de isapre', 'banmedica', 'colmena', 'consalud', 'cruz blanca', 'vida tres', 'nueva masvida', 'esencial'] },
     { route: '/embarcaciones', title: 'Embarcaciones', module: 'Hogar', roles: ['resident', 'admin'],
         does: 'Registro de lanchas, botes, kayaks y motos de agua por casa, en comunidades junto a un lago.',
         keywords: ['embarcacion', 'lancha', 'bote', 'kayak', 'moto de agua', 'muelle', 'matricula', 'lago'] },
@@ -141,11 +146,12 @@ export const PLATFORM_SCREENS: readonly PlatformScreen[] = [
         steps: ['Abre Marketplace', '"Publicar producto": título, categoría, estado, precio y fotos', 'Gestiona tus avisos en "Mis Publicaciones"'],
         keywords: ['vender', 'comprar', 'marketplace', 'publicar producto', 'permuta', 'trueque', 'aviso de venta'] },
     { route: '/resident/supermercado', title: 'Supermercado', module: 'Supermercado', roles: ['resident'],
-        does: 'Elegir tienda (Jumbo, Santa Isabel, Líder, Unimarc o aCuenta), buscar con foto y precio y armar el carro.',
+        does: 'Elegir tienda (Jumbo, Santa Isabel, Líder, Unimarc, Tottus o aCuenta), buscar con foto y precio y armar el carro.',
         steps: ['Elige la tienda', 'Busca productos y agrégalos al carro', 'Opcional: compara con otras cadenas', 'Abre el carro en el sitio de la tienda para pagar allá'],
-        keywords: ['supermercado', 'compras', 'carro', 'jumbo', 'lider', 'unimarc', 'santa isabel', 'acuenta', 'lista de compras'] },
+        keywords: ['supermercado', 'tottus', 'compras', 'carro', 'jumbo', 'lider', 'unimarc', 'santa isabel', 'acuenta', 'lista de compras'] },
     { route: '/resident/supermercado/comparador', title: 'Comparador de supermercados', module: 'Supermercado', roles: ['resident'],
         does: 'Comparar tu carro entre las cadenas que elijas, producto por producto.',
+        steps: ['Selecciona las cadenas', 'Revisa equivalencias, faltantes y despacho', 'Confirma el total en la tienda'],
         keywords: ['comparar precios', 'comparador', 'mas barato', 'precio'] },
     { route: '/convivencia', title: 'Convivencia', module: 'Convivencia', roles: ['resident'],
         does: 'Mediación CNV, Banco de Tiempo, Abasto Comunitario, Plaza Social y Apoyo Mutuo.',
@@ -364,15 +370,30 @@ export function staticPlatformRoutes(): string[] {
 }
 
 /** Busca las pantallas más relevantes para una pregunta, filtradas por rol. */
+export function isGroceryQuestion(message: string) {
+    const text = normalize(message).trim();
+    return /\b(supermercados?|tottus|jumbo|unimarc|acuenta)\b/.test(text)
+        || /\b(el|al|del|mi|un|de)\s+super\b/.test(text) || /^super[?!.]*$/.test(text);
+}
+
 export function searchPlatformMap(query: string, role: string | null | undefined, limit = 3): PlatformScreen[] {
     const qStems = [...new Set(stems(query))];
     if (qStems.length === 0) return [];
+    const text = normalize(query);
+    const health = /\b(isapres?|fonasa|salud|copagos?|caec)\b/.test(text);
+    const groceries = isGroceryQuestion(text);
+    if (role === 'resident' && /\bcartola\b/.test(text) && !health && !groceries
+        && !/\b(gastos?|comunes?|pagos?|deudas?|banco|cobros?)\b/.test(text)) {
+        return PLATFORM_SCREENS.filter(screen => ['/expenses','/resident/salud'].includes(screen.route)).slice(0,limit);
+    }
     const scored = PLATFORM_SCREENS
         // Quien pregunta ya tiene sesión: las pantallas solo públicas (login, registro) no son respuesta.
         .filter(screen => isScreenVisibleFor(screen, role) && !screen.route.includes('[')
             && !screen.roles.every(r => r === 'public'))
         .map(screen => {
             let score = 0;
+            if (health && screen.route === '/resident/salud') score += 18;
+            if (groceries && screen.route === '/resident/supermercado') score += 12;
             for (const kw of screen.keywords) {
                 const parts = stems(kw);
                 if (parts.length > 1) {
@@ -434,6 +455,8 @@ export function platformGuide(query: string, role: string | null | undefined, cu
             pasos: screen.steps ?? [],
             ...(screen.roles.includes('committee') && !screen.roles.includes('resident') && role !== 'admin' ? { solo_comite: true } : {}),
         })),
+        ...(matches.some(m => m.route === '/expenses') && matches.some(m => m.route === '/resident/salud') && /cartola/i.test(query) && !/isapre|fonasa|salud/i.test(query)
+            ? {nota: 'Pregunta si se refiere a la cartola de salud o a la de gastos comunes antes de abrir una pantalla.'} : {}),
         ...(matches.length === 0 ? { nota: 'No hay una pantalla para eso en el perfil de esta persona. Dilo con honestidad y ofrece la más cercana o pedirle a Administración.' } : {}),
     };
 }

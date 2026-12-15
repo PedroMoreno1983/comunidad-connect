@@ -1,5 +1,6 @@
 "use client";
 
+import { readStatement } from "@/lib/health/statement";
 import { HealthClinicPicker } from "./HealthClinicCoverage";
 import { HealthGoalPicker, healthGoalResultCopy } from "./HealthGoalPicker";
 import { HealthMarketCatalog } from "./HealthMarketCatalog";
@@ -38,6 +39,40 @@ export function HealthAdvisor() {
     const [compareError, setCompareError] = useState("");
     const [planResults, setPlanResults] = useState<HealthPlanSearchResult[]>([]);
     const [plan, setPlan] = useState<Pick<HealthPlanSearchResult, "isapreCode" | "code" | "name"> | null>(null);
+    const pdfController = useRef<AbortController | null>(null);
+    const [pdfState, setPdfState] = useState<'idle' | 'loading' | 'failed'>('idle');
+    useEffect(() => () => pdfController.current?.abort(), []);
+    function resetReading() {
+        pdfController.current?.abort();
+        pdfController.current = null;
+        setReading(null);
+        setPdfState('idle');
+    }
+    async function previewPdf(file: File) {
+        resetReading();
+        const controller = new AbortController();
+        pdfController.current = controller;
+        setPdfState('loading');
+        const timer = window.setTimeout(() => {
+            if (pdfController.current === controller) {
+                controller.abort();
+                setPdfState('failed');
+            }
+        }, 20000);
+        try {
+            const { readStatementPdf } = await import('@/lib/health/statementPdf');
+            const preview = await readStatementPdf(file, controller.signal);
+            if (!controller.signal.aborted) {
+                setReading(preview);
+                setPdfState('idle');
+            }
+        } catch {
+            if (!controller.signal.aborted) setPdfState('failed');
+        } finally {
+            window.clearTimeout(timer);
+        }
+    }
+    const [reading, setReading] = useState<ReturnType<typeof readStatement> | null>(null);
     const [manual, setManual] = useState(false);
     const [ambulatory, setAmbulatory] = useState("");
     const [hospital, setHospital] = useState("");
@@ -152,6 +187,7 @@ export function HealthAdvisor() {
 
     function switchManual(next: boolean) {
         clearComparison();
+        resetReading();
         setManual(next);
         setPlan(null);
         setPlanQuery("");
@@ -196,12 +232,12 @@ export function HealthAdvisor() {
 
             <HealthMarketCatalog clinic={clinic} onUseAsCurrent={useCatalogPlan} />
 
-            <form onSubmit={compare} aria-labelledby="comparar-mi-plan" className="space-y-6 rounded-2xl border p-5" style={{ borderColor: "var(--cc-line)", background: "var(--cc-paper)" }}>
+            <form onChange={clearComparison} onSubmit={compare} aria-labelledby="comparar-mi-plan" className="space-y-6 rounded-2xl border p-5" style={{ borderColor: "var(--cc-line)", background: "var(--cc-paper)" }}>
                 <div className="space-y-1">
                     <h2 id="comparar-mi-plan" ref={compareTitle} tabIndex={-1} className="scroll-mt-6 text-xl font-semibold cc-text-primary">Compara con tu plan actual</h2>
                     <p className="text-sm cc-text-secondary">Indica qué plan tienes y lo que pagas para buscar alternativas en tu región. Si no encuentras tu plan, usa el valor y los porcentajes de tu cartola.</p>
                 </div>
-                <HealthGoalPicker goal={goal} onGoal={setGoal} clinic={clinic} onClinic={setClinic} manual={useManual} />
+                <HealthGoalPicker goal={goal} onGoal={next => { clearComparison(); setGoal(next); }} clinic={clinic} onClinic={next => { clearComparison(); setClinic(next); }} manual={useManual} />
                 <fieldset className="space-y-3">
                     <legend className="font-semibold cc-text-primary">¿Dónde estás hoy?</legend>
                     <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Sistema de salud actual">
@@ -210,6 +246,7 @@ export function HealthAdvisor() {
                                 if (situation === value) return;
                                 clearComparison();
                                 if (value === "isapre" && manual && goal === "coverage") setGoal("balanced");
+                                resetReading();
                                 setSituation(value);
                             }}
                                 className="rounded-full border px-3 py-1.5 text-sm"
@@ -228,13 +265,44 @@ export function HealthAdvisor() {
                             </label>}
                             {useManual ? <div className="space-y-1 rounded-lg border p-2" style={fieldStyle}>
                                 <h3 ref={manualTitle} tabIndex={-1} className="text-sm font-semibold cc-text-primary">Mi plan según mi cartola</h3>
+                                <details className="text-sm cc-text-secondary" onToggle={e => { if (!e.currentTarget.open) resetReading(); }}>
+                                    <summary className="cursor-pointer py-2 underline">Leer mi cartola en este dispositivo</summary>
+                                    <p>Al seleccionar un PDF o pegar texto autorizas la lectura en este navegador. El archivo y su texto no se suben ni se guardan. Al comparar se envía el precio al cálculo privado, sin los porcentajes ni el documento.</p>
+                                    <label className="block py-2">PDF con texto, sin clave, hasta 8 MB y 20 páginas
+                                        <input type="file" accept="application/pdf,.pdf" className="mt-2 block w-full text-xs" onChange={event => {
+                                            const file = event.currentTarget.files?.[0];
+                                            event.currentTarget.value = "";
+                                            if (file) void previewPdf(file);
+                                        }} />
+                                    </label>
+                                    {pdfState === 'loading' && <p role="status">Leyendo el PDF en tu dispositivo…</p>}
+                                    {pdfState === 'failed' && <p role="alert">No pudimos leer el PDF. Revisa el formato y los límites o pega solo las líneas de precio y cobertura.</p>}
+                                    <p>También puedes pegar las líneas de precio mensual y cobertura, sin RUT ni diagnósticos.</p>
+                                    <textarea aria-label="Pegar texto de cartola" autoComplete="off" spellCheck={false} value="" onChange={() => undefined}
+                                        className="mt-2 w-full rounded-lg border p-2" placeholder="Precio mensual: 4,85 UF"
+                                        onPaste={e => {
+                                            e.preventDefault();
+                                            resetReading();
+                                            const text = e.clipboardData.getData("text/plain");
+                                            setReading(readStatement(text.length <= 30000 ? text : ""));
+                                        }} />
+                                    {reading && (reading.price || reading.ambulatory || reading.hospital ? <>
+                                        <p role="status">Precio mensual {reading.price ? reading.price + " " + reading.unit : "sin dato"} · Ambulatoria {reading.ambulatory ? reading.ambulatory + "%" : "sin dato"} · Hospitalaria {reading.hospital ? reading.hospital + "%" : "sin dato"}</p>
+                                        <button type="button" className="py-2 font-semibold underline" onClick={() => {
+                                            clearComparison();
+                                            setCurrentPrice(reading.price); setCurrentUnit(reading.unit);
+                                            setHospital(reading.hospital); setAmbulatory(reading.ambulatory);
+                                            resetReading();
+                                        }}>Reemplazar los tres campos y revisar</button>
+                                    </> : <p role="alert">No encontré valores únicos con etiqueta. Escríbelos manualmente.</p>)}
+                                </details>
                                 <button type="button" className="min-h-9 text-xs underline cc-text-primary" onClick={() => switchManual(false)}>Volver a buscar en el catálogo</button>
                             </div> : <div className="relative space-y-1 text-xs cc-text-secondary">
                                 <label htmlFor="health-plan">Código o nombre del plan (en tu cartola)</label>
                                 {plan ? (
                                     <div className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm" style={fieldStyle}>
                                         <span className="min-w-0 truncate cc-text-primary"><span className="font-mono">{plan.code}</span> · {plan.name}</span>
-                                        <button type="button" className="shrink-0 underline" onClick={() => { setPlan(null); setPlanQuery(""); }}>Cambiar</button>
+                                        <button type="button" className="shrink-0 underline" onClick={() => { clearComparison(); setPlan(null); setPlanQuery(""); }}>Cambiar</button>
                                     </div>
                                 ) : (
                                     <div className="relative">

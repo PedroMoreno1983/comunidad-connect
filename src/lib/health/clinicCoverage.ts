@@ -2,12 +2,13 @@ import {
     HEALTH_CLINIC_BRANCHES, type HealthClinicCoverageEvidence, type HealthClinicId,
     type HealthClinicSelection, type HealthPlan,
 } from '../types/health';
+import { octoberEvidence } from './clinicEvidence/october2026';
 import { consaludClinicEvidence } from './clinicEvidence/consalud';
 import imported from './clinicEvidence/imported.json';
 import { consaludAnnexEvidence } from './clinicEvidence/consaludAnnex';
 
 export const HEALTH_IMPORTED_CLINICS: Readonly<Partial<Record<HealthClinicId, string>>> = imported.branches;
-export const HEALTH_CURATED_CLINIC_EVIDENCE = [...consaludClinicEvidence, ...consaludAnnexEvidence];
+export const HEALTH_CURATED_CLINIC_EVIDENCE = [...consaludClinicEvidence, ...consaludAnnexEvidence, ...octoberEvidence];
 // JSON is emitted by the validated offline importer, then reviewed in version control.
 export const HEALTH_CLINIC_EVIDENCE: readonly HealthClinicCoverageEvidence[] = [
     ...HEALTH_CURATED_CLINIC_EVIDENCE, ...(imported.evidence as HealthClinicCoverageEvidence[]),
@@ -23,7 +24,7 @@ export const HEALTH_VERIFIED_CLINICS = [...new Set(evidence.map(item => item.cli
 
 export const HEALTH_CLINIC_EVIDENCE_STATS = {
     branches: HEALTH_VERIFIED_CLINICS.length,
-    plans: new Set(evidence.map(item => healthClinicPlanKey(item.isapreCode, item.planCode, item.catalogPeriod, item.careMode))).size,
+    plans: new Set(evidence.map(item => JSON.stringify([item.isapreCode, item.planCode]))).size,
     insurers: new Set(evidence.map(item => item.isapreCode)).size,
 };
 
@@ -44,13 +45,22 @@ for (const item of evidence) {
 }
 
 export function healthClinicEvidenceFor(selection: HealthClinicSelection): ReadonlyArray<HealthClinicCoverageEvidence> {
-    return selection === '' || selection === 'other' ? [] : byClinic.get(selection) ?? [];
+    if (selection === '' || selection === 'other') return [];
+    // El explorador muestra cada plan una vez. El cálculo de una cotización
+    // sigue usando el corte exacto del catálogo y conserva el histórico.
+    const latest = new Map<string, HealthClinicCoverageEvidence>();
+    for (const row of byClinic.get(selection) ?? []) {
+        const key = JSON.stringify([row.isapreCode, row.planCode, row.careMode]);
+        const previous = latest.get(key);
+        if (!previous || previous.catalogPeriod < row.catalogPeriod) latest.set(key, row);
+    }
+    return [...latest.values()];
 }
 
 /** Coverage is only identified by the exact clinic, insurer, plan code, period, and network. */
 export function matchHealthClinicCoverage(selection: HealthClinicSelection, plan: Pick<HealthPlan, 'isapreCode' | 'code' | 'period' | 'careMode'> | null): HealthClinicCoverageEvidence | null {
-    if (!plan) return null;
-    return healthClinicEvidenceFor(selection).find(item =>
+    if (!plan || selection === '' || selection === 'other') return null;
+    return byClinic.get(selection)?.find(item =>
         item.isapreCode === plan.isapreCode && item.planCode === plan.code &&
         item.catalogPeriod === plan.period && item.careMode === plan.careMode,
     ) ?? null;

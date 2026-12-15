@@ -409,6 +409,7 @@ export default function SupermarketPage() {
         <p className="text-xs font-bold uppercase tracking-[0.16em]" style={{ color: 'var(--cc-copper)' }}>Supermercado</p>
         <h1 className="mt-2 text-3xl font-bold cc-text-primary">Compra en tu supermercado</h1>
         <p className="mt-2 max-w-3xl text-sm cc-text-secondary">Elige la tienda, arma tu carro con productos y precios de su catálogo y, si quieres, compáralo antes de ir a comprar.</p>
+        <Link href="/resident/ahorro" className="mt-2 inline-block text-sm font-semibold underline cc-text-primary">Comparar con despacho y revisar mi ahorro familiar</Link>
       </header>
 
       <section className="rounded-2xl border p-5" style={{ borderColor: 'var(--cc-line)', background: 'var(--cc-paper)' }}>

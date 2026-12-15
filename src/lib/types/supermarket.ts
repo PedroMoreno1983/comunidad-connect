@@ -595,3 +595,32 @@ export interface BasketDecisionProps extends BasketDecisionSnapshot {
 export type BasketDecisionRevision =
   | { status: 'initial' | 'unchanged' | 'unavailable' | 'restored' }
   | { status: 'changed'; beforeTotal?: number; afterTotal: number; ordersChanged: boolean };
+
+export interface FamilyPreferences {
+  listId: string;
+  maxStores: number;
+  brands: string;
+  weekly: boolean;
+  threshold: number;
+}
+export interface FamilyQuote {
+  total: number;
+  delivery: number;
+  estimated: boolean;
+  baseline: number | null;
+  savings: number | null;
+  missing: string[];
+  exact: boolean;
+  stores: { name: string; total: number; link: string | null; products: { producto: string; cantidad: number; total: number }[] }[];
+}
+export interface FamilyPurchase {
+  id: string;
+  day: string;
+  reference: number;
+  paid: number;
+}
+export interface FamilyMemory {
+  preferences: FamilyPreferences;
+  purchases: FamilyPurchase[];
+  last?: { timestamp: number; total: number; version: string };
+}

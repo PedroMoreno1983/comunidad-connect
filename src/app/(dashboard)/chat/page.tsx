@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect, type ClipboardEvent, type DragEvent } from "react";
 import Image from "next/image";
 import { Bot, Send, Sparkles, Calendar, DollarSign, Loader2, ArrowRight, ShieldCheck, Check, XCircle, MessageCircle, Paperclip, X, Plus, PanelLeft, ShoppingCart, Wrench, Store, FileText, ImageIcon, Upload } from "lucide-react";
+import { familyScope, loadFamily, shoppingDraft } from "@/lib/supermarket/family";
 import { useAuth } from "@/lib/authContext";
 import { getApiUrl } from "@/lib/config";
 import confetti from "canvas-confetti";
@@ -773,9 +774,18 @@ export default function CoCoChatPage() {
                         </p>
                     )}
                     {/* Suggestion Chips */}
-                    {msgs.length <= 2 && (
+                    {(msgs.length <= 2 || user?.role === 'resident') && (
                         <div className="flex flex-wrap gap-2 justify-center">
-                            {chips.map(chip => {
+                            {user?.role === 'resident' && <button type="button"
+                                className={`rounded-full border px-4 py-2.5 text-xs font-semibold ${surface} ${muted}`}
+                                disabled={!!input.trim() || loading || historyLoading || hasUnresolvedPending}
+                                onClick={() => {
+                                    try {
+                                        const saved = loadFamily(localStorage.getItem(familyScope(user.id, user.communityId)));
+                                        setInput(shoppingDraft(saved?.preferences));
+                                    } catch { setInput(shoppingDraft()); }
+                                }}>Preparar comparación con mis preferencias</button>}
+                            {msgs.length <= 2 && chips.map(chip => {
                                 const Icon = chip.icon;
                                 return (
                                     <button

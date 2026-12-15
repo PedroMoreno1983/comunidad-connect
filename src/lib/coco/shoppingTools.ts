@@ -1,6 +1,7 @@
 import 'server-only';
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { foldAccents } from '@/lib/supermarket/text';
 import { SUPERMARKET_STORES } from '@/lib/supermarket/basket';
 import { DEFAULT_DELIVERY_FEE_ESTIMATE, DEFAULT_MAX_STORES, MAX_STORES_LIMIT, mentionsAvoided, optimizeBasket } from '@/lib/supermarket/basketOptimizer';
 import { comparePersistedSupermarkets, fetchSupermarketStorePolicies } from '@/lib/supermarket/catalog';
@@ -96,7 +97,9 @@ export async function compareShoppingListForUser(
             faltan: basket.missingTerms.length,
         })),
         enlace: list.id ? `${linkBase}${supermarketListLink(list.id, best.store)}` : null,
-        como_seguir: list.id
+        como_seguir: !best.complete
+            ? 'Muestra el subtotal y los faltantes. No prometas ahorro ni que alcance el presupuesto.'
+            : list.id
             ? 'Muestra el enlace como [Abrir carro en <tienda>](enlace): ahí la lista queda cargada y el botón "Abrir carro" la pasa a la tienda. El pago se hace en el sitio del supermercado.'
             : 'La lista no está guardada: ofrécele guardarla (save_shopping_list) para darle el enlace que abre el carro.',
         nota: 'Precios del catálogo de la plataforma; el total final lo confirma la tienda al abrir el carro.',
@@ -138,9 +141,10 @@ export async function optimizeShoppingListForUser(
     communityId: string | undefined,
     input: {
         list_id?: unknown; body?: unknown; max_stores?: unknown; budget?: unknown;
-        avoid?: unknown; stores?: unknown; delivery_fee?: unknown; scale?: unknown;
+        brands?: unknown; avoid?: unknown; stores?: unknown; delivery_fee?: unknown; scale?: unknown;
     },
     linkBase = '',
+    source: 'coco' | 'panel' = 'coco',
 ) {
     const list = await resolveList(admin, userId, input);
     if (!list) return { error: 'No encontré una lista. Dime los productos o guárdala primero con save_shopping_list.' };
@@ -156,9 +160,10 @@ export async function optimizeShoppingListForUser(
     }
     const terms = items.map(item => item.term);
     const avoid = textList(input.avoid);
-    const wantedStores = textList(input.stores).map(name => name.toLowerCase());
+    const brands = textList(input.brands).map(foldAccents);
+    const wantedStores = textList(input.stores).map(foldAccents);
     const allowedStores = wantedStores.length
-        ? SUPERMARKET_STORES.filter(store => wantedStores.some(name => store.toLowerCase().includes(name) || name.includes(store.toLowerCase())))
+        ? SUPERMARKET_STORES.filter(store => wantedStores.some(name => foldAccents(store) === name))
         : undefined;
     if (wantedStores.length && !allowedStores?.length) {
         return { error: `No reconozco esas tiendas. Puedo comparar en: ${SUPERMARKET_STORES.join(', ')}.` };
@@ -176,6 +181,15 @@ export async function optimizeShoppingListForUser(
         const options: Array<SupermarketSearchCandidate & { store: string }> = [];
         for (const basket of comparisons) {
             const chosen = basket.items.find(item => item.requestedTerm === term);
+            if (brands.length) {
+                const branded = [chosen, ...(alternativesByTerm[term] ?? []).filter(c => c.store === basket.store)]
+                    .find(c => c && c.brand && brands.includes(foldAccents(c.brand)) && !mentionsAvoided(c.name, avoid)
+                        && (basket.store !== 'Lider' || (c.sku && c.offerId)));
+                if (branded) {
+                    options.push({ ...branded, store: basket.store });
+                    continue;
+                }
+            }
             if (chosen && !mentionsAvoided(chosen.name, avoid)) {
                 options.push({ ...chosen, store: basket.store });
                 continue;
@@ -215,12 +229,13 @@ export async function optimizeShoppingListForUser(
         return { error: 'No encontré precios vigentes para esos productos con esas condiciones. Prueba con nombres más simples o menos restricciones.' };
     }
 
-    const split = plan.stores.length > 1;
+    const split = plan.stores.length > 1 || plan.status !== 'complete';
     const link = (store: string, terms: string[]) => (
         list.id ? `${linkBase}${supermarketListLink(list.id, store, split ? terms : undefined)}` : null
     );
-    const deliveryEstimated = plan.stores.some(store => store.deliveryEstimated);
-    await recordOptimization(admin, {
+    const deliveryEstimated = plan.stores.some(store => store.deliveryEstimated)
+        || Boolean(result.bestSingleStore?.stores.some(store => store.deliveryEstimated));
+    if (source === 'coco') await recordOptimization(admin, {
         user_id: userId,
         community_id: communityId && UUID.test(communityId) ? communityId : null,
         requested_count: items.length,
@@ -252,6 +267,7 @@ export async function optimizeShoppingListForUser(
         total: plan.total,
         total_productos: plan.itemsTotal,
         total_despacho: plan.deliveryTotal,
+        despacho_estimado: deliveryEstimated,
         compras: plan.stores.map(store => ({
             tienda: store.store,
             subtotal: store.subtotal,
@@ -260,7 +276,7 @@ export async function optimizeShoppingListForUser(
             pedido_minimo: store.minimumOrder ?? null,
             total: store.total,
             enlace: link(store.store, store.items.map(item => item.requestedTerm)),
-            productos: store.items.slice(0, 25).map(item => ({
+            productos: (source === 'coco' ? store.items.slice(0, 25) : store.items).map(item => ({
                 pedido: item.requestedTerm,
                 producto: item.name,
                 cantidad: item.quantity,
@@ -282,10 +298,12 @@ export async function optimizeShoppingListForUser(
         } : null,
         optimo_demostrado: result.provenOptimal,
         tiendas_maximas: Math.min(MAX_STORES_LIMIT, Math.max(1, maxStores)),
-        como_seguir: list.id
+        como_seguir: plan.status !== 'complete'
+            ? 'Muestra el subtotal y los faltantes. No prometas ahorro ni que alcance el presupuesto.'
+            : list.id
             ? 'Muestra cada tienda con su total y sus productos, el ahorro contra la mejor tienda única y lo que no se encontró. Termina con un enlace [Abrir carro en <tienda>](enlace) por tienda: cada uno carga solo los productos de esa tienda. El pago se hace en el sitio del supermercado; nunca digas que ya compraste.'
             : 'La lista no está guardada: ofrécele guardarla (save_shopping_list) para darle los enlaces que abren el carro.',
-        nota: `Precios del catálogo de la plataforma; el total final lo confirma la tienda. ${deliveryEstimated ? `El despacho de alguna tienda es un estimado de $${(deliveryOverride ?? DEFAULT_DELIVERY_FEE_ESTIMATE).toLocaleString('es-CL')} por tienda: si la persona sabe cuánto le cobran, vuelve a calcular con delivery_fee.` : ''}`.trim(),
+        nota: `Precios del catálogo de la plataforma; el total final lo confirma la tienda. ${deliveryEstimated ? `El despacho de alguna tienda en la comparación es un estimado de $${(deliveryOverride ?? DEFAULT_DELIVERY_FEE_ESTIMATE).toLocaleString('es-CL')} por tienda: si la persona sabe cuánto le cobran, vuelve a calcular con delivery_fee.` : ''}`.trim(),
     };
 }
 

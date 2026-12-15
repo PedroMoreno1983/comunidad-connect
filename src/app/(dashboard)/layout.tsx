@@ -79,6 +79,7 @@ function DashboardShell({
             '/marketing/reels': 'Reels Agent',
             '/marketplace': 'Marketplace',
             '/resident/servicios': 'Cuentas',
+            '/resident/ahorro': 'Mi ahorro familiar',
             '/resident/salud': 'Mi plan de salud',
             '/resident/supermercado': 'Supermercado y Compras Grupales',
             '/amenities': 'Reservas de Instalaciones',

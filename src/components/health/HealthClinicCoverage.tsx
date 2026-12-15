@@ -74,7 +74,7 @@ function ClinicPlans({ selection }: { selection: HealthClinicSelection }) {
     return (
         <div className="space-y-2">
             <p role="status" className="text-sm font-semibold cc-text-primary">{entries.length === 1 ? "1 plan documentado" : `${entries.length} planes documentados`} para {healthClinicLabel(selection)}.</p>
-            <p className="text-xs cc-text-secondary">Solo mostramos cruces con ficha revisada. Confirma si el plan sigue disponible para contratar.</p>
+            <p className="text-xs cc-text-secondary">Mostramos la última ficha revisada de cada plan. Los períodos pueden variar. Confirma si el plan sigue disponible para contratar.</p>
             <ol className="space-y-2">
                 {entries.slice(0, limit).map(entry => (
                     <li key={`${entry.isapreCode}:${entry.planCode}:${entry.catalogPeriod}:${entry.careMode}`} className="min-w-0 rounded-xl border p-3" style={border}>
@@ -82,6 +82,7 @@ function ClinicPlans({ selection }: { selection: HealthClinicSelection }) {
                             <div className="min-w-0">
                                 <p className="text-xs cc-text-tertiary">{isapreInfo(entry.isapreCode)?.name}</p>
                                 <h3 className="break-words text-sm font-semibold cc-text-primary">{entry.planName}</h3>
+                                <p className="text-xs cc-text-secondary">Corte {entry.catalogPeriod.slice(4)}/{entry.catalogPeriod.slice(0,4)} · {entry.planCode}</p>
                             </div>
                             <dl className="flex flex-wrap gap-x-4 gap-y-1 text-sm cc-text-primary">
                                 <div><dt className="text-xs cc-text-secondary">Hospitalización</dt><dd className="font-semibold">{hospitalRate(entry)}</dd></div>

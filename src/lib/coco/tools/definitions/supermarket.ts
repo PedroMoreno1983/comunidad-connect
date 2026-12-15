@@ -37,6 +37,7 @@ export const SUPERMARKET_TOOL_DEFINITIONS = [
                 body: { type: 'string', description: 'Productos y cantidades, si aún no la guardó.' },
                 max_stores: { type: 'integer', description: 'Máximo de supermercados entre los que repartir la compra (1 a 4). Por defecto 2.' },
                 budget: { type: 'integer', description: 'Presupuesto total en pesos, si lo dio.' },
+                brands: { type: 'string', description: 'Marcas preferidas, separadas por comas. Se priorizan dentro de cada tienda si hay equivalentes. Si no hay, se permite otra marca.' },
                 avoid: { type: 'string', description: 'Ingredientes o atributos a evitar, separados por comas: "azúcar", "lactosa". Un producto que dice "sin azúcar" no se excluye por "azúcar".' },
                 stores: { type: 'string', description: 'Solo estos supermercados, separados por comas, si los pidió.' },
                 delivery_fee: { type: 'integer', description: 'Costo de despacho por tienda en pesos, si el usuario lo sabe. Sin él se usa un estimado.' },
