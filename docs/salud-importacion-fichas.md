@@ -70,6 +70,10 @@ Usar el período y batch del informe. Los enlaces pueden cambiar. Comparar el SH
 
 ## Copias comerciales de referencia
 
-El informe mantiene externalCopies separado de las fuentes primarias. Cada semana se consultan hasta ocho códigos preferentes por isapre del índice público de CotizadorSalud para las seis isapres sin fichas directas. Se exige que el PDF contenga el código exacto en la portada. Los documentos candidatos no se publican automáticamente.
+El informe mantiene externalCopies separado de las fuentes primarias. Cada semana se consultan hasta ocho códigos preferentes pendientes por isapre y, si hay cupo, se vuelve a comprobar una ficha ya revisada por isapre del índice público de CotizadorSalud para las seis isapres sin fichas directas. Se exige que el PDF contenga el código exacto en la portada. Los documentos candidatos no se publican automáticamente.
 
 En commercial.ts se transcriben solo los grupos de hospitalización y consulta médica de la primera página revisada. Se registra la huella SHA-256 de cada copia, la modalidad y el período del catálogo donde aparece el plan. La vigencia contractual se debe confirmar con la isapre. No se infieren sedes de INDISA ni porcentajes ambulatorios de centros de la misma red. No usar esas filas para ordenar recomendaciones de ahorro ni admitir esos dominios en el importador oficial. Al conseguir una fuente primaria para la misma sede y el mismo corte, retirar el duplicado externo.
+
+El lote 49634874219 contenía 48 códigos distintos. Se cruzaron con los archivos de septiembre y octubre de 2026. Se eligió septiembre para los 42 planes presentes en el catálogo activo y octubre para los otros seis de Vida Tres. Se revisaron además trece documentos de septiembre. Las fichas PPV25 distinguen dos grupos hospitalarios y se muestran como parciales. Un porcentaje ausente queda sin confirmar.
+
+La tarea semanal contrasta las huellas de commercial.ts por isapre y código. Las copias idénticas suman en unchanged y no entran a la cola. Una huella distinta genera un aviso y se conserva la huella anterior en previousSha256. Revisar el nuevo documento antes de actualizar la evidencia. El estado new señala códigos que aún no tienen copia comercial revisada.
