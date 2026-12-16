@@ -105,17 +105,34 @@ export type AiTaskName = keyof typeof AI_TASKS;
 
 /**
  * Modelos por nivel. IDs exactos: no llevan sufijo de fecha.
- * Precios por millón de tokens al 2026-08-03, entrada/salida:
+ * Precios por millón de tokens al 2026-12-16, entrada/salida:
  *   deepseek-v4-flash  $0.14 / $0.28
- *   claude-haiku-4-5   $1.00 / $5.00
- *   claude-sonnet-5    $3.00 / $15.00
- *   claude-opus-5      $5.00 / $25.00
+ *   claude-haiku-5-5   $0.10 / $0.50   (Haiku 4.5 costaba $1 / $5: 10× más)
+ *   claude-sonnet-5    $2.00 / $10.00
+ *   claude-opus-5-5    $4.00 / $20.00  (Opus 5 costaba $5 / $25)
  */
 const ANTHROPIC_BY_COMPLEXITY: Record<AiTaskComplexity, string> = {
-    light: 'claude-haiku-4-5',
+    light: 'claude-haiku-5-5',
     standard: 'claude-sonnet-5',
-    deep: 'claude-opus-5',
+    deep: 'claude-opus-5-5',
 };
+
+/**
+ * Lo que cambia en la petición según el modelo, para los llamados cortos.
+ *
+ * Haiku 5.5 piensa por defecto (effort medium) y el pensamiento cuenta contra
+ * max_tokens: con los topes de 500-700 de los llamados livianos, la respuesta
+ * podía llegar vacía. Apagado sí lo acepta (hasta effort high). Haiku 4.5 y
+ * Sonnet 5 no necesitan nada. Opus 5.5 no deja apagarlo: se baja el esfuerzo.
+ */
+export function anthropicCallOptions(model: string): {
+    thinking?: { type: 'disabled' };
+    output_config?: { effort: 'low' };
+} {
+    if (/haiku-5/.test(model)) return { thinking: { type: 'disabled' } };
+    if (/opus-5-5/.test(model)) return { output_config: { effort: 'low' } };
+    return {};
+}
 
 const DEEPSEEK_LIGHT_MODEL = 'deepseek-v4-flash';
 
