@@ -2,7 +2,7 @@ import 'server-only';
 
 import Anthropic from '@anthropic-ai/sdk';
 import { enforceAiBudget, estimateTokensFromText, recordAiUsage } from '@/lib/ai/budget';
-import { anthropicModelFor } from '@/lib/ai/modelRouter';
+import { anthropicCallOptions, anthropicModelFor } from '@/lib/ai/modelRouter';
 import { getSupabaseAdmin } from '@/lib/supabase/supabaseAdmin';
 import { recordOperationEvent, recordPlatformOperationEvent } from '@/lib/operations/audit';
 import { providerProfileUpdate } from '@/lib/services/providerProfile';
@@ -294,7 +294,7 @@ export async function askCoCoGuest(input: GuestTurnInput): Promise<GuestTurnResu
     let promptTokens = 0;
     let completionTokens = 0;
     for (let round = 0; round < MAX_ROUNDS; round += 1) {
-        const response = await client.messages.create({ model, max_tokens: 700, system, messages, ...(tools.length ? { tools } : {}) });
+        const response = await client.messages.create({ model, ...anthropicCallOptions(model), max_tokens: 700, system, messages, ...(tools.length ? { tools } : {}) });
         promptTokens += response.usage.input_tokens;
         completionTokens += response.usage.output_tokens;
         const text = response.content.filter((block): block is Anthropic.TextBlock => block.type === 'text').map(block => block.text).join('\n').trim();

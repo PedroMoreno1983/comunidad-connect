@@ -10,7 +10,7 @@
  */
 import Anthropic from '@anthropic-ai/sdk';
 import { getSupabaseAdmin } from '@/lib/supabase/supabaseAdmin';
-import { anthropicModelFor } from '@/lib/ai/modelRouter';
+import { anthropicCallOptions, anthropicModelFor } from '@/lib/ai/modelRouter';
 import { aiBudgetMonthStart, chileDayStart, communityMonthlyLimits, personCostLimits } from '@/lib/ai/budget';
 import { recheckUnreadProviderDocuments } from '@/lib/services/providerMedia';
 import { SUPERMARKET_STORES } from '@/lib/supermarket/basket';
@@ -472,6 +472,7 @@ async function summarize(report: ActivityReport): Promise<string[]> {
         const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, timeout: 20_000, maxRetries: 1 });
         const response = await client.messages.create({
             model: anthropicModelFor('platform.activity-report'),
+            ...anthropicCallOptions(anthropicModelFor('platform.activity-report')),
             max_tokens: 500,
             system: 'Eres el analista de Convive Connect, una plataforma de condominios en Chile. Recibes los datos de un turno de uso. '
                 + 'Escribe de 3 a 5 viñetas en español profesional y claro, tuteando, sin modismos ni chilenismos, cada una de una sola frase: lo más importante que pasó y qué conviene hacer '

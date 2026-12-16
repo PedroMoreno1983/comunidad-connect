@@ -7,7 +7,7 @@ import type {
     ReelScene,
     ReelTone,
 } from '@/lib/types';
-import { anthropicModelFor } from '@/lib/ai/modelRouter';
+import { anthropicCallOptions, anthropicModelFor } from '@/lib/ai/modelRouter';
 
 const DEFAULT_DURATION = 35;
 // Redacción creativa: es donde más se nota la diferencia de modelo, así que
@@ -278,8 +278,10 @@ async function generateWithAnthropic(input: ReelAgentInput) {
     const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
     const response = await anthropic.messages.create({
         model: MODEL,
-        max_tokens: 1800,
-        temperature: 0.7,
+        // Opus 5 y 5.5 rechazan temperature con 400, y en 5.5 el pensamiento no se apaga y
+        // cuenta contra max_tokens: esfuerzo bajo y margen para que el guion no salga cortado.
+        ...anthropicCallOptions(MODEL),
+        max_tokens: 4000,
         messages: [{ role: 'user', content: buildPrompt(input) }],
     });
     const text = response.content
