@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { pollTiming } from "@/lib/pollTiming";
 import { Poll } from "@/lib/types";
 import { PollsService } from "@/lib/api";
 import { useToast } from "@/components/ui/Toast";
@@ -143,15 +144,27 @@ export function PollManager() {
         loadPolls();
     }, []);
 
+    const [now, setNow] = useState(() => Date.now());
+    const rows = useMemo(() => polls.map(poll => ({ poll, timing: pollTiming(poll, now) })), [polls, now]);
+    const nextChange = rows.reduce((next, row) => Math.min(next, row.timing.nextChange), Infinity);
+
+    useEffect(() => {
+        if (!Number.isFinite(nextChange)) return;
+        const refresh = () => setNow(Date.now());
+        const timer = window.setTimeout(refresh, Math.max(0, nextChange - Date.now()));
+        document.addEventListener("visibilitychange", refresh);
+        return () => {
+            window.clearTimeout(timer);
+            document.removeEventListener("visibilitychange", refresh);
+        };
+    }, [nextChange]);
+
     const stats = useMemo(() => {
-        const active = polls.filter(poll => poll.status === "active");
-        const closingSoon = active.filter(poll => {
-            const daysLeft = Math.ceil((new Date(poll.endDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
-            return daysLeft <= 3;
-        }).length;
-        const totalVotes = polls.reduce((sum, poll) => sum + poll.totalVotes, 0);
-        return { active: active.length, closingSoon, totalVotes };
-    }, [polls]);
+        const active = rows.filter(row => row.timing.active).length;
+        const closingSoon = rows.filter(row => row.timing.closingSoon).length;
+        const totalVotes = rows.reduce((sum, row) => sum + row.poll.totalVotes, 0);
+        return { active, closingSoon, totalVotes };
+    }, [rows]);
 
     const updateOption = (index: number, value: string) => {
         setForm(prev => ({
@@ -261,7 +274,7 @@ export function PollManager() {
         <div className="space-y-8">
             <section className="grid gap-4 md:grid-cols-3">
                 <StatCard icon={<Vote className="h-5 w-5" />} label="Consultas activas" value={stats.active} helper="Disponibles para votar" />
-                <StatCard icon={<Clock className="h-5 w-5" />} label="Cierran pronto" value={stats.closingSoon} helper="En los proximos 3 dias" />
+                <StatCard icon={<Clock className="h-5 w-5" />} label="Cierran pronto" value={stats.closingSoon} helper="En los próximos 3 días" />
                 <StatCard icon={<BarChart3 className="h-5 w-5" />} label="Votos registrados" value={stats.totalVotes} helper="Historico en el modulo" dark />
             </section>
 
@@ -454,10 +467,9 @@ export function PollManager() {
                                         </tr>
                                     ) : polls.length === 0 ? (
                                         <tr>
-                                            <td colSpan={5} className="px-5 py-12 text-center cc-text-secondary">Aun no hay votaciones publicadas.</td>
+                                            <td colSpan={5} className="px-5 py-12 text-center cc-text-secondary">Aún no hay votaciones publicadas.</td>
                                         </tr>
-                                    ) : polls.map((poll) => {
-                                        const daysLeft = Math.max(0, Math.ceil((new Date(poll.endDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24)));
+                                    ) : rows.map(({ poll, timing }) => {
                                         return (
                                             <tr key={poll.id} className="hover:bg-[var(--cc-paper-warm)]">
                                                 <td className="px-5 py-5">
@@ -491,11 +503,11 @@ export function PollManager() {
                                                     </div>
                                                 </td>
                                                 <td className="px-5 py-5">
-                                                    <span className="rounded-full px-2.5 py-1 text-xs font-bold uppercase tracking-[0.08em]" style={poll.status === "active" ? { background: "var(--cc-success-bg)", color: "var(--cc-success-fg)" } : { background: "var(--cc-paper-warm)", color: "var(--cc-ink-muted)" }}>
-                                                        {poll.status === "active" ? "Activa" : "Cerrada"}
+                                                    <span className="rounded-full px-2.5 py-1 text-xs font-bold uppercase tracking-[0.08em]" style={timing.active ? { background: "var(--cc-success-bg)", color: "var(--cc-success-fg)" } : { background: "var(--cc-paper-warm)", color: "var(--cc-ink-muted)" }}>
+                                                        {timing.active ? "Activa" : "Cerrada"}
                                                     </span>
                                                 </td>
-                                                <td className="px-5 py-5 font-semibold cc-text-secondary">{daysLeft} dias</td>
+                                                <td className="px-5 py-5 font-semibold cc-text-secondary">{timing.label}</td>
                                             </tr>
                                         );
                                     })}

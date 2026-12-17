@@ -170,7 +170,7 @@ export function QRInvitationGenerator({ onGenerated }: { onGenerated?: (invitati
                         <div className="space-y-2">
                             <label className="text-xs font-bold uppercase tracking-[0.12em] cc-text-secondary">Invitado</label>
                             <Input
-                                placeholder="Ej: Ana Garcia"
+                                placeholder="Ej: Ana García"
                                 className="h-12 rounded-lg"
                                 value={guestName}
                                 onChange={(event) => setGuestName(event.target.value)}
@@ -189,7 +189,7 @@ export function QRInvitationGenerator({ onGenerated }: { onGenerated?: (invitati
                         <div className="grid gap-3 rounded-xl border p-4 text-sm cc-text-secondary" style={{ borderColor: "var(--cc-line)", background: "var(--cc-paper-warm)" }}>
                             <div className="flex items-center gap-2">
                                 <CalendarClock className="h-4 w-4" />
-                                Vigencia automatica de 24 horas.
+                                Vigencia automática de 24 horas.
                             </div>
                             <div className="flex items-center gap-2">
                                 <IdCard className="h-4 w-4" />
@@ -197,7 +197,7 @@ export function QRInvitationGenerator({ onGenerated }: { onGenerated?: (invitati
                             </div>
                             <div className="flex items-center gap-2">
                                 <ShieldCheck className="h-4 w-4" />
-                                El acceso queda registrado en bitacora.
+                                El acceso queda registrado en la bitácora.
                             </div>
                         </div>
 
