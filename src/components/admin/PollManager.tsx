@@ -108,7 +108,7 @@ function mapPollRecord(record: PollRecord): Poll {
         description: record.description || "",
         options,
         endDate: record.endDate || record.end_date || new Date().toISOString(),
-        totalVotes: Number(record.totalVotes ?? options.reduce((sum: number, option: { votes: number }) => sum + option.votes, 0)),
+        totalVotes: Number(record.totalVotes ?? 0),
         status: record.status || "active",
         category: record.category || "community",
         createdAt: record.createdAt || record.created_at || new Date().toISOString(),
@@ -275,7 +275,7 @@ export function PollManager() {
             <section className="grid gap-4 md:grid-cols-3">
                 <StatCard icon={<Vote className="h-5 w-5" />} label="Consultas activas" value={stats.active} helper="Disponibles para votar" />
                 <StatCard icon={<Clock className="h-5 w-5" />} label="Cierran pronto" value={stats.closingSoon} helper="En los próximos 3 días" />
-                <StatCard icon={<BarChart3 className="h-5 w-5" />} label="Votos registrados" value={stats.totalVotes} helper="Historico en el modulo" dark />
+                <StatCard icon={<BarChart3 className="h-5 w-5" />} label="Votos registrados" value={stats.totalVotes} helper="Histórico del módulo" dark />
             </section>
 
             <section className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.35fr)]">
@@ -497,10 +497,7 @@ export function PollManager() {
                                                     </div>
                                                 </td>
                                                 <td className="px-5 py-5">
-                                                    <p className="font-semibold cc-text-primary">{poll.totalVotes} votos</p>
-                                                    <div className="mt-2 h-1.5 w-28 overflow-hidden rounded-full" style={{ background: "var(--cc-paper-warm)" }}>
-                                                        <div className="h-full rounded-full" style={{ width: `${Math.min(100, (poll.totalVotes / 80) * 100)}%`, background: "var(--cc-copper)" }} />
-                                                    </div>
+                                                    <p className="font-semibold cc-text-primary">{poll.totalVotes} {poll.totalVotes === 1 ? "voto" : "votos"}</p>
                                                 </td>
                                                 <td className="px-5 py-5">
                                                     <span className="rounded-full px-2.5 py-1 text-xs font-bold uppercase tracking-[0.08em]" style={timing.active ? { background: "var(--cc-success-bg)", color: "var(--cc-success-fg)" } : { background: "var(--cc-paper-warm)", color: "var(--cc-ink-muted)" }}>

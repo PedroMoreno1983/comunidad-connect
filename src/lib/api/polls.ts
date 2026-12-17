@@ -1,5 +1,7 @@
 import { supabase } from '../supabase';
-import { PollVoteRecord } from '../types';
+import { PollVoteRecord, SupabasePollRow } from '../types';
+
+type AdminPollRow = SupabasePollRow & { vote_count: { count: number }[] };
 
 export const PollsService = {
     /** Todas las votaciones con sus opciones, de la más nueva a la más antigua (panel de administración). */
@@ -8,12 +10,18 @@ export const PollsService = {
             .from('polls')
             .select(`
                 *,
-                poll_options (*)
+                poll_options (id, text),
+                vote_count:poll_votes(count)
             `)
             .order('created_at', { ascending: false });
 
         if (error) throw error;
-        return data;
+        // El contador de poll_options puede estar desactualizado. Contar en la BD
+        // evita descargar identidades o truncar votaciones por el límite de filas.
+        return ((data ?? []) as AdminPollRow[]).map(({ vote_count, ...poll }) => ({
+            ...poll,
+            totalVotes: vote_count[0]?.count ?? 0,
+        }));
     },
 
     /**
