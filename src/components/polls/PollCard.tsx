@@ -5,6 +5,7 @@ import { motion } from "framer-motion";
 import { CalendarDays, CheckCircle2, Clock, Vote as VoteIcon, Check } from "lucide-react";
 import { Button } from "@/components/cc/Button";
 import { Tag } from "@/components/cc/Tag";
+import { formatPollDate } from "@/lib/pollTiming";
 import { Poll } from "@/lib/types";
 
 interface PollCardProps {
@@ -143,7 +144,7 @@ export function PollCard({ poll, onVote, initialHasVoted = false, initialSelecte
                     </div>
                     <div className="flex items-center gap-2">
                         <CalendarDays className="h-4 w-4 text-brand-500" />
-                        {new Date(poll.endDate).toLocaleDateString("es-CL")}
+                        {formatPollDate(poll.endDate)}
                     </div>
                 </div>
 

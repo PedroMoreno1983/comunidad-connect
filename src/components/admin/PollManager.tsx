@@ -19,7 +19,8 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { pollTiming } from "@/lib/pollTiming";
+import { watchPolls } from "@/lib/watchPolls";
+import { pollTiming, pollDay, formatPollDate } from "@/lib/pollTiming";
 import { Poll } from "@/lib/types";
 import { PollsService } from "@/lib/api";
 import { useToast } from "@/components/ui/Toast";
@@ -79,7 +80,7 @@ const categoryLabels: Record<Poll["category"], string> = {
 
 
 function getDefaultEndDate() {
-    return new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    return pollDay(new Date(), 7);
 }
 
 function defaultForm(): PollFormState {
@@ -127,24 +128,31 @@ export function PollManager() {
     const deliverySummaryRef = useRef<HTMLDivElement | null>(null);
 
 
+    const [now, setNow] = useState(() => Date.now());
+    const revision = useRef(0);
     useEffect(() => {
+        let disposed = false;
         const loadPolls = async () => {
-            setIsLoading(true);
+            const requested = revision.current;
             try {
-
                 const data = await PollsService.getAllWithOptions();
-                setPolls(((data || []) as PollRecord[]).map(mapPollRecord));
+                if (!disposed && requested === revision.current) {
+                    setPolls((data as PollRecord[]).map(mapPollRecord));
+                    setNow(Date.now());
+                }
             } catch (err) {
                 console.error("Error loading polls:", err);
-                setPolls([]);
             } finally {
-                setIsLoading(false);
+                if (!disposed) setIsLoading(false);
             }
         };
-        loadPolls();
+        const stop = watchPolls(loadPolls);
+        return () => {
+            disposed = true;
+            stop();
+        };
     }, []);
 
-    const [now, setNow] = useState(() => Date.now());
     const rows = useMemo(() => polls.map(poll => ({ poll, timing: pollTiming(poll, now) })), [polls, now]);
     const nextChange = rows.reduce((next, row) => Math.min(next, row.timing.nextChange), Infinity);
 
@@ -229,7 +237,7 @@ export function PollManager() {
                     title: form.title,
                     description: form.description,
                     category: form.category,
-                    end_date: new Date(form.endDate).toISOString(),
+                    end_date: form.endDate,
                     options,
                     channels: {
                         chat: form.sendChat,
@@ -245,7 +253,8 @@ export function PollManager() {
             }
 
             const createdPoll = mapPollRecord({ ...result.poll, options: result.options });
-            setPolls([createdPoll, ...polls]);
+            revision.current++;
+            setPolls(current => [createdPoll, ...current.filter(poll => poll.id !== createdPoll.id)]);
             showDeliverySummary({
                 title: createdPoll.title,
                 publishedAt: new Date().toISOString(),
@@ -329,10 +338,12 @@ export function PollManager() {
                             <Field label="Fecha de cierre">
                                 <Input
                                     type="date"
+                                    min={pollDay()}
                                     value={form.endDate}
                                     onChange={event => setForm({ ...form, endDate: event.target.value })}
                                     className="rounded-lg"
                                 />
+                                <span className="text-xs cc-text-secondary">Hasta las 23:59, hora de Santiago.</span>
                             </Field>
                         </div>
 
@@ -504,7 +515,7 @@ export function PollManager() {
                                                         {timing.active ? "Activa" : "Cerrada"}
                                                     </span>
                                                 </td>
-                                                <td className="px-5 py-5 font-semibold cc-text-secondary">{timing.label}</td>
+                                                <td className="px-5 py-5 font-semibold cc-text-secondary">{timing.label}{timing.active && <span className="block text-xs">{formatPollDate(poll.endDate)}</span>}</td>
                                             </tr>
                                         );
                                     })}

@@ -1,3 +1,4 @@
+import { pollDeadline, formatPollDate } from '@/lib/pollTiming';
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
@@ -115,11 +116,14 @@ export async function POST(request: NextRequest) {
         const title = cleanText(body.title, 160);
         const description = cleanText(body.description, 1200);
         const category = cleanText(body.category, 40) || 'community';
-        const endDate = cleanText(body.end_date, 40);
+        const endDate = pollDeadline(cleanText(body.end_date, 40));
+        if (!endDate || Date.parse(endDate) <= Date.now()) {
+            return NextResponse.json({ error: 'La fecha de cierre debe ser válida y no haber vencido.' }, { status: 400 });
+        }
         const options = cleanOptions(body.options);
         const channels = body.channels || {};
 
-        if (!title || !description || !endDate || options.length < 2) {
+        if (!title || !description || options.length < 2) {
             return NextResponse.json({ error: 'Titulo, descripcion, fecha y al menos dos opciones son obligatorios' }, { status: 400 });
         }
 
@@ -166,7 +170,7 @@ export async function POST(request: NextRequest) {
             '',
             description,
             '',
-            `Cierre: ${new Date(endDate).toLocaleDateString('es-CL')}`,
+            `Cierre: ${formatPollDate(endDate)}`,
             `Vota en Convive Connect: ${pollUrl}`,
         ].join('\n');
 
@@ -225,7 +229,7 @@ export async function POST(request: NextRequest) {
                 `Nueva votacion: *${title}*`,
                 description,
                 '',
-                `Cierre: ${new Date(endDate).toLocaleDateString('es-CL')}`,
+                `Cierre: ${formatPollDate(endDate)}`,
                 'Ingresa a la app y vota en /votaciones.',
             ].join('\n');
 

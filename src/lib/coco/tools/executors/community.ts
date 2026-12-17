@@ -1,3 +1,4 @@
+import { pollDeadline } from '@/lib/pollTiming';
 import 'server-only';
 
 /**
@@ -176,8 +177,8 @@ export async function executeCommunityTool(name: string, input: Record<string, s
                 if (!communityId) return forbidden('No pude determinar la comunidad.');
                 const options = input.options.split(',').map(o => o.trim()).filter(Boolean);
                 if (options.length < 2) return { error: 'La votacion necesita al menos dos opciones.' };
-                const endDate = input.closes_at;
-                if (!endDate || Number.isNaN(Date.parse(endDate)) || Date.parse(endDate) <= Date.now()) {
+                const endDate = pollDeadline(input.closes_at || '');
+                if (!endDate || Date.parse(endDate) <= Date.now()) {
                     return { error: 'La fecha de cierre debe ser valida y posterior al momento actual.' };
                 }
                 const { data: poll, error: pollErr } = await supabaseAdmin
@@ -186,7 +187,7 @@ export async function executeCommunityTool(name: string, input: Record<string, s
                         community_id: communityId,
                         title: input.title,
                         description: input.description || input.title,
-                        end_date: new Date(endDate).toISOString(),
+                        end_date: endDate,
                         status: 'active',
                         created_by: userCtx.user_id || null,
                     })
