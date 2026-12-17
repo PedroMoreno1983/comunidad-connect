@@ -33,8 +33,8 @@ export function QRAccessValidator({ onScanSuccess }: { onScanSuccess?: (log: Vis
         try {
             const redeemed = await VisitorService.redeemInvitation(code, user.id);
             if (!redeemed) {
-                setError("El codigo no existe, ya fue utilizado o esta fuera de vigencia.");
-                toast({ title: "Acceso denegado", description: "El pase no es valido para ingreso.", variant: "destructive" });
+                setError("El código no existe, ya fue utilizado o está fuera de vigencia.");
+                toast({ title: "Acceso denegado", description: "El pase no es válido para ingreso.", variant: "destructive" });
                 return;
             }
 
@@ -60,7 +60,7 @@ export function QRAccessValidator({ onScanSuccess }: { onScanSuccess?: (log: Vis
         } catch (validationError) {
             console.error("QR validation failed:", validationError);
             setError("No fue posible validar el pase. No autorices el ingreso y vuelve a intentar.");
-            toast({ title: "Validacion no disponible", description: "No se registro ningun ingreso.", variant: "destructive" });
+            toast({ title: "Validación no disponible", description: "No se registró ningún ingreso.", variant: "destructive" });
         } finally {
             setIsValidating(false);
         }
@@ -89,7 +89,7 @@ export function QRAccessValidator({ onScanSuccess }: { onScanSuccess?: (log: Vis
                 </div>
 
                 <div className="mt-6 rounded-xl border p-4 text-sm cc-text-secondary" style={{ borderColor: "var(--cc-line)", background: "var(--cc-paper-warm)" }}>
-                    El pase se consume una sola vez. Solo se autoriza si esta activo, vigente y pertenece a esta comunidad.
+                    El pase se consume una sola vez. Solo se autoriza si está activo, vigente y pertenece a esta comunidad.
                 </div>
             </form>
 
@@ -112,7 +112,7 @@ export function QRAccessValidator({ onScanSuccess }: { onScanSuccess?: (log: Vis
                     <div className="text-center">
                         <ShieldCheck className="mx-auto h-16 w-16 cc-text-tertiary" />
                         <h3 className="mt-4 text-xl font-semibold cc-text-primary">Esperando un pase</h3>
-                        <p className="mt-2 text-sm cc-text-secondary">La validacion consulta la invitacion real antes de registrar el ingreso.</p>
+                        <p className="mt-2 text-sm cc-text-secondary">La validación consulta la invitación real antes de registrar el ingreso.</p>
                     </div>
                 )}
             </div>

@@ -1,4 +1,5 @@
 import { supabase } from '../supabase';
+import { hasStarted, overlaps } from '../amenitySlots';
 import { AdminBooking, CreateAmenityInput } from '../types';
 
 async function sendBookingConfirmation(payload: {
@@ -110,10 +111,9 @@ export const AmenitiesService = {
         start_time: string;
         end_time: string;
     }) {
-        // Bloqueo de topes: no se permite una reserva confirmada del mismo espacio
-        // y día cuyo horario se pise con otra. Antes no existía y dos personas
-        // podían reservar el mismo bloque. Los horarios son HH:MM (24h, con cero a
-        // la izquierda), así que la comparación de strings equivale a la temporal.
+        if (hasStarted(bookingData.date, bookingData.start_time)) {
+            throw new Error('Este turno ya comenzó. Elige un horario posterior.');
+        }
         const { data: sameDay, error: overlapError } = await supabase
             .from('bookings')
             .select('start_time, end_time')
@@ -125,8 +125,8 @@ export const AmenitiesService = {
             throw overlapError;
         }
         const clashes = (sameDay ?? []).some((existing: { start_time: string | null; end_time: string | null }) =>
-            bookingData.start_time < String(existing.end_time)
-            && bookingData.end_time > String(existing.start_time));
+            existing.start_time && existing.end_time &&
+            overlaps(bookingData.start_time, bookingData.end_time, existing.start_time, existing.end_time));
         if (clashes) {
             throw new Error('Ese espacio ya está reservado en ese horario. Elige otro bloque disponible.');
         }

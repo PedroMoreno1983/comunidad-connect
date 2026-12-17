@@ -1,6 +1,7 @@
 "use client";
 
-import { ExpensesService, ResidentFinanceService } from "@/lib/api";
+import { UnitPending } from "@/components/resident/UnitPending";
+import { FinanceCommitteeService, ExpensesService, ResidentFinanceService } from "@/lib/api";
 import Link from "next/link";
 import { ChevronLeft, MoreHorizontal, ArrowRight, Sparkles, Check, Loader2, Download } from "lucide-react";
 import { useAuth } from "@/lib/authContext";
@@ -58,6 +59,25 @@ export default function ExpensesPage() {
     const [documentLinks, setDocumentLinks] = useState<FinanceDocumentLink[]>([]);
     const [statement, setStatement] = useState<UnitStatement | null>(null);
 
+    const [reviewer, setReviewer] = useState<string | null>(null);
+    const residentKey = user?.role === 'resident' && user.communityId ? user.communityId + '/' + user.id : null;
+    useEffect(() => {
+        if (!residentKey) return;
+        let active = true;
+        const hasAssignments = async () => {
+            const results = await Promise.allSettled([
+                FinanceCommitteeService.getAssigned(),
+                FinanceCommitteeService.getAssignedAgreements(),
+            ]);
+            if (active) setReviewer(results.some(result => result.status === 'fulfilled' && result.value?.length) ? residentKey : null);
+        };
+        void hasAssignments();
+        return () => { active = false; };
+    }, [residentKey]);
+
+    const committeeLink = residentKey && reviewer === residentKey ? (
+        <Link href="/expenses/committee-review" className="mb-4 block rounded-xl border p-3 text-sm font-semibold cc-text-primary" style={{ borderColor: 'var(--cc-line)' }}>Revisión del comité →</Link>
+    ) : null;
     const targetUnitId = user?.unitId;
     const paymentReturnExpenseId = searchParams.get("payment") === "return"
         ? searchParams.get("expenseId") || ""
@@ -229,6 +249,10 @@ export default function ExpensesPage() {
         }
     };
 
+    if (user && !targetUnitId) {
+        return <div className="mx-auto max-w-lg p-5">{committeeLink}<UnitPending /></div>;
+    }
+
     if (loadError) {
         return <div className="mx-auto max-w-md px-5 py-20" role="alert">No pudimos verificar tu saldo. Vuelve a cargar la página para consultar tus cobros y abonos.</div>;
     }
@@ -280,7 +304,7 @@ export default function ExpensesPage() {
                 const name = new Date(exp.month + "-02").toLocaleDateString("es-CL", { month: "short" });
                 return {
                     m: name.charAt(0).toUpperCase() + name.slice(1, 3),
-                    v: Math.round(exp.amount / 1000),
+                    v: exp.amount,
                     paid: exp.status === "paid"
                 };
             });
@@ -288,7 +312,7 @@ export default function ExpensesPage() {
     }
 
     const averageHistory = historyChartData.length > 0
-        ? Math.round(historyChartData.reduce((sum, item) => sum + item.v, 0) / historyChartData.length) * 1000
+        ? Math.round(historyChartData.reduce((sum, item) => sum + item.v, 0) / historyChartData.length)
         : 0;
 
     // La altura de las barras se escalaba contra un tope fijo de 200 (=$200.000):
@@ -328,7 +352,7 @@ export default function ExpensesPage() {
                     </button>
                 </div>
 
-                <Link href="/expenses/committee-review" className="mb-4 block rounded-xl border p-3 text-sm font-semibold cc-text-primary" style={{ borderColor: 'var(--cc-line)' }}>Revisión del comité →</Link>
+                {committeeLink}
                 <PaymentAgreementCard />
 
                 {step === "review" && (

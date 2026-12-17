@@ -665,7 +665,7 @@ export default function MarketplacePage() {
                             <option value="price_desc">Mayor precio</option>
                         </select>
                         <span className="text-xs font-bold cc-text-secondary">
-                            {filteredItems.length} de {baseItems.length} publicación{baseItems.length !== 1 ? 'es' : ''}
+                            {filteredItems.length} de {baseItems.length} {baseItems.length === 1 ? 'publicación' : 'publicaciones'}
                         </span>
                         {activeFiltersCount > 0 && (
                             <button

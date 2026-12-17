@@ -20,13 +20,13 @@ export const HomeService = {
      * igual se muestra (`nextUp: null`).
      */
     async getResidentHome(user: Pick<User, "id" | "email" | "unitId" | "communityId">): Promise<{ summary: ResidentHomeSummary; nextUp: ResidentNextUp | null }> {
-        const statement = ResidentFinanceService.getStatement();
+        const statement = user.unitId ? ResidentFinanceService.getStatement() : undefined;
         const [summary, nextUp] = await Promise.all([
             HomeService.getResidentSummary(user, statement),
-            HomeService.getResidentNextUp(user, statement).catch((error: unknown) => {
+            user.unitId ? HomeService.getResidentNextUp(user, statement).catch((error: unknown) => {
                 console.error('Error building resident next-up card:', error);
                 return null;
-            }),
+            }) : null,
         ]);
         return { summary, nextUp };
     },
@@ -145,17 +145,17 @@ export const HomeService = {
         }
 
         const [expensesResult, bookingsResult, announcementResult, statement] = await Promise.all([
-            expensesQuery,
+            user.unitId ? expensesQuery : { data: [], error: null },
             bookingsQuery,
             announcementsQuery,
-            statementPromise ?? ResidentFinanceService.getStatement(),
+            user.unitId ? (statementPromise ?? ResidentFinanceService.getStatement()) : null,
         ]);
 
         if (expensesResult.error) throw expensesResult.error;
         if (bookingsResult.error) throw bookingsResult.error;
         if (announcementResult.error) throw announcementResult.error;
 
-        const balances = new Map(statement.expenseBalances.map(item => [item.expenseId, item.outstandingAmount]));
+        const balances = new Map(statement?.expenseBalances.map(item => [item.expenseId, item.outstandingAmount] as const));
         const expenseRows = (expensesResult.data || []) as Pick<ExpenseDatabaseRow, 'id' | 'amount'>[];
         if (expenseRows.some(item => !balances.has(item.id))) throw new Error('No se pudo verificar el saldo de todos los cobros.');
         const expenses = expenseRows.filter(item => (balances.get(item.id) ?? 0) > 0);

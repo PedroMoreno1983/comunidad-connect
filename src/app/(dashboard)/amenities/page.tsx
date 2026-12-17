@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useRef, useState, useEffect } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Image from "next/image";
+import { bookingClock, slotEnd, slotStatus } from '@/lib/amenitySlots';
 import { AmenitiesService } from "@/lib/api";
 import {
     Calendar, Users, Check, ArrowLeft,
@@ -101,6 +102,23 @@ export default function AmenitiesPage() {
         '08:00', '10:00', '12:00', '14:00', '16:00', '17:00', '18:00', '19:00', '20:00', '21:00'
     ];
 
+    const [now, setNow] = useState(() => bookingClock());
+    useEffect(() => {
+        const refresh = () => setNow(bookingClock());
+        const timer = window.setInterval(refresh, 15_000);
+        window.addEventListener('focus', refresh);
+        return () => {
+            window.clearInterval(timer);
+            window.removeEventListener('focus', refresh);
+        };
+    }, []);
+
+    const slots = timeSlots.map(time => ({
+        time,
+        status: slotStatus(bookings, selectedAmenity?.id ?? '', selectedDate, time, now),
+    }));
+    const canConfirm = slots.some(slot => slot.time === selectedTime && slot.status === 'Libre');
+
     const loadData = useCallback(async () => {
         setDataLoading(true);
         try {
@@ -130,7 +148,7 @@ export default function AmenitiesPage() {
     const next7Days = useMemo(() => {
         const list = [];
         const daysOfWeek = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
-        const today = new Date();
+        const today = new Date(now.day + 'T12:00:00');
         for (let i = 0; i < 7; i++) {
             const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i);
             const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -142,10 +160,11 @@ export default function AmenitiesPage() {
             });
         }
         return list;
-    }, []);
+    }, [now.day]);
 
     useEffect(() => {
-        if (selectedAmenity && !selectedDate) {
+        if (selectedAmenity && (!selectedDate || selectedDate < next7Days[0].dateStr)) {
+            setSelectedTime('');
             setSelectedDate(next7Days[0].dateStr);
         }
     }, [selectedAmenity, selectedDate, next7Days]);
@@ -190,16 +209,14 @@ export default function AmenitiesPage() {
             return;
         }
 
-        const isConflict = bookings.some(b =>
-            b.amenityId === selectedAmenity.id &&
-            b.date === selectedDate &&
-            b.startTime.startsWith(selectedTime.split(':')[0])
-        );
-
-        if (isConflict) {
+        const current = bookingClock();
+        const status = slotStatus(bookings, selectedAmenity.id, selectedDate, selectedTime, current);
+        if (status !== 'Libre') {
+            setNow(current);
+            setSelectedTime('');
             toast({
                 title: "Horario No Disponible",
-                description: "Este espacio ya se encuentra reservado en el horario seleccionado.",
+                description: status === 'Pasado' ? 'Este turno ya comenzó.' : 'Este espacio ya está reservado en ese horario.',
                 variant: "destructive"
             });
             return;
@@ -207,7 +224,7 @@ export default function AmenitiesPage() {
 
         setBookingLoading(true);
         try {
-            const endTime = `${parseInt(selectedTime) + 2}:00`;
+            const endTime = slotEnd(selectedTime);
 
             const createdBooking = await AmenitiesService.createBooking({
                 amenity_id: selectedAmenity.id,
@@ -286,7 +303,7 @@ export default function AmenitiesPage() {
     // esto se listaban reservas de hace meses bajo ese título. Se comparan
     // strings YYYY-MM-DD, que ordenan igual que las fechas y evitan líos de
     // zona horaria al construir Date.
-    const todayKey = new Date().toISOString().slice(0, 10);
+    const todayKey = now.day;
     const userBookings = allUserBookings.filter(b => (b.date || '') >= todayKey);
     const pastUserBookings = allUserBookings.filter(b => (b.date || '') < todayKey);
 
@@ -551,7 +568,7 @@ export default function AmenitiesPage() {
                             <div className="border-x" style={{ borderColor: "var(--cc-line)" }}>
                                 <p className="text-xs font-bold uppercase tracking-wider cc-text-tertiary">Turnos libres</p>
                                 <p className="mt-1 text-base font-semibold text-emerald-600">
-                                    {timeSlots.filter(time => !bookings.some(booking => booking.amenityId === selectedAmenity.id && booking.date === selectedDate && booking.startTime.startsWith(time.split(':')[0]))).length} de {timeSlots.length}
+                                    {slots.filter(slot => slot.status === 'Libre').length} de {slots.length}
                                 </p>
                             </div>
                             <div>
@@ -596,25 +613,21 @@ export default function AmenitiesPage() {
                         <div className="space-y-3">
                             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] cc-text-tertiary">Bloques de dos horas</p>
                             <div className="grid grid-cols-1 gap-x-10 sm:grid-cols-2 lg:grid-cols-3">
-                                {timeSlots.map(time => {
-                                    const isBooked = bookings.some(b =>
-                                        b.amenityId === selectedAmenity.id &&
-                                        b.date === selectedDate &&
-                                        b.startTime.startsWith(time.split(':')[0])
-                                    );
-                                    const isSelected = selectedTime === time;
+                                {slots.map(({ time, status }) => {
+                                    const unavailable = status !== 'Libre';
+                                    const isSelected = !unavailable && selectedTime === time;
 
                                     return (
                                         <button
                                             key={time}
-                                            disabled={isBooked || isConcierge}
+                                            disabled={unavailable || isConcierge}
                                             onClick={() => setSelectedTime(time)}
-                                            className={`flex items-center justify-between border-t py-4 text-left transition-all ${isBooked ? 'cursor-not-allowed cc-text-disabled' : 'cc-text-primary'} ${isSelected ? 'font-semibold text-copper' : ''}`}
+                                            className={`flex items-center justify-between border-t py-4 text-left transition-all ${unavailable ? 'cursor-not-allowed cc-text-disabled' : 'cc-text-primary'} ${isSelected ? 'font-semibold text-copper' : ''}`}
                                             style={{ borderColor: "var(--cc-line)" }}
                                         >
                                             <p className="font-mono text-sm">{time}</p>
                                             <p className="text-[10px] uppercase tracking-wider font-semibold opacity-80">
-                                                {isBooked ? "Reservado" : isConcierge ? "Libre" : isSelected ? "Seleccionado" : "Libre"}
+                                                {isSelected ? "Seleccionado" : status}
                                             </p>
                                         </button>
                                     );
@@ -623,7 +636,7 @@ export default function AmenitiesPage() {
                         </div>
 
                         {/* Fixed / Floating CTA Bar at Bottom */}
-                        {!isConcierge && selectedDate && selectedTime && (
+                        {!isConcierge && selectedDate && canConfirm && (
                             <div className="sticky bottom-3 z-40 border bg-paper px-4 py-4 shadow-xl sm:px-6" style={{ borderColor: "var(--cc-line-strong)" }}>
                                 <div className="mx-auto flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                                     <div className="text-sm font-medium cc-text-primary">

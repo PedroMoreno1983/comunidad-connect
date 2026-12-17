@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { useAuth } from "@/lib/authContext";
+import { useProductCapabilities } from "@/hooks/useProductCapabilities";
+import { UnitPending } from "@/components/resident/UnitPending";
 import { HomeService } from "@/lib/api";
 import type { ResidentHomeQuickActionProps, ResidentHomeSummary } from "@/lib/types";
 import { Bell, ChevronRight, ArrowRight, Sparkles, BellRing, Bot, CalendarCheck, Wrench, QrCode, Megaphone, Zap } from "lucide-react";
@@ -21,6 +23,7 @@ import type { ResidentNextUp } from "@/lib/home/types";
 
 export default function HomePage() {
     const { user } = useAuth();
+    const capabilities = useProductCapabilities();
     const router = useRouter();
     const [summaryStatus, setSummaryStatus] = useState<'loading' | 'ready' | 'error'>('loading');
     const [statsData, setStatsData] = useState<ResidentHomeSummary>({
@@ -48,20 +51,23 @@ export default function HomePage() {
         // Modo vecino: el inicio no muestra gastos ni reservas; no hace falta pedirlos.
         if (user.communityManaged === false || user.residenceVerified === false) return;
 
+        let active = true;
         const fetchData = async () => {
             setSummaryStatus('loading');
             try {
                 const home = await HomeService.getResidentHome(user);
+                if (!active) return;
                 setStatsData(home.summary);
                 setNextUp(home.nextUp);
                 setSummaryStatus('ready');
             } catch (err) {
                 console.error("Error fetching resident home data:", err);
-                setSummaryStatus('error');
+                if (active) setSummaryStatus('error');
             }
         };
 
         fetchData();
+        return () => { active = false; };
     }, [user]);
 
     if (!user || user.role !== "resident") return null;
@@ -174,16 +180,16 @@ export default function HomePage() {
                                 <span className="rounded-full px-3 py-2 text-[11px] font-medium" style={{ background: "rgba(244,239,230,0.14)" }}>
                                     {statsData.bookingsCount} {statsData.bookingsCount === 1 ? "reserva activa" : "reservas activas"}
                                 </span>
-                                <span className="rounded-full px-3 py-2 text-[11px] font-medium" style={{ background: statsData.pendingExpensesCount > 0 ? "rgba(190,105,69,0.82)" : "rgba(105,135,84,0.78)" }}>
+                                {user.unitId && <span className="rounded-full px-3 py-2 text-[11px] font-medium" style={{ background: statsData.pendingExpensesCount > 0 ? "rgba(190,105,69,0.82)" : "rgba(105,135,84,0.78)" }}>
                                     {statsData.pendingExpensesCount > 0 ? `${statsData.pendingExpensesCount} ${statsData.pendingExpensesCount === 1 ? "pago pendiente" : "pagos pendientes"}` : "Pagos al día"}
-                                </span>
+                                </span>}
                             </div>
                         </div>
                     </div>
                 </section>
 
                 {/* Lo próximo a la vista */}
-                {nextUp && (
+                {user.unitId && nextUp && (
                     <ErrorBoundary name="Lo próximo a la vista">
                         <NextUpCard nextUp={nextUp} today={todayInChile()} />
                     </ErrorBoundary>
@@ -206,7 +212,7 @@ export default function HomePage() {
 
                 <div className="mt-7 grid items-start gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(340px,0.85fr)]">
 
-                {/* Featured: pending bill */}
+                {!user.unitId ? <UnitPending /> : (
                 <div
                     className="relative overflow-hidden p-6 sm:p-8"
                     style={{ borderRadius: 22, background: "var(--cc-ink)", color: "var(--cc-paper)" }}
@@ -243,10 +249,11 @@ export default function HomePage() {
 
                     <Link href="/expenses">
                         <Button variant="copper" size="lg" block>
-                            {statsData.pendingExpensesCount > 0 ? "Pagar ahora" : "Ver gastos"} <ArrowRight size={16} />
+                            {statsData.pendingExpensesCount > 0 && capabilities.onlinePayments ? "Pagar ahora" : "Ver gastos"} <ArrowRight size={16} />
                         </Button>
                     </Link>
                 </div>
+                )}
 
                 <div className="space-y-5">
 

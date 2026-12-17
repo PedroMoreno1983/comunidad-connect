@@ -58,8 +58,8 @@ export function QRInvitationGenerator({ onGenerated }: { onGenerated?: (invitati
     const handleGenerate = async () => {
         if (!user) {
             toast({
-                title: "Sesion requerida",
-                description: "Inicia sesion para generar pases asociados a tu unidad.",
+                title: "Sesión requerida",
+                description: "Inicia sesión para generar pases asociados a tu unidad.",
                 variant: "destructive",
             });
             return;
@@ -103,8 +103,8 @@ export function QRInvitationGenerator({ onGenerated }: { onGenerated?: (invitati
             setGenerated(invitation);
             onGenerated?.(invitation);
             toast({
-                title: "Invitacion generada",
-                description: "El pase quedo listo para conserjeria.",
+                title: "Invitación generada",
+                description: "El pase quedó listo para conserjería.",
                 variant: "success",
             });
         } catch (error) {
@@ -122,7 +122,7 @@ export function QRInvitationGenerator({ onGenerated }: { onGenerated?: (invitati
     const copyToClipboard = () => {
         if (!generated) return;
         navigator.clipboard.writeText(generated.qrCode);
-        toast({ title: "Codigo copiado", description: "El pase quedo en el portapapeles.", variant: "success" });
+        toast({ title: "Código copiado", description: "El pase quedó en el portapapeles.", variant: "success" });
     };
 
     const shareInvitation = async () => {
@@ -152,7 +152,7 @@ export function QRInvitationGenerator({ onGenerated }: { onGenerated?: (invitati
                     <div>
                         <h2 className="text-lg font-semibold cc-text-primary" style={{ fontFamily: "var(--cc-font-display)" }}>Nuevo pase de visita</h2>
                         <p className="mt-1 text-sm leading-6 cc-text-secondary">
-                            Genera un acceso temporal con trazabilidad para conserjeria.
+                            Genera un acceso temporal con trazabilidad para conserjería.
                         </p>
                     </div>
                 </div>
@@ -219,23 +219,23 @@ export function QRInvitationGenerator({ onGenerated }: { onGenerated?: (invitati
                                 Pase activo
                             </div>
                             <p className="mt-1 text-sm leading-6">
-                                {generated.guestName} puede presentarlo en conserjeria junto a su documento.
+                                {generated.guestName} puede presentarlo en conserjería junto a su documento.
                             </p>
                         </div>
 
                         <div className="mx-auto aspect-square w-full max-w-[240px] rounded-xl border bg-white p-3" style={{ borderColor: "var(--cc-line)" }}>
                             {qrDataUrl ? (
-                                <Image src={qrDataUrl} alt={"Codigo QR de acceso para " + generated.guestName} width={480} height={480} unoptimized className="h-full w-full" />
+                                <Image src={qrDataUrl} alt={"Código QR de acceso para " + generated.guestName} width={480} height={480} unoptimized className="h-full w-full" />
                             ) : (
-                                <div className="flex h-full items-center justify-center text-sm cc-text-secondary">Generando codigo QR...</div>
+                                <div className="flex h-full items-center justify-center text-sm cc-text-secondary">Generando código QR...</div>
                             )}
                         </div>
 
                         <div className="rounded-xl border p-4" style={{ borderColor: "var(--cc-line)", background: "var(--cc-paper-warm)" }}>
-                            <p className="text-xs font-bold uppercase tracking-[0.12em] cc-text-secondary">Codigo</p>
+                            <p className="text-xs font-bold uppercase tracking-[0.12em] cc-text-secondary">Código</p>
                             <p className="mt-1 break-all font-mono text-xl font-bold cc-text-primary">{generated.qrCode}</p>
                             <p className="mt-2 text-xs cc-text-secondary">
-                                Vence el {new Date(generated.validTo).toLocaleString("es-CL", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}.
+                                Vence el {new Date(generated.validTo).toLocaleString("es-CL", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
                             </p>
                         </div>
 

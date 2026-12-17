@@ -6,7 +6,6 @@ import { CalendarDays, CheckCircle2, Clock, Vote as VoteIcon, Check } from "luci
 import { Button } from "@/components/cc/Button";
 import { Tag } from "@/components/cc/Tag";
 import { Poll } from "@/lib/types";
-import { useToast } from "@/components/ui/Toast";
 
 interface PollCardProps {
     poll: Poll;
@@ -28,7 +27,6 @@ export function PollCard({ poll, onVote, initialHasVoted = false, initialSelecte
     const [hasVoted, setHasVoted] = useState(initialHasVoted);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [now] = useState(() => Date.now());
-    const { toast } = useToast();
 
     const isClosed = poll.status === "closed" || new Date(poll.endDate).getTime() < now;
     const isOptimisticVote = hasVoted && !initialHasVoted;
@@ -47,11 +45,6 @@ export function PollCard({ poll, onVote, initialHasVoted = false, initialSelecte
         try {
             await onVote?.(selectedOption);
             setHasVoted(true);
-            toast({
-                title: "Voto registrado",
-                description: "Gracias por participar en la decisión comunitaria.",
-                variant: "success",
-            });
         } catch {
             setHasVoted(false);
         } finally {
@@ -123,7 +116,7 @@ export function PollCard({ poll, onVote, initialHasVoted = false, initialSelecte
                                             className="h-full rounded-full bg-brand-500"
                                         />
                                     </div>
-                                    <p className="mt-2 text-xs cc-text-tertiary font-medium">{optimisticOptionVotes} voto(s)</p>
+                                    <p className="mt-2 text-xs cc-text-tertiary font-medium">{optimisticOptionVotes} {optimisticOptionVotes === 1 ? "voto" : "votos"}</p>
                                 </div>
                             );
                         })}
@@ -142,7 +135,7 @@ export function PollCard({ poll, onVote, initialHasVoted = false, initialSelecte
                 <div className="mb-4 grid gap-3 text-xs font-semibold cc-text-secondary sm:grid-cols-3">
                     <div className="flex items-center gap-2">
                         <VoteIcon className="h-4 w-4 text-brand-500" />
-                        {currentTotalVotes} votos
+                        {currentTotalVotes} {currentTotalVotes === 1 ? "voto" : "votos"}
                     </div>
                     <div className="flex items-center gap-2">
                         <Clock className="h-4 w-4 text-brand-500" />
