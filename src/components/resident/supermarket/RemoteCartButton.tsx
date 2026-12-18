@@ -36,11 +36,16 @@ function liderProductUrl(item: SupermarketSearchCandidate) {
   } catch { /* Se ofrece la búsqueda cuando falta la ficha. */ }
 }
 
+function productLabel(item: SupermarketSearchCandidate) {
+  const brand = item.brand?.trim();
+  return brand && !item.name.toLowerCase().includes(brand.toLowerCase()) ? item.name + ' · ' + brand : item.name;
+}
+
 function LiderShoppingList({ items }: { items: SupermarketSearchCandidate[] }) {
   const [copyError, setCopyError] = useState(false);
   const { toast } = useToast();
   async function copy() {
-    const lines = items.map(item => item.quantity + ' × ' + item.name);
+    const lines = items.map(item => item.quantity + ' × ' + productLabel(item));
     try {
       await navigator.clipboard.writeText(lines.join('\n'));
       setCopyError(false);
@@ -54,15 +59,17 @@ function LiderShoppingList({ items }: { items: SupermarketSearchCandidate[] }) {
       <h3 className="font-bold">Comprar en Líder desde mi navegador</h3>
       <p className="mt-1 text-xs cc-text-secondary">
         Si se repite la verificación del carro asistido, vuelve aquí. Abre cada producto en otra pestaña y agrega la cantidad indicada.
+        Si la ficha no existe, usa la búsqueda o copia la lista para comprar en la app de Líder.
         Revisa antes el carro de Líder para evitar duplicados.
       </p>
       <ol className="mt-3 divide-y">
         {items.map(item => {
           const url = liderProductUrl(item);
-          const search = storeSearchUrl('Lider', item.name);
+          const label = productLabel(item);
+          const search = storeSearchUrl('Lider', label.replace(' · ', ' '));
           return (
             <li key={item.id} className="py-2">
-              <p><strong>{item.quantity} × </strong>{item.name}</p>
+              <p><strong>{item.quantity} × </strong>{label}</p>
               <div className="mt-1 flex flex-wrap gap-3 text-xs font-semibold underline">
                 {url && <a href={url} target="_blank" rel="noopener noreferrer" aria-label={'Abrir ficha de ' + item.name}>Abrir ficha</a>}
                 {search && <a href={search} target="_blank" rel="noopener noreferrer" aria-label={'Buscar en Líder ' + item.name}>Buscar en Líder</a>}
