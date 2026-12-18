@@ -38,7 +38,7 @@ function productLabel(item: SupermarketSearchCandidate) {
 function LiderShoppingList({ items, listId }: Pick<SupermarketCartButtonProps, 'items' | 'listId'>) {
   const { user } = useAuth();
   const rows = liderRows(items);
-  const scope = user && listId !== 'draft'
+  const scope = user
     ? progressKey(user.id, user.communityId ?? '', listId ?? windowPath(), rows.map(row => row.key))
     : '';
   return <LiderChecklist key={scope || JSON.stringify(rows.map(row => row.key))} rows={rows} scope={scope} />;

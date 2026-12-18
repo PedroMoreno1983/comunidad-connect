@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { liderRows, progressKey } from '@/lib/supermarket/liderShopping';
+import { liderRows, progressKey, restoreLiderDraft } from '@/lib/supermarket/liderShopping';
 vi.mock('@/lib/authContext', () => ({ useAuth: () => ({ user: null }) }));
 import { RemoteCartButton } from '@/components/resident/supermarket/RemoteCartButton';
 import type { SupermarketSearchCandidate } from '@/lib/types';
@@ -13,6 +13,12 @@ const item: SupermarketSearchCandidate = {
 };
 
 describe('partial supermarket cart', () => {
+  it('restores manual Lider selections and rejects corrupt or mixed drafts', () => {
+    expect(restoreLiderDraft(JSON.stringify([item]))).toEqual([item]);
+    expect(restoreLiderDraft('invalid')).toEqual([]);
+    expect(restoreLiderDraft(JSON.stringify([item, { ...item, store: 'Jumbo' }]))).toEqual([]);
+    expect(restoreLiderDraft(JSON.stringify([{ ...item, quantity: 0 }]))).toEqual([]);
+  });
   it('keeps quantities and official product links visible without opening a remote session', () => {
     const html = renderToStaticMarkup(createElement(RemoteCartButton, {
       store: 'Lider', complete: true, items: [

@@ -6,6 +6,8 @@ import { AlertTriangle, Check, ChevronLeft, ExternalLink, Loader2, Search, Shopp
 import { RemoteCartButton } from '@/components/resident/supermarket/RemoteCartButton';
 import { SupermarketProductThumbnail } from '@/components/resident/supermarket/SupermarketProductThumbnail';
 import { SupermarketCatalogService } from '@/lib/api';
+import { useAuth } from '@/lib/authContext';
+import { restoreLiderDraft } from '@/lib/supermarket/liderShopping';
 import { SUPERMARKET_STORES } from '@/lib/supermarket/basket';
 import { comparableProduct, comparisonTerm } from '@/lib/supermarket/equivalence';
 import { MAX_SHOPPING_LIST_CHARS, MAX_SHOPPING_LIST_ITEMS, parseGroupShoppingList } from '@/lib/supermarket/groupDomain';
@@ -71,14 +73,27 @@ function validForCart(store: string, product: { sku?: string; offerId?: string; 
 }
 
 export default function SupermarketPage() {
-  const [primaryStore, setPrimaryStore] = useState<string | null>(null);
+  const { user } = useAuth();
+  const draftKey = user ? 'convive:lider:draft:' + JSON.stringify([user.id, user.communityId]) : '';
+  return <ShoppingPage key={draftKey} draftKey={draftKey} />;
+}
+
+function ShoppingPage({ draftKey }: { draftKey: string }) {
+  const [cart, setCart] = useState<SupermarketSelectedProduct[]>(() => {
+    try {
+      if (draftKey && !new URLSearchParams(window.location.search).has('list')) {
+        return restoreLiderDraft(sessionStorage.getItem(draftKey));
+      }
+    } catch { /* Storage may be unavailable in private browsing. */ }
+    return [];
+  });
+  const [primaryStore, setPrimaryStore] = useState<string | null>(cart.length ? 'Lider' : null);
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(0);
   const [products, setProducts] = useState<SupermarketCatalogProduct[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [catalogError, setCatalogError] = useState('');
   const [hasMore, setHasMore] = useState(false);
-  const [cart, setCart] = useState<SupermarketSelectedProduct[]>([]);
   const [listInput, setListInput] = useState('');
   const [savedLists, setSavedLists] = useState<SavedShoppingList[]>([]);
   const [activeListId, setActiveListId] = useState<string | null>(null);
@@ -99,6 +114,15 @@ export default function SupermarketPage() {
   const [checkoutStore, setCheckoutStore] = useState<string | null>(null);
   const [chosenAlternatives, setChosenAlternatives] = useState<Record<string, SupermarketSearchCandidate>>({});
   const compareRequest = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    if (!draftKey || primaryStore !== 'Lider' || activeListId || listInput.trim() ||
+        listLoading || unresolved.length || new URLSearchParams(window.location.search).has('list')) return;
+    try {
+      if (cart.length) sessionStorage.setItem(draftKey, JSON.stringify(cart));
+      else sessionStorage.removeItem(draftKey);
+    } catch { /* Keep the current cart usable even when storage is blocked. */ }
+  }, [draftKey, primaryStore, activeListId, listInput, listLoading, unresolved.length, cart]);
 
   const clearComparison = () => {
     compareRequest.current?.abort();

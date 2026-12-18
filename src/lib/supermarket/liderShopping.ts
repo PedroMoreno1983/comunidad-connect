@@ -1,4 +1,15 @@
-import type { SupermarketSearchCandidate } from '@/lib/types';
+import type { SupermarketSearchCandidate, SupermarketSelectedProduct } from '@/lib/types';
+
+export function restoreLiderDraft(raw: string | null): SupermarketSelectedProduct[] {
+  try {
+    const cart: unknown = JSON.parse(raw || '[]');
+    if (Array.isArray(cart) && cart.every(row =>
+      row?.store === 'Lider' && typeof row.name === 'string' && typeof row.id === 'string' &&
+      typeof row.requestedTerm === 'string' && Number.isFinite(row.price) && row.price > 0 &&
+      Number.isInteger(row.quantity) && row.quantity > 0 && row.quantity <= 99)) return cart;
+  } catch { /* Ignore damaged session data. */ }
+  return [];
+}
 
 export function liderSearch(query: string) {
   return 'https://www.lider.cl/search?q=' + encodeURIComponent(query.trim());
