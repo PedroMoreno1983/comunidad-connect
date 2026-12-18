@@ -58,6 +58,7 @@ def collect_snapshot(terms: list[str], limit: int) -> dict[str, Any]:
     products: list[dict[str, Any]] = []
     source_status: list[dict[str, Any]] = []
 
+    lider_paused = False
     for query in terms:
         jumbo_payload = scrape_jumbo(query, limit)
         jumbo_products = jumbo_payload.get("products")
@@ -72,7 +73,11 @@ def collect_snapshot(terms: list[str], limit: int) -> dict[str, Any]:
         })
 
         for scraper in (scrape_santa_isabel, scrape_lider, scrape_unimarc, scrape_acuenta, scrape_irurzun):
+            if scraper is scrape_lider and lider_paused:
+                continue
             scraped_products, status = scraper(query, limit)
+            if scraper is scrape_lider and any(f"HTTP Error {code}" in (status.detail or "") for code in (403, 412, 429)):
+                lider_paused = True
             products.extend(asdict(product) for product in scraped_products)
             source_status.append(asdict(status))
 

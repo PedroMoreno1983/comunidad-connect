@@ -14,6 +14,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, replace
 from http.client import IncompleteRead
+from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode, urljoin
@@ -212,6 +213,9 @@ def fetch_text(
             if isinstance(error, HTTPError) and error.code in missing_statuses:
                 return ""
             last_error = error
+            if (url.startswith(LIDER_BROWSE_BASE + "/") and isinstance(error, HTTPError)
+                    and error.code in (403, 404, 412, 429)):
+                break
             if attempt < 2:
                 time.sleep(2**attempt)
     if isinstance(last_error, HTTPError):
@@ -223,7 +227,7 @@ def fetch_text(
     else:
         detail = "unknown error"
     raise RuntimeError(
-        f"Public catalog request failed after 3 attempts ({detail}): {url}"
+        f"Public catalog request failed after {attempt + 1} attempts ({detail}): {url}"
     ) from last_error
 
 
@@ -942,6 +946,7 @@ def _lider_browse_items(search_result: Mapping[str, Any]) -> Iterator[dict[str, 
 def parse_lider_browse_products(
     page_html: str,
     query: str = "catalogo",
+    cart_refs: dict[str, dict[str, str]] | None = None,
 ) -> tuple[list[Product], int, int]:
     """Productos, maxPage y aggregatedCount de una página /browse/ de Lider.
 
@@ -959,6 +964,11 @@ def parse_lider_browse_products(
         price = parse_price(item.get("price"))
         if not sku or not name or price <= 0:
             continue
+        offer = str(item.get("offerId") or "").strip()
+        unit = str(item.get("salesUnit") or "EACH").strip()
+        if (cart_refs is not None and sku.isdigit() and re.fullmatch(r"[A-Za-z0-9_-]{1,160}", offer)
+                and re.fullmatch(r"[A-Z_]{1,32}", unit)):
+            cart_refs[sku] = {"offerId": offer, "salesUnit": unit}
         was_price = parse_price((item.get("priceInfo") or {}).get("wasPrice"))
         availability = str((item.get("availabilityStatusV2") or {}).get("value") or "")
         canonical = str(item.get("canonicalUrl") or "").split("?", 1)[0]
@@ -1065,7 +1075,7 @@ def lider_department_browse_urls(page_html: str) -> list[str]:
                     cta = department.get("cta")
                     click = cta.get("clickThrough") if isinstance(cta, dict) else None
                     value = str(click.get("value") or "") if isinstance(click, dict) else ""
-                    slug_id = re.match(r"^/content/(.+/\d+)$", value)
+                    slug_id = re.match(r"^/content/([a-z0-9-]+/[1-9]\d*)$", value)
                     if slug_id:
                         url = f"{LIDER_BROWSE_BASE}/browse/{slug_id.group(1)}"
                         if url not in seen:
@@ -1107,7 +1117,7 @@ def lider_departments_from_search(page_html: str) -> list[str]:
             category = node.get("category")
             path = category.get("path") if isinstance(category, dict) else None
             if isinstance(path, list) and path and isinstance(path[0], dict):
-                slug_id = re.match(r"^/content/([a-z0-9-]+/\d+)$", str(path[0].get("url") or ""))
+                slug_id = re.match(r"^/content/([a-z0-9-]+/[1-9]\d*)$", str(path[0].get("url") or ""))
                 if slug_id:
                     url = f"{LIDER_BROWSE_BASE}/browse/{slug_id.group(1)}"
                     if url not in urls:
@@ -1122,14 +1132,20 @@ def lider_departments_from_search(page_html: str) -> list[str]:
     return urls
 
 
-def discover_lider_departments() -> list[str]:
+def lider_rejected(error: Exception) -> bool:
+    return bool(re.search(r"HTTP (403|412|429)\b", str(error)))
+
+
+def discover_lider_departments(first_page: str = "") -> list[str]:
     roots: list[str] = []
     for index, query in enumerate(LIDER_DEPARTMENT_SEED_QUERIES):
         if index:
-            time.sleep(LIDER_BROWSE_DELAY_SECONDS)
+            time.sleep(lider_rotation_settings()[1])
         try:
-            page_html = fetch_text(f"{LIDER_BROWSE_BASE}/search?q={quote(query)}")
+            page_html = first_page if not index and first_page else fetch_text(f"{LIDER_BROWSE_BASE}/search?q={quote(query)}")
         except RuntimeError as exc:
+            if lider_rejected(exc):
+                raise
             print(f"[lider] búsqueda semilla '{query}' falló ({exc})", file=sys.stderr)
             continue
         for url in lider_departments_from_search(page_html):
@@ -1779,6 +1795,36 @@ def with_lider_promotion(
     )
 
 
+def lider_next_roots(state_path: Path | None, per_run: int | None) -> list[str]:
+    """Conservar la cola entre ejecuciones aunque falten categorías en una búsqueda."""
+    now = int(time.time())
+    state = {}
+    if state_path and state_path.exists():
+        state = json.loads(state_path.read_text(encoding="utf8"))
+    roots = {
+        url: entry for url, entry in state.items()
+        if re.fullmatch(r"https://super\.lider\.cl/browse/[a-z0-9-]+/[1-9]\d*", url)
+        and entry["seen"] > now - 7 * 86400
+    }
+    if not roots or max(entry["seen"] for entry in roots.values()) <= now - 86400:
+        page = fetch_text(LIDER_TAXONOMY_URL)
+        discovered = lider_department_browse_urls(page) or discover_lider_departments(page)
+        for url in discovered:
+            roots.setdefault(url, {"attempt": 0})["seen"] = now
+        if not roots:
+            raise RuntimeError("Lider taxonomy did not list supermarket departments (" + describe_lider_taxonomy_page(page) + ")")
+    if not per_run:
+        return list(roots)
+    if not state_path:
+        return lider_rotation_slice(list(roots), per_run)
+    chosen = sorted(roots, key=lambda url: (roots[url]["attempt"], url))[:per_run]
+    for url in chosen:
+        roots[url]["attempt"] = now
+    state_path.write_text(json.dumps(roots), encoding="utf8")
+    print(f"[lider] turno de {len(roots)} departamentos: {chosen}", file=sys.stderr)
+    return chosen
+
+
 def crawl_lider(max_pages: int | None = None) -> Iterator[Product]:
     """Catálogo de Lider desde los departamentos del supermercado (/browse/...).
 
@@ -1788,18 +1834,11 @@ def crawl_lider(max_pages: int | None = None) -> Iterator[Product]:
     queda corto no detiene a los demás: se reporta al final como cobertura
     incompleta, y la ingesta guarda lo leído sin conciliar stock.
     """
-    taxonomy_html = fetch_text(LIDER_TAXONOMY_URL)
-    roots = lider_department_browse_urls(taxonomy_html) or discover_lider_departments()
-    if not roots:
-        raise RuntimeError(
-            "Lider taxonomy did not list supermarket departments ("
-            + describe_lider_taxonomy_page(taxonomy_html) + ")"
-        )
     per_run, page_delay = lider_rotation_settings()
-    all_departments = len(roots)
-    if per_run:
-        roots = lider_rotation_slice(roots, per_run)
-        print(f"[lider] rotación: {', '.join(url.split('/browse/', 1)[-1] for url in roots)} de {all_departments}", file=sys.stderr)
+    state_file = os.getenv("LIDER_ROTATION_STATE")
+    roots = lider_next_roots(Path(state_file) if state_file and per_run else None, per_run)
+    refs_file = os.getenv("LIDER_CART_REFS")
+    cart_refs: dict[str, dict[str, str]] = {}
     page_cap = min(LIDER_BROWSE_PAGE_CAP, max_pages or LIDER_BROWSE_PAGE_CAP)
     seen: set[str] = set()
     coverage_warnings: list[str] = []
@@ -1820,8 +1859,12 @@ def crawl_lider(max_pages: int | None = None) -> Iterator[Product]:
                     page_html = fetch_text(f"{root_url}?sort={sort}&page={page_number}")
                 except RuntimeError as exc:
                     print(f"[lider] {department} {sort} página {page_number} falló ({exc})", file=sys.stderr)
+                    if lider_rejected(exc) or "HTTP 404" in str(exc):
+                        raise CatalogCoverageWarning(f"Lider {department}: {exc}") from exc
                     break
-                products, max_page, aggregated = parse_lider_browse_products(page_html)
+                products, max_page, aggregated = parse_lider_browse_products(page_html, cart_refs=cart_refs)
+                if refs_file and cart_refs:
+                    Path(refs_file).write_text(json.dumps(cart_refs), encoding="utf8")
                 advertised = max(advertised, aggregated)
                 if page_number == 1 and max_page:
                     last_page = min(max_page, page_cap)
@@ -1845,7 +1888,7 @@ def crawl_lider(max_pages: int | None = None) -> Iterator[Product]:
         # (los demás departamentos no se tocaron en esta corrida).
         print(f"[lider] rotación: {len(seen)} productos de {len(roots)} departamentos", file=sys.stderr)
         raise CatalogCoverageWarning(
-            f"Lider rotation: {len(roots)} of {all_departments} departments"
+            f"Lider rotation: {', '.join(roots)}"
             + (" (" + "; ".join(coverage_warnings) + ")" if coverage_warnings else "")
         )
     if max_pages is None and len(seen) < LIDER_MIN_CATALOG_SIZE:

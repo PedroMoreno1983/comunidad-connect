@@ -27,11 +27,18 @@ jobs:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       LIDER_DEPARTMENTS_PER_RUN: "1"
-      # Igual al intervalo del cron: cada corrida cae en una ventana distinta.
+      LIDER_ROTATION_STATE: lider-queue.json
+      LIDER_CART_REFS: lider-cart-refs.json
       LIDER_ROTATION_HOURS: "4"
       LIDER_PAGE_DELAY_SECONDS: "4"
     steps:
       - uses: actions/checkout@v5
+
+      - uses: actions/cache/restore@v4
+        with:
+          path: lider-queue.json
+          key: lider-departments-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: lider-departments-v1-
 
       - uses: actions/setup-python@v6
         with:
@@ -51,22 +58,35 @@ jobs:
           python scripts/ingest_full_supermarket_catalog.py --store lider --pretty | tee lider-rotation.json
           exit_code=${PIPESTATUS[0]}
           set -e
-          # "refreshed" (parte del catálogo) es el resultado esperado de la rotación.
-          if [ "$exit_code" -ne 0 ] && ! jq -e '.refreshed > 0 and .total_persisted > 0' lider-rotation.json > /dev/null; then
-            exit "$exit_code"
+          if [ "$exit_code" -ne 0 ] || ! jq -e '.refreshed > 0 and .total_persisted > 0' lider-rotation.json > /dev/null; then
+            echo "::error::No se pudo confirmar la actualización de Líder."
+            exit 1
+          fi
+          if grep -Eq 'HTTP (403|404|412|429)' lider-rotation.json; then
+            echo "::warning::Líder interrumpió la lectura. Se conservaron los precios observados y se posponen las fichas."
+            echo "paused=true" >> "$GITHUB_OUTPUT"
           fi
 
+      - uses: actions/cache/save@v4
+        if: always() && hashFiles('lider-queue.json') != ''
+        with:
+          path: lider-queue.json
+          key: lider-departments-v1-${{ github.run_id }}-${{ github.run_attempt }}
+
       - uses: actions/setup-node@v5
+        if: steps.crawl.outputs.paused != 'true' || hashFiles('lider-cart-refs.json') != ''
         with:
           node-version: '24'
           cache: npm
 
       - name: Complete Lider cart identifiers
+        if: steps.crawl.outputs.paused != 'true' || hashFiles('lider-cart-refs.json') != ''
         env:
+          LIDER_CATALOG_ONLY: ${{ steps.crawl.outputs.paused }}
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
         run: |
           npm ci --ignore-scripts
-          node scripts/backfill-lider-offer-id.js --apply --limit 1000
+          node scripts/backfill-lider-offer-id.js --apply --limit 10
 
       - name: Upload rotation report
         if: always()

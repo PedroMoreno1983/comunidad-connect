@@ -7,9 +7,14 @@ import json
 import sys
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from urllib.error import HTTPError
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import full_catalog
+import ingest_full_supermarket_catalog as ingest
 
 from full_catalog import (
     ACUENTA_FALLBACK_CATEGORIES,
@@ -739,6 +744,46 @@ class FullCatalogParserTests(unittest.TestCase):
         ), patch("full_catalog.time.sleep"):
             with self.assertRaises(RuntimeError):
                 list(crawl_lider())
+
+    def test_lider_keeps_offer_with_its_own_sku(self) -> None:
+        item = self._lider_item("00780000000001")
+        item.update(offerId="A123", salesUnit="EACH")
+        page = self._lider_browse_html([item, self._lider_item("00780000000002")])
+        refs = {}
+        parse_lider_browse_products(page, cart_refs=refs)
+        self.assertEqual(refs, {"00780000000001": {"offerId": "A123", "salesUnit": "EACH"}})
+
+    def test_lider_rejection_stops_without_retry(self) -> None:
+        url = "https://super.lider.cl/search?q=arroz"
+        with patch("full_catalog.urlopen", side_effect=HTTPError(url, 412, "Rejected", {}, None)) as request:
+            with self.assertRaisesRegex(RuntimeError, "HTTP 412"):
+                full_catalog.fetch_text(url)
+            request.assert_called_once()
+
+    def test_lider_rotation_keeps_queue_and_ignores_zero_id(self) -> None:
+        bad = {"category": {"path": [{"url": "/content/bebidas-y-licores/0"}]}}
+        self.assertEqual(lider_departments_from_search(self._lider_next_data_html({"items": [bad]})), [])
+        roots = ["https://super.lider.cl/browse/d" + str(i) + "/" + str(i) for i in (1, 2, 3)]
+        with TemporaryDirectory() as temp, patch("full_catalog.time.time", side_effect=[100000, 110000, 200000]), patch(
+            "full_catalog.fetch_text", return_value="taxonomy"
+        ) as fetch, patch("full_catalog.lider_department_browse_urls", side_effect=[roots, roots[:2]]):
+            path = Path(temp) / "queue.json"
+            selected = [full_catalog.lider_next_roots(path, 1)[0] for _ in range(3)]
+            self.assertEqual(selected, roots)
+            self.assertEqual(fetch.call_count, 2)
+
+    def test_lider_partial_preserves_observations_but_empty_is_not_a_refresh(self) -> None:
+        page = self._lider_browse_html([self._lider_item("00780000000001")], max_page=2, aggregated=3)
+        for pages, expected in (([page], "refreshed"), ([], "empty")):
+            with patch("full_catalog.lider_next_roots", return_value=["https://super.lider.cl/browse/leche/1"]), patch(
+                "full_catalog.fetch_text", side_effect=[*pages, RuntimeError("HTTP 412")]
+            ) as fetch, patch("full_catalog.time.sleep"), patch.object(ingest, "persist_batch", return_value={"product_count": 1}) as save, patch.object(ingest, "catalog_count", return_value=1):
+                result = ingest.crawl_store("lider", 50, None, False)
+                self.assertEqual(result["status"], expected)
+                self.assertEqual(result["persisted_count"], len(pages))
+                self.assertEqual(save.call_count, len(pages))
+                self.assertEqual(fetch.call_count, len(pages) + 1)
+                self.assertTrue(result["reconciliation_skipped"])
 
     def test_lider_rotation_covers_every_department_across_turns(self) -> None:
         roots = [f"https://super.lider.cl/browse/d{n}/{n}" for n in range(11)]

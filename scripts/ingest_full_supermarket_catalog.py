@@ -282,7 +282,7 @@ def crawl_store(
         inherited = inherit_jumbo_gtins() if store == "jumbo" and not dry_run else None
         return {
             "store": display_store,
-            "status": "refreshed",
+            "status": "refreshed" if scraped_count else "empty",
             "warning": str(warning),
             "reconciliation_skipped": True,
             "inherited_gtin_count": inherited,

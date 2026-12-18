@@ -56,7 +56,7 @@ const limitFlag = process.argv.indexOf('--limit');
 const LIMIT = limitFlag > -1 ? Number(process.argv[limitFlag + 1]) || 500 : 500;
 
 /** Pausa entre fichas: el objetivo es completar el catalogo, no saturar a Lider. */
-const DELAY_MS = 900;
+const DELAY_MS = 4000;
 /** PostgREST corta cualquier select en 1000 filas: un --limit mayor exige paginar. */
 const PAGE_SIZE = 1000;
 const USER_AGENT = 'Mozilla/5.0';
@@ -160,21 +160,37 @@ async function main() {
   console.log(`Productos de Lider sin offer_id: ${totalPending ?? '?'} en total, ${pending.length} en este lote (tope ${LIMIT}).`);
   console.log(APPLY ? 'Modo: ESCRITURA' : 'Modo: simulacion (usa --apply para escribir)');
 
-  const resolved = new Map();
+  const refsPath = process.env.LIDER_CART_REFS;
+  const catalogRefs = refsPath && fs.existsSync(refsPath) ? JSON.parse(fs.readFileSync(refsPath, 'utf8')) : {};
+  const resolved = new Map(Object.entries(catalogRefs));
+  console.log('Identificadores obtenidos del catálogo: ' + resolved.size);
   let visited = 0;
   let failed = 0;
+  let consecutiveFailures = 0;
 
   for (const product of pending) {
+    if (process.env.LIDER_CATALOG_ONLY === 'true') break;
     // Otra ficha ya pudo aportar este par desde su carrusel.
     if (resolved.has(product.sku)) continue;
+    if (consecutiveFailures >= 3) {
+      console.warn('::warning::Pausa de fichas de Lider tras tres respuestas sin identificadores.');
+      break;
+    }
+    if (visited) await sleep(DELAY_MS);
+    visited += 1;
+    consecutiveFailures += 1;
 
     try {
       const response = await fetch(product.product_url, {
         headers: { 'User-Agent': USER_AGENT },
         signal: AbortSignal.timeout(20000),
       });
-      visited += 1;
-      if (!response.ok || response.url.includes('/blocked?')) {
+      if ([403, 412, 429].includes(response.status) || response.url.includes('/blocked')) {
+        failed += 1;
+        console.warn('::warning::Lider rechazó la consulta de fichas. Se posponen las restantes.');
+        break;
+      }
+      if (!response.ok) {
         failed += 1;
         continue;
       }
@@ -183,18 +199,18 @@ async function main() {
         failed += 1;
         continue;
       }
+      consecutiveFailures = 0;
       for (const ref of refs) {
         if (!resolved.has(ref.usItemId)) resolved.set(ref.usItemId, ref);
       }
     } catch {
       failed += 1;
     }
-    await sleep(DELAY_MS);
   }
 
   console.log(`\nFichas visitadas: ${visited} (fallidas: ${failed})`);
   console.log(`Pares usItemId<->offerId obtenidos: ${resolved.size}`);
-  if (pending.length > 0 && resolved.size === 0) {
+  if (visited > 0 && resolved.size === 0) {
     throw new Error('Lider no entrego ningun offerId; revisa si las fichas redirigen a una pagina de bloqueo.');
   }
 
@@ -229,7 +245,10 @@ async function main() {
     const { error } = await admin
       .from('supermarket_products')
       .update({ offer_id: ref.offerId, sales_unit: ref.salesUnit })
-      .eq('id', target.id);
+      .eq('id', target.id)
+      .eq('store', 'Lider')
+      .eq('sku', target.sku)
+      .is('offer_id', null);
     if (error) {
       console.warn(`  fallo al escribir ${target.sku}: ${error.message}`);
       continue;
