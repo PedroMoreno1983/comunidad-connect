@@ -45,6 +45,12 @@ export default function LiderLab({ attempts }: { attempts: LiderAttempts }) {
         <div className="grid items-center gap-5 md:grid-cols-2">
           <div className="space-y-4">
             <p>{attempt.hint}</p>
+            {new URL(attempt.url).pathname === '/carrito-listo' && (
+              <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
+                Esta ruta está pensada para la app. Si se abre en el navegador y aparece un error 404,
+                registra «Navegador · Error». En ese caso queda pendiente comprobar la recepción en la app.
+              </p>
+            )}
             {!!attempt.lines.length && <ul className="space-y-2">{attempt.lines.map(line => <li key={line}>{line}</li>)}</ul>}
             <a className="block rounded-xl bg-blue-700 p-3 text-center font-semibold text-white"
               href={attempt.url} target="_blank" rel="noopener noreferrer">Abrir en Líder</a>
