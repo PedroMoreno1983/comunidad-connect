@@ -1,4 +1,4 @@
-import { foldAccents, matchAnchor, significantWords } from '@/lib/supermarket/text';
+import { foldAccents, matchAnchor, matchesRequestedGrade, significantWords } from '@/lib/supermarket/text';
 import { parseGroupShoppingList } from '@/lib/supermarket/groupDomain';
 import { productMeasurementInBaseUnits } from './basket';
 import type { SupermarketCatalogProduct, SupermarketSearchCandidate } from '@/lib/types';
@@ -51,6 +51,7 @@ export function comparableProduct(
   source: SupermarketCatalogProduct,
   candidate: SupermarketSearchCandidate,
 ): 'same_brand' | 'equivalent' | null {
+  if (!matchesRequestedGrade(source.name, candidate.name)) return null;
   if (matchAnchor(comparisonTerm(source)) !== matchAnchor(comparisonTerm(candidate))) return null;
   const sourceMeasure = measurement(source.name);
   const candidateMeasure = measurement(candidate.name);

@@ -11,6 +11,21 @@ const item: SupermarketSearchCandidate = {
 };
 
 describe('partial supermarket cart', () => {
+  it('keeps quantities and official product links visible without opening a remote session', () => {
+    const html = renderToStaticMarkup(createElement(RemoteCartButton, {
+      store: 'Lider', complete: true, items: [
+        { ...item, quantity: 2, sku: '00123', productUrl: 'https://super.lider.cl/ip/leche/00123?tracking=123' },
+        { ...item, id: 'other', sku: '42', productUrl: 'https://super.lider.cl/ip/other/99' },
+        { ...item, id: 'unsafe', productUrl: 'https://super.lider.cl.example.org/ip/milk/123' },
+      ],
+    }));
+    expect(html).toContain('2 ×');
+    expect(html).toContain('href="https://super.lider.cl/ip/leche/00123"');
+    expect(html).not.toMatch(/tracking|example\.org|other\/99|<details/);
+    expect(html.match(/href="https:\/\/super\.lider\.cl\/search/g)).toHaveLength(3);
+    expect(html).toContain('Copiar lista con cantidades');
+    expect(html).toContain('Abrir carro asistido en Líder');
+  });
   it('lets the buyer open available products in Lider', () => {
     const html = renderToStaticMarkup(createElement(RemoteCartButton, {
       store: 'Lider', items: [item], complete: false,

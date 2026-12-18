@@ -306,7 +306,20 @@ function termWordIndex(termWords: string[], nameWords: string[], word: string): 
  * Generic fresh-produce requests reject derivatives such as tomato sauce or
  * potato chips; reporting a missing item is safer than charging another type.
  */
+function grade(value: string) {
+    const match = /\bgrado\s*[:.-]?\s*(?:n[°º.]?\s*)?(\d+|iii|ii|i)\b/i.exec(value);
+    if (!match) return undefined;
+    const token = match[1].toLowerCase();
+    return token.startsWith('i') ? token.length : Number(token);
+}
+
+export function matchesRequestedGrade(term: string, name: string): boolean {
+    const requested = grade(term);
+    return requested === undefined || requested === grade(name);
+}
+
 export function productMatchScore(term: string, productName: string): number {
+    if (!matchesRequestedGrade(term, productName)) return -1;
     const allTermWords = stemmedWords(term);
     const termWords = requiredStemmedWords(term);
     const nameWords = stemmedWords(productName);
@@ -364,6 +377,7 @@ export function productMatchScore(term: string, productName: string): number {
  * Leche y el resto de términos generales conservan el filtro estricto.
  */
 export function catalogBrowseScore(term: string, productName: string): number {
+    if (!matchesRequestedGrade(term, productName)) return -1;
     const strict = productMatchScore(term, productName);
     if (strict >= 0) return strict;
     if (productIntent(term) !== 'fresh_produce') return -1;
@@ -389,6 +403,7 @@ const REQUEST_FORMAT_WORDS = new Set([
  * debajo de la coincidencia completa.
  */
 export function catalogSearchScore(term: string, productName: string): number {
+    if (!matchesRequestedGrade(term, productName)) return -1;
     const direct = catalogBrowseScore(term, productName);
     if (direct >= 0) return direct;
     const words = significantWords(term);

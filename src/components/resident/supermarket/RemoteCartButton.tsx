@@ -27,6 +27,59 @@ function handoffItems(items: SupermarketSearchCandidate[]): SupermarketCartHando
 
 const ASSISTED_STORES = new Set(['Lider', 'Tottus', 'aCuenta']);
 
+function liderProductUrl(item: SupermarketSearchCandidate) {
+  try {
+    const url = new URL(item.productUrl || '');
+    const id = url.pathname.match(/^\/ip\/(?:[^/]+\/)?(\d+)\/?$/)?.[1];
+    if (url.origin === 'https://super.lider.cl' && !url.username && !url.password
+        && id && (!item.sku || item.sku === id)) return url.origin + url.pathname;
+  } catch { /* Se ofrece la búsqueda cuando falta la ficha. */ }
+}
+
+function LiderShoppingList({ items }: { items: SupermarketSearchCandidate[] }) {
+  const [copyError, setCopyError] = useState(false);
+  const { toast } = useToast();
+  async function copy() {
+    const lines = items.map(item => item.quantity + ' × ' + item.name);
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'));
+      setCopyError(false);
+      toast({ title: 'Lista copiada con las cantidades', variant: 'success' });
+    } catch {
+      setCopyError(true);
+    }
+  }
+  return (
+    <section aria-label="Comprar en mi navegador" className="w-full max-w-lg rounded-xl border p-4 text-sm cc-text-primary">
+      <h3 className="font-bold">Comprar en Líder desde mi navegador</h3>
+      <p className="mt-1 text-xs cc-text-secondary">
+        Si se repite la verificación del carro asistido, vuelve aquí. Abre cada producto en otra pestaña y agrega la cantidad indicada.
+        Revisa antes el carro de Líder para evitar duplicados.
+      </p>
+      <ol className="mt-3 divide-y">
+        {items.map(item => {
+          const url = liderProductUrl(item);
+          const search = storeSearchUrl('Lider', item.name);
+          return (
+            <li key={item.id} className="py-2">
+              <p><strong>{item.quantity} × </strong>{item.name}</p>
+              <div className="mt-1 flex flex-wrap gap-3 text-xs font-semibold underline">
+                {url && <a href={url} target="_blank" rel="noopener noreferrer" aria-label={'Abrir ficha de ' + item.name}>Abrir ficha</a>}
+                {search && <a href={search} target="_blank" rel="noopener noreferrer" aria-label={'Buscar en Líder ' + item.name}>Buscar en Líder</a>}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+      <div className="mt-2 flex flex-wrap items-center gap-4 text-xs font-semibold">
+        <button type="button" className="rounded-lg border px-3 py-2" onClick={copy}>Copiar lista con cantidades</button>
+        <a className="underline" href="https://super.lider.cl/cart" target="_blank" rel="noopener noreferrer">Revisar carro en Líder</a>
+      </div>
+      {copyError && <p role="alert">No se pudo copiar. Selecciona el texto de la lista para copiarlo manualmente.</p>}
+    </section>
+  );
+}
+
 function retailerName(store: string): string {
   return store === 'Lider' ? 'Líder' : store;
 }
@@ -41,6 +94,11 @@ export function RemoteCartButton({ store, items, complete }: SupermarketCartButt
   const loadCart = async () => {
     setLoading(true);
     const pendingWindow = window.open('about:blank', '_blank');
+    if (!pendingWindow && store === 'Lider') {
+      setLoading(false);
+      toast({ title: 'El navegador bloqueó el visor', description: 'Abre las fichas de Líder desde tu lista o permite las ventanas emergentes.' });
+      return;
+    }
     if (pendingWindow) {
       pendingWindow.opener = null;
       pendingWindow.document.title = `Preparando carro en ${name}`;
@@ -59,6 +117,8 @@ export function RemoteCartButton({ store, items, complete }: SupermarketCartButt
       if (pendingWindow && !pendingWindow.closed) {
         pendingWindow.location.replace(targetUrl);
         pendingWindow.focus();
+      } else if (store === 'Lider') {
+        throw new Error('El visor se cerró. Puedes seguir con las fichas de tu lista en esta página.');
       } else {
         window.location.assign(targetUrl);
       }
@@ -99,6 +159,7 @@ export function RemoteCartButton({ store, items, complete }: SupermarketCartButt
 
   return (
     <div className="flex flex-col items-start gap-2">
+    {store === 'Lider' && offerOwnBrowser && <LiderShoppingList items={items} />}
     <button
       type="button"
       onClick={() => void loadCart()}
@@ -115,7 +176,7 @@ export function RemoteCartButton({ store, items, complete }: SupermarketCartButt
       {loading ? 'Preparando…' : buttonLabel}
       {!loading && <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />}
     </button>
-    {offerOwnBrowser && (
+    {offerOwnBrowser && store !== 'Lider' && (
       <details open={manualOpen || undefined} className="w-full max-w-md text-xs cc-text-secondary">
         <summary className="cursor-pointer font-semibold">Prefiero comprar en mi navegador</summary>
         <p className="mt-2">

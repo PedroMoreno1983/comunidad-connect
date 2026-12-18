@@ -139,7 +139,7 @@ export function parseGroupShoppingList(value: string, preservePackageSize = fals
         rawTerm = `${rawTerm} ${quantity} un`;
         quantity = 1;
       }
-    } else if (trailingQuantity) {
+    } else if (trailingQuantity && !/\bgrado\s+\d+$/i.test(entry)) {
       quantity = Number(trailingQuantity[2]);
       rawTerm = trailingQuantity[1];
     }

@@ -1,4 +1,18 @@
 import { describe, expect, it } from 'vitest';
+import { parseGroupShoppingList } from '@/lib/supermarket/groupDomain';
+import { isProductSuitableForRequest } from '@/lib/supermarket/basket';
+
+it('conserva el grado del arroz y no lo confunde con el número de envases', () => {
+    const [one, two] = parseGroupShoppingList('arroz grado 1 1 kg, arroz grado 2', true);
+    expect(two).toMatchObject({ term: 'arroz grado 2', quantity: 1 });
+    const wrong = 'Arroz Grado 2 Grano Largo y Delgado Bolsa 1 kg';
+    expect(isProductSuitableForRequest(wrong, one.term)).toBe(false);
+    expect(isProductSuitableForRequest('Arroz Grado 1 Grano Largo Bolsa 1 kg', one.term)).toBe(true);
+    expect(productMatchScore(two.term, 'Arroz grado 1 2 kg')).toBe(-1);
+    expect(productMatchScore(one.term, 'Arroz 1 kg')).toBe(-1);
+    expect(catalogSearchScore(one.term, wrong)).toBe(-1);
+    expect(productMatchScore('arroz', wrong)).toBeGreaterThanOrEqual(0);
+});
 import {
     buildSelectionReason,
     foldAccents,
