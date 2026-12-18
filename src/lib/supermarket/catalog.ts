@@ -111,7 +111,7 @@ async function ilikeTermRows(
   if (error) throw error;
   const initialRows = normalizeRows(data);
   const presentStores = storesWithHits(
-    initialRows.filter(row => productMatchScore(term, String(row.name || '')) >= 0),
+    initialRows.filter(row => isProductSuitableForRequest(String(row.name || ''), term, requestedUnit)),
   );
   const storesToScan = (missingStores ?? SUPERMARKET_STORES).filter(store => !presentStores.has(store));
   const fallbackRows = (await Promise.all(storesToScan.map(async store => {

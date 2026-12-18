@@ -2,6 +2,7 @@
 import { describeAlicuotaInput } from '../alicuotaInput';
 import { reminderConfirmationFromInput } from '@/lib/agent-center/cocoReminders';
 import { isUuid } from './shared';
+import { pollSummary } from '../pollProposal';
 
 /** Título + resumen legible de una acción pendiente, para la pantalla de confirmación. */
 export function describePendingAction(name: string, input: Record<string, unknown>): { title: string; summary: string } {
@@ -156,7 +157,7 @@ export function describePendingAction(name: string, input: Record<string, unknow
         case 'send_whatsapp_notification':
             return { title: 'Enviar WhatsApp', summary: str('message') || 'Notificación a un residente.' };
         case 'create_poll':
-            return { title: 'Crear votación', summary: str('title') || 'Nueva votación para la comunidad.' };
+            return { title: 'Crear votación', summary: pollSummary(input) || 'Nueva votación para la comunidad.' };
         case 'update_unit_data':
             return { title: 'Modificar unidad', summary: `Actualizar datos de la unidad ${unit('unit_id')}.` };
         case 'decide_pending_resident':

@@ -48,7 +48,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const requestedItems = parseGroupShoppingList(message.trim());
+    const preserveSize = !!body && typeof body === 'object' && 'preservePackageSize' in body && body.preservePackageSize === true;
+    const requestedItems = parseGroupShoppingList(message.trim(), preserveSize);
     const terms = requestedItems.map((item: RequestedItem) => item.term);
     const requestedQuantities = Object.fromEntries(requestedItems.map((item: RequestedItem) => [item.term, item.quantity]));
     const requestedUnits = Object.fromEntries(requestedItems.map((item: RequestedItem) => [item.term, item.unit]));
@@ -72,6 +73,7 @@ export async function POST(req: NextRequest) {
           }
           const recovered = (comparison.alternativesByTerm?.[requested.term] || []).find(item => (
             item.store === selectedStore
+            && (selectedStore !== 'Lider' || (item.sku && item.offerId))
             && isProductSuitableForRequest(item.name, requested.term, requested.unit)
             && !needsProduceQuantityReview(item.name, requested.term, requested.quantity, requested.unit)
           ));
@@ -191,7 +193,7 @@ export async function POST(req: NextRequest) {
           ],
           sources: STORES.map(store => ({
             store,
-            status: items.some(item => item.store === store) || comparison.comparisons.some(basket => basket.store === store)
+            status: items.some(item => item.store === store) || comparison.comparisons.some(basket => basket.store === store && basket.coveredCount > 0)
               ? 'ok'
               : 'no_results',
           })),

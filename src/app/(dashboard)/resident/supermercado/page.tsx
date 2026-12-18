@@ -379,6 +379,8 @@ export default function SupermarketPage() {
       const data = await SupermarketCatalogService.compare(
         cart.map(item => `${item.quantity} ${item.requestedTerm}`).join('\n'),
         controller.signal,
+        undefined,
+        true,
       );
       if (controller.signal.aborted) return;
       setComparison(data);
@@ -395,7 +397,7 @@ export default function SupermarketPage() {
     if (!basket) return undefined;
     const items = cart.flatMap(selected => {
       const options = comparableAlternatives(selected, store);
-      const matching = options[0];
+      const matching = options.find(item => item.id === chosenAlternatives[store + ':' + selected.requestedTerm]?.id) ?? options[0];
       return matching ? [matching] : [];
     });
     const missingTerms = cart.filter(selected => !items.some(item => item.requestedTerm === selected.requestedTerm)).map(item => item.name);
@@ -584,6 +586,31 @@ export default function SupermarketPage() {
             {comparisonLoading ? 'Comparando…' : 'Comparar mi carro'}
           </button>
           {comparisonError ? <p role="alert" className="mt-3 text-sm text-red-700">{comparisonError}</p> : null}
+          {comparison && cart.map(selected => (
+            <details key={selected.id} className="mt-3 rounded-xl border p-3 text-sm cc-text-primary" style={{ borderColor: 'var(--cc-line)' }}>
+              <summary className="cursor-pointer font-semibold">Comparar {selected.quantity} × {selected.name}</summary>
+              <p className="mt-3">{primaryStore} · {money(selected.price * selected.quantity)} · {freshness(selected.fetchedAt)}</p>
+              {comparisonStores.map(store => {
+                const options = comparableAlternatives(selected, store);
+                const choice = options.find(item => item.id === chosenAlternatives[store + ':' + selected.requestedTerm]?.id) ?? options[0];
+                const product = choice ?? comparison.alternativesByTerm?.[selected.requestedTerm]?.find(item =>
+                  item.store === store && store === 'Lider' && !validForCart(store, item) && comparableProduct(selected, item));
+                return (
+                  <div key={store} className="mt-2 border-t pt-2" style={{ borderColor: 'var(--cc-line)' }}>
+                    <strong>{store}</strong> · {product ? (
+                      <>
+                        {product.quantity} × {product.name} · <strong>{money(product.lineTotal)}</strong>
+                        <p className="text-xs cc-text-secondary">
+                          {comparableProduct(selected, product) === 'same_brand' ? 'Misma marca y formato' : 'Formato equivalente'}
+                          {' · '}{freshness(product.fetchedAt)}{!choice && ' · Solo referencia, sin carro directo'}
+                        </p>
+                      </>
+                    ) : 'Sin equivalente confirmado'}
+                  </div>
+                );
+              })}
+            </details>
+          ))}
           {comparison ? (
             <div className="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
               <div className="rounded-xl border p-4" style={{ borderColor: activeStore === primaryStore ? STORE_COLORS[primaryStore] : 'var(--cc-line)' }}>

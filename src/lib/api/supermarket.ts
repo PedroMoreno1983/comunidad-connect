@@ -113,8 +113,8 @@ export const SupermarketCatalogService = {
             method: 'DELETE',
         });
     },
-    async compare(message: string, signal?: AbortSignal, fallback?: string): Promise<SupermarketSearchResponse> {
-        const response = await postJson('/api/supermarket', { message }, { signal });
+    async compare(message: string, signal?: AbortSignal, fallback?: string, preservePackageSize = false): Promise<SupermarketSearchResponse> {
+        const response = await postJson('/api/supermarket', preservePackageSize ? { message, preservePackageSize } : { message }, { signal });
         return readJsonResponse<SupermarketSearchResponse>(response, fallback);
     },
 };

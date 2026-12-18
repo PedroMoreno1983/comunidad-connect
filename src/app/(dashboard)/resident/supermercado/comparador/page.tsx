@@ -24,6 +24,7 @@ import {
 import { useToast } from '@/components/ui/Toast';
 import { DisplayHeading } from '@/components/cc/Eyebrow';
 import { BasketDecisionCard } from '@/components/resident/supermarket/BasketDecisionCard';
+import { compareProduct, observedDate, referenceOnly } from '@/lib/supermarket/productComparison';
 import { sameBasketDecisionRequests } from '@/lib/supermarket/basketDecision';
 import { RemoteCartButton } from '@/components/resident/supermarket/RemoteCartButton';
 import { SupermarketProductThumbnail } from '@/components/resident/supermarket/SupermarketProductThumbnail';
@@ -1003,6 +1004,33 @@ export default function SupermarketPage() {
         </div>
       </section>
 
+      {comparisonMatchesInput && !loading && basketOptions.length > 0 && (
+        <section className="rounded-2xl border p-4" style={{ borderColor: 'var(--cc-line)' }}>
+          <h2 className="font-bold cc-text-primary">Comparar producto por producto</h2>
+          <p className="my-2 text-xs cc-text-secondary">Importes por la cantidad elegida en cada canasta, sin despacho. Revisa formatos, promociones y fecha del precio.</p>
+          {requestedItems.map(({ term, quantity, unit }) => {
+            const { offers, missing } = compareProduct(term, basketOptions, productOptions[term]);
+            return (
+              <details key={term} className="border-t py-3 text-sm cc-text-primary" style={{ borderColor: 'var(--cc-line)' }}>
+                <summary className="cursor-pointer font-semibold">
+                  {quantity} {unit} {term} · {offers.length} de {basketOptions.length} tiendas
+                </summary>
+                {offers.map(item => (
+                  <div key={item.store} className="mt-3 flex items-start justify-between gap-3">
+                    <div>
+                      <strong>{item.store}</strong> · {item.quantity} × {item.name}
+                      <p className="text-xs cc-text-secondary">{observedDate(item)}{referenceOnly(item) && ' · Solo referencia, sin carro directo'}</p>
+                    </div>
+                    <strong>{money(item.lineTotal)}</strong>
+                  </div>
+                ))}
+                {missing.length > 0 && <p className="mt-2 text-xs cc-text-secondary">Sin coincidencia confirmada en {missing.join(', ')}</p>}
+              </details>
+            );
+          })}
+        </section>
+      )}
+
       {comparisonMatchesInput && !loading && (hasResults || decisionRefresh !== 'idle') && (
         <BasketDecisionCard
           key={decisionRevision}
@@ -1446,7 +1474,7 @@ export default function SupermarketPage() {
 
                     {(() => {
                       const options = (productOptions[item.requestedTerm] ?? [])
-                        .filter(option => option.store === selectedBasket?.store && option.id !== item.id);
+                        .filter(option => option.store === selectedBasket?.store && option.id !== item.id && !referenceOnly(option));
                       return options.length > 0 ? (
                         <div className="mt-3 border-t pt-3" style={{ borderColor: 'var(--cc-line)' }}>
                           <p className="text-[10px] font-bold uppercase tracking-wider cc-text-tertiary">Elegir marca o presentación</p>

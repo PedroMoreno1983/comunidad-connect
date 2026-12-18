@@ -109,7 +109,7 @@ function parseProductMeasurement(name: string) {
   };
 }
 
-function productMeasurementInBaseUnits(name: string): { dimension: 'mass' | 'volume'; amount: number } | null {
+export function productMeasurementInBaseUnits(name: string): { dimension: 'mass' | 'volume'; amount: number } | null {
   const measurement = parseProductMeasurement(name);
   if (!measurement) return null;
   return {
@@ -162,6 +162,7 @@ export function isProductSuitableForRequest(
   options: { allowVariants?: boolean } = {},
 ): boolean {
   if (!isProductMeasurementCompatible(name, requestedUnit)) return false;
+  if (!requestedUnit && productMeasurementInBaseUnits(requestedTerm) && !matchesRequestedPackageSize(name, requestedTerm)) return false;
   const normalizedName = foldAccents(name);
   const normalizedTerm = foldAccents(requestedTerm);
   const measurement = productMeasurementInBaseUnits(name);

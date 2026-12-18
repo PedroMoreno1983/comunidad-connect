@@ -5,6 +5,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { randomUUID } from 'node:crypto';
+import { pollProposal, pollHelp } from '@/lib/coco/pollProposal';
 import { askCoCo, CoCoPendingResolutionError, restorePendingActions, type CoCoImageAttachment, type CoCoImageMediaType, type CoCoTurnDocument } from '@/lib/coco/agent';
 import { MAX_CHAT_ATTACHMENTS, MAX_CHAT_IMAGES_TOTAL_CHARS, attachmentSummary, documentTextShare } from '@/lib/coco/chatAttachmentRules';
 import { parseAttachmentFailures } from '@/lib/coco/attachmentFailures';
@@ -311,6 +312,15 @@ async function resolveNavigation(input: {
 }
 
 async function runCoCoFallback(message: string, context: CoCoFallbackContext) {
+    const result = await fallbackResponse(message, context);
+    if (/\bcreate_poll\s*\(/i.test(result.reply)) return { ...result, reply: pollHelp };
+    return result;
+}
+
+async function fallbackResponse(message: string, context: CoCoFallbackContext) {
+    if (context.role === 'admin' && /^\s*(?:crea|crear|publica|publicar)\s+(?:una\s+)?(?:votaci[oó]n|encuesta)\b/iu.test(message)) {
+        return { reply: pollHelp, navigate: undefined };
+    }
     try {
         const viaDeepSeek = await askDeepSeekFallback(message, context);
         if (viaDeepSeek) return viaDeepSeek;
@@ -750,6 +760,29 @@ export async function POST(req: NextRequest) {
         const session = storedSession?.user_context.community_id === communityId ? storedSession : null;
         const recentConversation = session?.conversation.slice(-20) || [];
         const pending = restorePendingActions(session);
+        if (safeRole === 'admin' && communityId && !resolutions && !pending.length
+            && !rawImages.length && !rawDocuments.length && !attachmentNames.length && !attachmentFailures.length
+            && isToolAllowedForRole('create_poll', safeRole)) {
+            const input = pollProposal(message);
+            if (input) {
+                const name = 'create_poll';
+                const toolUseId = 'poll_' + randomUUID();
+                const { title, summary } = describePendingAction(name, input);
+                const reply = 'Revisa las opciones y la hora de cierre. Confirma para publicar en tu comunidad sin enviar avisos.';
+                await saveDeliveredTurn(selectedThreadKey, {
+                    conversation: [
+                        ...(session?.conversation || []),
+                        { role: 'user', content: message },
+                        { role: 'assistant', content: [
+                            { type: 'text', text: reply },
+                            { type: 'tool_use', id: toolUseId, name, input },
+                        ] },
+                    ],
+                    user_context: session?.user_context || { user_id: userId, community_id: communityId, role: safeRole, name: userName, channel: 'web' },
+                }, true);
+                return NextResponse.json({ reply, pendingActions: [{ toolUseId, name, input, title, summary }] } satisfies CoCoApiResponse);
+            }
+        }
         const quickQuote = !resolutions && rawImages.length === 0 && rawDocuments.length === 0
             && !attachmentNames.length && !attachmentFailures.length && !pending.length
             && typeof body.message === 'string' && body.message.length <= 1000 && safeRole === 'resident'

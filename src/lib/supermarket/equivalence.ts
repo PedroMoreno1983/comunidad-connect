@@ -1,5 +1,6 @@
 import { foldAccents, matchAnchor, significantWords } from '@/lib/supermarket/text';
 import { parseGroupShoppingList } from '@/lib/supermarket/groupDomain';
+import { productMeasurementInBaseUnits } from './basket';
 import type { SupermarketCatalogProduct, SupermarketSearchCandidate } from '@/lib/types';
 
 const OWN_BRANDS = new Set(['lider', 'jumbo', 'santa isabel', 'unimarc', 'acuenta']);
@@ -18,17 +19,19 @@ function normalized(value: string) {
 }
 
 function measurement(name: string): string | null {
-  const match = normalized(name).match(/\b(\d+(?:[.,]\d+)?)\s*(kg|gr|g|lt|l|ml|cc|un|unidades?)\b/);
-  if (!match) return null;
-  const amount = Number(match[1].replace(',', '.'));
-  const unit = match[2];
-  if (['kg', 'g', 'gr'].includes(unit)) return `mass:${amount * (unit === 'kg' ? 1000 : 1)}`;
-  if (['l', 'lt', 'ml', 'cc'].includes(unit)) return `volume:${amount * (unit === 'l' || unit === 'lt' ? 1000 : 1)}`;
-  return `count:${amount}`;
+  const size = productMeasurementInBaseUnits(name);
+  const count = normalized(name).match(/\b(\d+)\s*(?:un|unidades?|uds?|rollos?)\b/)?.[1]
+    ?? name.match(/\b(\d+)\s*[x×]\s*\d/i)?.[1];
+  if (size) return [size.dimension, size.amount, count ?? '1'].join(':');
+  return count ? 'count:' + count : null;
+}
+
+function productName(name: string) {
+  return normalized(name.replace(/\b\d+(?:[.,]\d+)?\s*(?:kilogramos?|kilos?|kg|gramos?|gr|g|litros?|lt|l|ml|cc)\b/gi, ' '));
 }
 
 function descriptor(product: { name: string; brand?: string }) {
-  const name = normalized(product.name);
+  const name = productName(product.name);
   const brand = normalized(product.brand || '');
   const withoutBrand = brand ? name.replace(new RegExp(`\\b${brand.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'g'), ' ') : name;
   return significantWords(withoutBrand).filter(word => !FORMAT_WORDS.has(word) && !/^\d+$/.test(word));
@@ -36,9 +39,11 @@ function descriptor(product: { name: string; brand?: string }) {
 
 export function comparisonTerm(product: { name: string; brand?: string }): string {
   const brand = normalized(product.brand || '');
-  const name = normalized(product.name);
+  const name = productName(product.name);
   const unbranded = brand && name.includes(brand) ? name.replace(brand, ' ').replace(/\s+/g, ' ').trim() : name;
-  return parseGroupShoppingList(unbranded)[0]?.term ?? unbranded;
+  const size = productMeasurementInBaseUnits(product.name);
+  const suffix = size ? ' ' + size.amount + (size.dimension === 'mass' ? ' g' : ' ml') : '';
+  return parseGroupShoppingList(unbranded + suffix, true)[0]?.term ?? unbranded;
 }
 
 /** A cross-store result is a possible substitute only when its declared attributes agree. */

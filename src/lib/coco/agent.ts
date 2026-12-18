@@ -610,7 +610,8 @@ export async function askCoCo(
         // F1). Con todo rechazado o con una credencial en el resultado (se
         // muestra una sola vez), se mantiene el cierre con resumen.
         const anyApproved = resolvedResults.some(resolved => MUTATING_TOOLS.has(resolved.toolUse.name) && resolved.resolution === 'approved');
-        if (!anyApproved || credentials.length) {
+        const singlePoll = resolvedResults.length === 1 && resolvedResults[0].toolUse.name === 'create_poll';
+        if (!anyApproved || credentials.length || singlePoll) {
             const reply = credentials.length ? `${summary}\n\n${credentials.join('\n\n')}` : summary;
             const storedReply = credentials.length
                 ? `${summary}\n\n(El enlace se muestra una sola vez en el chat y no queda guardado. Si se pierde, pide uno nuevo.)`

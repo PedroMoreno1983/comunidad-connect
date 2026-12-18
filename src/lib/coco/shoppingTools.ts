@@ -83,14 +83,14 @@ export async function compareShoppingListForUser(
             faltan: best.missingTerms,
             pedido_minimo: best.minimumOrder ?? null,
             bajo_el_minimo: best.belowMinimum,
-            productos: best.items.slice(0, 20).map(item => ({
+            productos: best.items.map(item => ({
                 pedido: item.requestedTerm,
                 producto: item.name,
                 cantidad: item.quantity,
                 total: item.lineTotal,
             })),
         },
-        otras_tiendas: ranked.slice(1, 5).map(basket => ({
+        otras_tiendas: ranked.slice(1).map(basket => ({
             tienda: basket.store,
             total: basket.subtotal,
             completa: basket.complete,

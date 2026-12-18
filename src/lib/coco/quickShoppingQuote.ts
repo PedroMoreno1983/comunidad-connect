@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { compareProduct, observedDate, referenceOnly } from '@/lib/supermarket/productComparison';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { compareBasketDecisions, parseBasketDecisionAmount } from '@/lib/supermarket/basketDecision';
 import { comparePersistedSupermarkets } from '@/lib/supermarket/catalog';
@@ -13,7 +14,13 @@ const COMMAND = new RegExp(
 );
 const MAX_QUICK_ITEMS = 25;
 
-export function parseQuickShoppingQuote(message: string): { budget?: number; deliveryFee?: number } | null {
+export function parseQuickShoppingQuote(message: string): { budget?: number; deliveryFee?: number; detail?: string } | null {
+    const text = message.trim().normalize('NFC');
+    if (/^compara mi (?:[úu]ltima )?lista(?: guardada)? producto por producto[.!]?$/iu.test(text)) return { detail: '' };
+    const products = /^compara (?:producto por producto\s*:\s*|precios de )([\s\S]+?)\s*(?:en (?:todos los )?supermercados)?[.!]?$/iu.exec(text)?.[1];
+    if (products && !/\b(?:lista|presupuesto|despacho|hasta|carro|compra|guarda|env[ií]a|alergia|entre|versus|vs)\b|[$?]/iu.test(products)) {
+        return { detail: products.replace(/\s+y\s+/giu, ', ') };
+    }
     const match = COMMAND.exec(message.trim().normalize('NFC').replace(/[^\S\r\n]+/g, ' '));
     if (!match) return null;
     const budget = match[1] === undefined ? undefined : parseBasketDecisionAmount(match[1]);
@@ -27,17 +34,17 @@ type QuickMetric = { reply: string; listMs: number; catalogMs?: number; optimize
 export async function quoteLatestSavedShoppingList(
     admin: SupabaseClient,
     userId: string,
-    { budget, deliveryFee }: NonNullable<ReturnType<typeof parseQuickShoppingQuote>>,
+    { budget, deliveryFee, detail }: NonNullable<ReturnType<typeof parseQuickShoppingQuote>>,
 ): Promise<QuickMetric> {
     const listStart = performance.now();
-    const { data, error } = await admin.from('supermarket_saved_lists').select('id,body')
+    const { data, error } = detail ? { data: { id: '', body: detail }, error: null } : await admin.from('supermarket_saved_lists').select('id,body')
         .eq('user_id', userId).order('updated_at', { ascending: false })
         .order('id', { ascending: false }).limit(1).maybeSingle();
     const listMs = performance.now() - listStart;
     if (error) return { listMs, reply: 'No pude consultar tus listas guardadas. Intenta de nuevo.' };
     if (!data) return { listMs, reply: 'No tienes una lista guardada. Guarda una en Supermercado y luego dime «Compara mi última lista».' };
 
-    const link = `[Abrir mi lista guardada](${supermarketListLink(String(data.id))})`;
+    const link = detail ? '[Abrir Supermercado](/resident/supermercado)' : `[Abrir mi lista guardada](${supermarketListLink(String(data.id))})`;
     const requested = parseGroupShoppingList(String(data.body || ''), true);
     if (!requested.length || requested.length > MAX_QUICK_ITEMS) return {
         listMs,
@@ -55,11 +62,22 @@ export async function quoteLatestSavedShoppingList(
         requested.map(item => item.term),
         Object.fromEntries(requested.map(item => [item.term, item.quantity])),
         Object.fromEntries(requested.map(item => [item.term, item.unit])),
-        { freshOnly: true },
+        { freshOnly: detail === undefined },
     ).catch(() => null);
     const catalogMs = performance.now() - catalogStart;
     if (!comparison) return { listMs, catalogMs, reply: `No pude consultar el catálogo. ${link} para volver a comparar; no hay un precio nuevo confirmado.` };
     const baskets = comparison.comparisons;
+    if (detail !== undefined) {
+        const lines = requested.map(({ term, quantity, unit }) => {
+            const { offers, missing } = compareProduct(term, baskets, comparison.alternativesByTerm?.[term]);
+            return ['**' + term + ' · ' + quantity + (unit || '') + '**', ...offers.map(i => {
+                const when = observedDate(i);
+                const manual = referenceOnly(i) ? ' · solo referencia, sin carro directo' : '';
+                return '- ' + i.store + ' · ' + i.quantity + ' × ' + i.name + ' · ' + money(i.lineTotal) + ' (' + when + ')' + manual;
+            }), missing.length && 'Sin coincidencia confirmada en ' + missing.join(', ')].filter(Boolean).join('\n');
+        });
+        return { listMs, catalogMs, reply: lines.join('\n\n') + '\n\nPrecios observados en las fechas indicadas, sin despacho. Las marcas y formatos pueden variar. Confirma precio y stock en la tienda. ' + link };
+    }
     const optimizeStart = performance.now();
     const decision = compareBasketDecisions({
         requested, baskets,

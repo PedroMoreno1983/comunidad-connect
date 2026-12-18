@@ -74,6 +74,29 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllEnvs(); });
 
 describe('Comparación rápida en el chat web', () => {
+    it('muestra productos sin exigir una canasta completa y distingue Líder sin carro', async () => {
+        const lider = basket('Lider', [900, 1200]);
+        state.compare.mockResolvedValueOnce({ comparisons: [basket('Jumbo', [1500, 1100]), { ...lider, items: [] }],
+            alternativesByTerm: { arroz: [lider.items[0]] } });
+        const { reply } = await (await ask('Compara producto por producto: arroz, leche')).json();
+        expect(reply).toContain('$900');
+        expect(reply).toContain('sin carro directo');
+        expect(reply).toContain('Sin coincidencia confirmada en Lider');
+        expect(state.from).not.toHaveBeenCalled();
+        expect(state.askCoCo).not.toHaveBeenCalled();
+    });
+    it('detalla la lista del residente', async () => {
+        const { reply } = await (await ask('Compara mi lista producto por producto')).json();
+        expect(reply).toContain('$4.000');
+        expect(state.eq).toHaveBeenCalledWith('user_id', 'resident-test-id');
+    });
+    it('pide confirmación al administrador y conserva la hora exacta', async () => {
+        state.profile = { ...state.profile, id: 'admin-test-id', community_id: savedId, role: 'admin' };
+        const result = await (await ask('Crea una votación con título «Jardín», opciones «Sol y sombra» y «Luna». Cierre exacto el 2030-12-17T19:21:30-03:00. No envíes WhatsApp.')).json();
+        expect(result.pendingActions).toMatchObject([{ name: 'create_poll', input: { options: 'Sol y sombra, Luna', closes_at: '2030-12-17T22:21:30.000Z' } }]);
+        expect(state.askCoCo).not.toHaveBeenCalled();
+        expect(state.from).not.toHaveBeenCalled();
+    });
     it('cotiza sin proveedor, solo la última lista del residente, y deja tiempo por etapa', async () => {
         vi.stubEnv('OPENAI_API_KEY', '');
         vi.stubEnv('ANTHROPIC_API_KEY', '');
