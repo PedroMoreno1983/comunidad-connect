@@ -10,6 +10,7 @@ import { Poll } from "@/lib/types";
 
 interface PollCardProps {
     poll: Poll;
+    now: number;
     onVote?: (optionId: string) => Promise<void> | void;
     isAdmin?: boolean;
     initialHasVoted?: boolean;
@@ -23,13 +24,13 @@ const categoryLabels: Record<Poll["category"], string> = {
     other: "Otro",
 };
 
-export function PollCard({ poll, onVote, initialHasVoted = false, initialSelectedOption = null }: PollCardProps) {
+export function PollCard({ poll, now, onVote, initialHasVoted = false, initialSelectedOption = null }: PollCardProps) {
     const [selectedOption, setSelectedOption] = useState<string | null>(initialSelectedOption);
-    const [hasVoted, setHasVoted] = useState(initialHasVoted);
+    const [submitted, setHasVoted] = useState(false);
+    const hasVoted = initialHasVoted || submitted;
     const [isSubmitting, setIsSubmitting] = useState(false);
-    const [now] = useState(() => Date.now());
 
-    const isClosed = poll.status === "closed" || new Date(poll.endDate).getTime() < now;
+    const isClosed = poll.status === "closed" || new Date(poll.endDate).getTime() <= now;
     const isOptimisticVote = hasVoted && !initialHasVoted;
     const currentTotalVotes = poll.totalVotes + (isOptimisticVote ? 1 : 0);
     const daysLeft = Math.max(0, Math.ceil((new Date(poll.endDate).getTime() - now) / (1000 * 60 * 60 * 24)));
@@ -41,7 +42,7 @@ export function PollCard({ poll, onVote, initialHasVoted = false, initialSelecte
     };
 
     const handleVote = async () => {
-        if (!selectedOption || isSubmitting) return;
+        if (!selectedOption || isSubmitting || hasVoted || isClosed || Date.parse(poll.endDate) <= Date.now()) return;
         setIsSubmitting(true);
         try {
             await onVote?.(selectedOption);

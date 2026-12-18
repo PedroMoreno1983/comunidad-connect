@@ -1,6 +1,8 @@
 ﻿"use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { residentPolls } from "@/lib/residentPolls";
+import { watchPolls } from "@/lib/watchPolls";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PollCard } from "@/components/polls/PollCard";
 import { PollManager } from "@/components/admin/PollManager";
 import { PollsService } from "@/lib/api";
@@ -13,118 +15,44 @@ import { DisplayHeading, Eyebrow } from "@/components/cc/Eyebrow";
 import { Tag } from "@/components/cc/Tag";
 import { Skeleton } from "@/components/ui/Skeleton";
 
+const normalizeStatus = (status?: string | null): PollWithVoteState["status"] =>
+    status === "closed" ? "closed" : "active";
+
+const normalizeCategory = (category?: string | null): PollWithVoteState["category"] => {
+    if (category === "maintenance" || category === "rules" || category === "other") return category;
+    return "community";
+};
+
+const mapSupabasePoll = (pollData: SupabasePollRow, userVotesArray: PollVoteRecord[]): PollWithVoteState => {
+    const totalVotes = pollData.votes?.length || 0;
+    const rawOptions = pollData.options || pollData.poll_options || [];
+    const optionsWithCounts = rawOptions.map((opt) => {
+        const votesForOption = (pollData.votes || []).filter((v) => v.option_id === opt.id).length;
+        return {
+            id: opt.id,
+            text: opt.text || opt.label || "Opcion",
+            votes: votesForOption,
+        };
+    });
+    const userVote = userVotesArray.find(v => v.poll_id === pollData.id);
+
+    return {
+        id: pollData.id,
+        title: pollData.title,
+        description: pollData.description || "",
+        endDate: pollData.end_date || new Date().toISOString(),
+        status: normalizeStatus(pollData.status),
+        category: normalizeCategory(pollData.category),
+        totalVotes,
+        options: optionsWithCounts,
+        createdAt: pollData.created_at || new Date().toISOString(),
+        hasVotedInit: Boolean(userVote),
+        votedOptionId: userVote?.option_id || null,
+    };
+};
+
 export default function VotacionesPage() {
     const { user } = useAuth();
-    const { toast } = useToast();
-    const [activePolls, setActivePolls] = useState<PollWithVoteState[]>([]);
-    const [closedPolls, setClosedPolls] = useState<PollWithVoteState[]>([]);
-    const [loading, setLoading] = useState(true);
-
-    useEffect(() => {
-        if (user) loadPolls();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [user]);
-
-    const stats = useMemo(() => {
-        const totalActiveVotes = activePolls.reduce((sum, poll) => sum + poll.totalVotes, 0);
-        const pendingVotes = activePolls.filter(poll => !poll.hasVotedInit).length;
-        const closingSoon = activePolls.filter(poll => {
-            const daysLeft = Math.ceil((new Date(poll.endDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
-            return daysLeft <= 3;
-        }).length;
-        return { totalActiveVotes, pendingVotes, closingSoon };
-    }, [activePolls]);
-
-    const featuredPoll = useMemo(() => {
-        const pending = activePolls.filter(poll => !poll.hasVotedInit);
-        const pool = pending.length > 0 ? pending : activePolls;
-        return [...pool].sort((a, b) => new Date(a.endDate).getTime() - new Date(b.endDate).getTime())[0] || null;
-    }, [activePolls]);
-
-    const featuredDaysLeft = featuredPoll
-        ? Math.max(0, Math.ceil((new Date(featuredPoll.endDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24)))
-        : 0;
-
-    const normalizeStatus = (status?: string | null): PollWithVoteState["status"] =>
-        status === "closed" ? "closed" : "active";
-
-    const normalizeCategory = (category?: string | null): PollWithVoteState["category"] => {
-        if (category === "maintenance" || category === "rules" || category === "other") return category;
-        return "community";
-    };
-
-    const mapSupabasePoll = (pollData: SupabasePollRow, userVotesArray: PollVoteRecord[]): PollWithVoteState => {
-        const totalVotes = pollData.votes?.length || 0;
-        const rawOptions = pollData.options || pollData.poll_options || [];
-        const optionsWithCounts = rawOptions.map((opt) => {
-            const votesForOption = (pollData.votes || []).filter((v) => v.option_id === opt.id).length;
-            return {
-                id: opt.id,
-                text: opt.text || opt.label || "Opcion",
-                votes: votesForOption,
-            };
-        });
-        const userVote = userVotesArray.find(v => v.poll_id === pollData.id);
-
-        return {
-            id: pollData.id,
-            title: pollData.title,
-            description: pollData.description || "",
-            endDate: pollData.end_date || new Date().toISOString(),
-            status: normalizeStatus(pollData.status),
-            category: normalizeCategory(pollData.category),
-            totalVotes,
-            options: optionsWithCounts,
-            createdAt: pollData.created_at || new Date().toISOString(),
-            hasVotedInit: Boolean(userVote),
-            votedOptionId: userVote?.option_id || null,
-        };
-    };
-
-    const loadPolls = async () => {
-        setLoading(true);
-        try {
-            const [active, closed] = await Promise.all([
-                PollsService.getActivePolls(),
-                PollsService.getClosedPolls(),
-            ]);
-
-            const activeRows = (active || []) as SupabasePollRow[];
-            const closedRows = (closed || []) as SupabasePollRow[];
-            const pollIds = [...activeRows, ...closedRows].map(poll => poll.id);
-            const validUserVotes = await PollsService.getUserVotes(pollIds, user!.id);
-
-            setActivePolls(activeRows.map((poll) => mapSupabasePoll(poll, validUserVotes)));
-            setClosedPolls(closedRows.map((poll) => mapSupabasePoll(poll, validUserVotes)));
-        } catch (error: unknown) {
-            console.error("Error loading polls:", error);
-            setActivePolls([]);
-            setClosedPolls([]);
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const handleVote = async (pollId: string, optionId: string) => {
-        if (!user) return;
-        try {
-
-            await PollsService.submitVote(pollId, optionId, user.id);
-            await loadPolls();
-            toast({ title: "Tu voto quedó registrado", description: "Gracias por participar en tu comunidad.", variant: "success" });
-        } catch (error: unknown) {
-            console.error("Error voting:", error);
-            const errorCode = typeof error === "object" && error !== null && "code" in error ? String(error.code) : "";
-            if (errorCode === "23505") {
-                toast({ title: "Ya has votado", description: "Solo puedes emitir un voto por consulta.", variant: "destructive" });
-            } else {
-                const errorMessage = error instanceof Error ? error.message : "Hubo un problema de conexión.";
-                toast({ title: "Error al registrar el voto", description: errorMessage, variant: "destructive" });
-            }
-            throw error;
-        }
-    };
-
     // Votaciones unificadas: el administrador ve el módulo de GESTIÓN (crear,
     // gestionar y ver resultados) en la misma ruta. El residente ve el módulo
     // de participación (votar). Antes esto vivía separado en /admin/votaciones.
@@ -142,6 +70,98 @@ export default function VotacionesPage() {
             </div>
         );
     }
+
+    return <ResidentVoting key={JSON.stringify([user?.communityId, user?.id])} userId={user?.id} />;
+}
+
+function ResidentVoting({ userId }: { userId?: string }) {
+    const { toast } = useToast();
+    const [polls, setPolls] = useState<PollWithVoteState[]>([]);
+    const [now, setNow] = useState(() => Date.now());
+    const [loading, setLoading] = useState(true);
+    const revision = useRef(0);
+    const { activePolls, closedPolls, nextChange } = useMemo(() => residentPolls(polls, now), [polls, now]);
+
+    useEffect(() => {
+        if (!Number.isFinite(nextChange)) return;
+        const timer = window.setTimeout(() => setNow(Date.now()), Math.max(0, nextChange - Date.now()));
+        return () => window.clearTimeout(timer);
+    }, [nextChange, now]);
+
+    const stats = useMemo(() => {
+        const totalActiveVotes = activePolls.reduce((sum, poll) => sum + poll.totalVotes, 0);
+        const pendingVotes = activePolls.filter(poll => !poll.hasVotedInit).length;
+        const closingSoon = activePolls.filter(poll => {
+            const daysLeft = Math.ceil((new Date(poll.endDate).getTime() - now) / (1000 * 60 * 60 * 24));
+            return daysLeft <= 3;
+        }).length;
+        return { totalActiveVotes, pendingVotes, closingSoon };
+    }, [activePolls, now]);
+
+    const featuredPoll = useMemo(() => {
+        const pending = activePolls.filter(poll => !poll.hasVotedInit);
+        const pool = pending.length > 0 ? pending : activePolls;
+        return [...pool].sort((a, b) => new Date(a.endDate).getTime() - new Date(b.endDate).getTime())[0] || null;
+    }, [activePolls]);
+
+    const featuredDaysLeft = featuredPoll
+        ? Math.max(0, Math.ceil((new Date(featuredPoll.endDate).getTime() - now) / (1000 * 60 * 60 * 24)))
+        : 0;
+
+    const loadPolls = useCallback(async () => {
+        if (!userId) return;
+        const request = ++revision.current;
+        try {
+            const [active, closed] = await Promise.all([
+                PollsService.getActivePolls(),
+                PollsService.getClosedPolls(),
+            ]);
+
+            const activeRows = (active || []) as SupabasePollRow[];
+            const closedRows = (closed || []) as SupabasePollRow[];
+            const pollIds = [...activeRows, ...closedRows].map(poll => poll.id);
+            const validUserVotes = await PollsService.getUserVotes(pollIds, userId);
+
+            if (request !== revision.current) return;
+            setPolls([
+                ...activeRows.map(poll => mapSupabasePoll(poll, validUserVotes)),
+                ...closedRows.map(poll => mapSupabasePoll({ ...poll, status: "closed" }, validUserVotes)),
+            ]);
+            setNow(Date.now());
+        } catch (error: unknown) {
+            console.error("Error loading polls:", error);
+        } finally {
+            if (request === revision.current) setLoading(false);
+        }
+    }, [userId]);
+
+    useEffect(() => {
+        if (!userId) return;
+        return watchPolls(async () => {
+            setNow(Date.now());
+            await loadPolls();
+        });
+    }, [userId, loadPolls]);
+
+    const handleVote = async (pollId: string, optionId: string) => {
+        if (!userId) return;
+        try {
+
+            await PollsService.submitVote(pollId, optionId, userId);
+            await loadPolls();
+            toast({ title: "Tu voto quedó registrado", description: "Gracias por participar en tu comunidad.", variant: "success" });
+        } catch (error: unknown) {
+            console.error("Error voting:", error);
+            const errorCode = typeof error === "object" && error !== null && "code" in error ? String(error.code) : "";
+            if (errorCode === "23505") {
+                toast({ title: "Ya has votado", description: "Solo puedes emitir un voto por consulta.", variant: "destructive" });
+            } else {
+                const errorMessage = error instanceof Error ? error.message : "Hubo un problema de conexión.";
+                toast({ title: "Error al registrar el voto", description: errorMessage, variant: "destructive" });
+            }
+            throw error;
+        }
+    };
 
     if (loading) {
         return (
@@ -237,6 +257,7 @@ export default function VotacionesPage() {
                     {activePolls.map((poll) => (
                         <PollCard
                             key={poll.id}
+                            now={now}
                             poll={poll}
                             onVote={(optionId) => handleVote(poll.id, optionId)}
                             initialHasVoted={poll.hasVotedInit}
@@ -268,6 +289,7 @@ export default function VotacionesPage() {
                         {closedPolls.map((poll) => (
                             <PollCard
                                 key={poll.id}
+                                now={now}
                                 poll={poll}
                                 initialHasVoted={poll.hasVotedInit}
                                 initialSelectedOption={poll.votedOptionId}
