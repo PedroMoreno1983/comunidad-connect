@@ -6,9 +6,11 @@ import type { LiderAttempts } from '@/lib/server/liderLab';
 
 export default function LiderLab({ attempts }: { attempts: LiderAttempts }) {
   const [index, setIndex] = useState(0);
-  const [result, setResult] = useState('');
+  const [results, setResults] = useState<Record<string, string>>({});
   const [message, setMessage] = useState('');
   const attempt = attempts[index];
+  const report = attempts.filter(test => results[test.rid]).map(test =>
+    [test.label, test.rid, ...test.lines, results[test.rid]].join('\n')).join('\n\n');
 
   async function copy(value: string) {
     try {
@@ -19,44 +21,54 @@ export default function LiderLab({ attempts }: { attempts: LiderAttempts }) {
     }
   }
 
+  function choice(i: number) {
+    const test = attempts[i];
+    return (
+      <button key={test.rid} aria-pressed={index === i}
+        className="rounded-xl border px-4 py-3 text-left aria-pressed:bg-slate-900 aria-pressed:text-white"
+        onClick={() => { setIndex(i); setMessage(''); }}>
+        {test.label}{results[test.rid] && ' · Registrado'}
+      </button>
+    );
+  }
+
   return (
     <section className="space-y-5 rounded-2xl border border-neutral-300 p-4 md:p-6">
-      <div className="flex flex-wrap gap-2">
-        {attempts.map(({ rid, lines }, i) => (
-          <button key={rid} aria-pressed={index === i}
-            className="rounded-full border px-4 py-2 aria-pressed:bg-slate-900 aria-pressed:text-white"
-            onClick={() => { setIndex(i); setMessage(''); setResult(''); }}>
-            {lines.length === 1 ? 'Un producto' : 'Tres productos'}
-          </button>
-        ))}
-      </div>
-      <div className="grid items-center gap-5 md:grid-cols-2">
-        <div className="space-y-4">
-          <h2 className="font-bold">Carro esperado</h2>
-          <ul className="space-y-3">{attempt.lines.map(line => <li key={line}>{line}</li>)}</ul>
-          <a className="block rounded-xl bg-blue-700 p-3 text-center font-semibold text-white"
-            href={attempt.url} target="_blank" rel="noopener noreferrer">Abrir en Líder</a>
-          <div className="flex flex-wrap justify-between gap-3">
+      <h2 className="font-bold">Pruebas para iPhone</h2>
+      <div className="grid gap-2 sm:grid-cols-2">{attempts.slice(0, 4).map((_, i) => choice(i))}</div>
+      <details>
+        <summary className="cursor-pointer">Comparar con el carro web anterior</summary>
+        <div className="mt-2 flex flex-wrap gap-2">{attempts.slice(4).map((_, i) => choice(i + 4))}</div>
+      </details>
+      <h3 className="font-bold">{attempt.label}</h3>
+      {attempt.url ? <>
+        <div className="grid items-center gap-5 md:grid-cols-2">
+          <div className="space-y-4">
+            <p>{attempt.hint}</p>
+            {!!attempt.lines.length && <ul className="space-y-2">{attempt.lines.map(line => <li key={line}>{line}</li>)}</ul>}
+            <a className="block rounded-xl bg-blue-700 p-3 text-center font-semibold text-white"
+              href={attempt.url} target="_blank" rel="noopener noreferrer">Abrir en Líder</a>
             <button className="underline" onClick={() => copy(attempt.url)}>Copiar enlace</button>
-            <button className="underline" onClick={() => window.location.reload()}>Nuevo intento</button>
           </div>
+          <Image unoptimized src={attempt.qr} alt={'Código QR para ' + attempt.label}
+            width={600} height={600} className="mx-auto w-full max-w-sm rounded-xl" />
         </div>
-        <Image unoptimized src={attempt.qr} alt="Código QR del carro de prueba de Líder"
-          width={600} height={600} className="mx-auto w-full max-w-sm rounded-xl" />
+        <label className="block font-semibold" htmlFor="outcome">¿Qué ocurrió en el iPhone?</label>
+        <select id="outcome" value={results[attempt.rid] ?? ''} className="w-full rounded-lg border bg-white p-3 text-slate-900"
+          onChange={event => { setResults({ ...results, [attempt.rid]: event.target.value }); setMessage(''); }}>
+          <option value="">Sin comprobar</option>
+          {['App', 'Navegador'].flatMap(destination =>
+            (attempt.lines.length ? ['Canasta exacta', 'Carro vacío o diferente'] : ['Destino esperado', 'Otro destino'])
+              .concat(['Verificación', 'Error']).map(status =>
+                <option key={destination + status}>{destination + ' · ' + status}</option>))}
+        </select>
+      </> : <p role="alert">Faltan datos del catálogo para esta prueba. Puedes probar otro enlace.</p>}
+      <p className="text-sm cc-text-secondary">Los resultados se conservan al cambiar de prueba. Cópialos antes de recargar o iniciar un nuevo intento.</p>
+      <div className="flex flex-wrap justify-between gap-3">
+        <button disabled={!report} className="underline disabled:opacity-50"
+          onClick={() => copy(report)}>Copiar resultados</button>
+        <button className="underline" onClick={() => window.location.reload()}>Nuevo intento</button>
       </div>
-      <label className="block font-semibold" htmlFor="outcome">¿Qué ocurrió en el teléfono?</label>
-      <select id="outcome" value={result} className="w-full rounded-lg border bg-white p-3 text-slate-900"
-        onChange={event => { setResult(event.target.value); setMessage(''); }}>
-        <option value="">Sin comprobar</option>
-        <option>App con productos y cantidades correctos</option>
-        <option>App con carro vacío o incorrecto</option>
-        <option>Navegador con carro correcto</option>
-        <option>Navegador con carro vacío o incorrecto</option>
-        <option>Verificación o error</option>
-      </select>
-      <p className="text-sm cc-text-secondary">Resultado manual y temporal. Cópialo antes de cambiar de prueba.</p>
-      <button disabled={!result} className="underline disabled:opacity-50"
-        onClick={() => copy(['Líder · ' + attempt.rid, ...attempt.lines, result].join('\n'))}>Copiar resultado</button>
       <p role="status">{message}</p>
     </section>
   );

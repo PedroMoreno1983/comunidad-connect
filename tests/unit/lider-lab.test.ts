@@ -19,25 +19,30 @@ it.each([null, 'resident', 'concierge', 'superadmin', 'admin'])('blocks unauthor
 });
 
 const rows = ['00780292077754', '00780161000162', '00780142025014']
-  .map((sku, i) => ({ sku, offer_id: '00' + i, sales_unit: 'EACH', name: sku }));
+  .map((sku, i) => ({ sku, offer_id: '00' + i, sales_unit: 'EACH', name: sku,
+    product_url: '/ip/leche/' + sku }));
 
-it('rejects incomplete baskets', async () => {
+it('blocks incomplete baskets without disabling independent tests', async () => {
   query.mockResolvedValue({ data: rows.slice(1) });
-  expect(await getLiderLab()).toEqual([]);
+  const attempts = await getLiderLab();
+  expect(attempts.map(test => Boolean(test.qr))).toEqual([false, true, true, false, false, false]);
 });
 
-it('preserves ordered identifiers and quantities in both QR scenarios', async () => {
+it('keeps the control clean and encodes the full basket only on experimental and web links', async () => {
   query.mockResolvedValue({ data: [...rows].reverse() });
   const attempts = await getLiderLab();
-  expect(attempts).toHaveLength(2);
-  expect(attempts[0].rid).not.toBe(attempts[1].rid);
-  attempts.forEach(({ url, qr, rid }, i) => {
-    expect(qr).toMatch(/^data:image\/png;base64,/);
+  expect(attempts).toHaveLength(6);
+  expect(new Set(attempts.map(test => test.rid)).size).toBe(6);
+  expect(attempts[0].url).toBe('https://www.lider.cl/ip/leche/00780292077754');
+  expect(attempts[1].url).toBe('https://www.lider.cl/search?q=leche+entera+colun+1+l');
+  expect(attempts[2].url).toBe('https://www.lider.cl/carrito-listo');
+  for (const test of attempts) expect(test.qr).toMatch(/^data:image\/png;base64,/);
+  attempts.slice(3).forEach(({ url, rid }, i) => {
     const link = new URL(url);
-    expect(link.origin + link.pathname).toBe('https://super.lider.cl/cart');
+    expect(link.origin + link.pathname).toBe(i ? 'https://super.lider.cl/cart' : attempts[2].url);
     const payload = link.searchParams.get('shoppableAdsCartValue')!;
     expect(JSON.parse(Buffer.from(payload, 'base64').toString())).toEqual({
-      rid, cd: rows.slice(0, i ? 1 : 3).map((row, j) => ({
+      rid, cd: rows.slice(0, i === 2 ? 1 : 3).map((row, j) => ({
         upc: row.sku, oid: row.offer_id, q: ['2', '1', '3'][j], qu: 'EACH',
       })),
     });
