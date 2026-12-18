@@ -1,6 +1,8 @@
 'use client';
 
 import { useState } from 'react';
+import { useAuth } from '@/lib/authContext';
+import { liderRows, liderSearch, progressKey, readProgress } from '@/lib/supermarket/liderShopping';
 import { ExternalLink, Loader2, ShoppingCart } from 'lucide-react';
 import { useToast } from '@/components/ui/Toast';
 import { SupermarketCartService } from '@/lib/api';
@@ -33,11 +35,40 @@ function productLabel(item: SupermarketSearchCandidate) {
   return brand && !item.name.toLowerCase().includes(brand.toLowerCase()) ? item.name + ' · ' + brand : item.name;
 }
 
-function LiderShoppingList({ items }: { items: SupermarketSearchCandidate[] }) {
+function LiderShoppingList({ items, listId }: Pick<SupermarketCartButtonProps, 'items' | 'listId'>) {
+  const { user } = useAuth();
+  const rows = liderRows(items);
+  const scope = user && listId !== 'draft'
+    ? progressKey(user.id, user.communityId ?? '', listId ?? windowPath(), rows.map(row => row.key))
+    : '';
+  return <LiderChecklist key={scope || JSON.stringify(rows.map(row => row.key))} rows={rows} scope={scope} />;
+}
+
+function windowPath() {
+  return typeof window === 'undefined' ? '' : window.location.pathname;
+}
+
+function LiderChecklist({ rows, scope }: { rows: ReturnType<typeof liderRows>; scope: string }) {
+  const [checked, setChecked] = useState(() => scope ? readProgress(scope) : []);
+  const [pendingOnly, setPendingOnly] = useState(false);
+  const [storageError, setStorageError] = useState(false);
+  const done = rows.filter(row => checked.includes(row.key)).length;
+  const pending = rows.length - done;
+  function update(next: string[]) {
+    setChecked(next);
+    if (!scope) return;
+    try {
+      if (next.length) sessionStorage.setItem(scope, JSON.stringify(next));
+      else sessionStorage.removeItem(scope);
+      setStorageError(false);
+    } catch {
+      setStorageError(true);
+    }
+  }
   const [copyError, setCopyError] = useState(false);
   const { toast } = useToast();
   async function copy() {
-    const lines = items.map(item => item.quantity + ' × ' + productLabel(item));
+    const lines = rows.map(({ item }) => item.quantity + ' × ' + productLabel(item));
     try {
       await navigator.clipboard.writeText(lines.join('\n'));
       setCopyError(false);
@@ -47,24 +78,39 @@ function LiderShoppingList({ items }: { items: SupermarketSearchCandidate[] }) {
     }
   }
   return (
-    <section aria-label="Comprar en mi navegador" className="w-full max-w-lg rounded-xl border p-4 text-sm cc-text-primary">
-      <h3 className="font-bold">Comprar en Líder desde mi navegador</h3>
+    <section aria-label="Compra asistida en Líder" className="w-full max-w-lg rounded-xl border p-4 text-sm cc-text-primary">
+      <h3 className="font-bold">Compra asistida en Líder</h3>
       <p className="mt-1 text-xs cc-text-secondary">
-        Si se repite la verificación del carro asistido, vuelve aquí. Abre cada producto en otra pestaña y agrega la cantidad indicada.
-        Si la ficha no existe, usa la búsqueda o copia la lista para comprar en la app de Líder.
-        Revisa antes el carro de Líder para evitar duplicados.
+        Busca en la app o en una pestaña nueva. Agrega la cantidad indicada y vuelve para marcarla.
+        Revisa el carro para evitar duplicados. Las marcas son manuales y duran en esta pestaña para la misma canasta.
       </p>
+      {storageError && <p role="alert">El navegador impidió guardar el avance al recargar.</p>}
+      <p role="status" className="mt-3 font-semibold">{done} de {rows.length} marcados · {pending} pendientes</p>
+      <progress className="w-full accent-emerald-700" aria-label="Avance de compra" value={done} max={rows.length} />
+      <div className="flex flex-wrap justify-between gap-2 text-xs">
+        <button type="button" className="py-2 underline" aria-pressed={pendingOnly} onClick={() => setPendingOnly(!pendingOnly)}>
+          {pendingOnly ? 'Mostrar todos' : 'Solo pendientes'}
+        </button>
+        {done > 0 && <button type="button" className="py-2 underline" onClick={() => update([])}>Reiniciar marcas</button>}
+      </div>
+      {!pending && <p>Terminaste la lista. Confirma las cantidades en Líder.</p>}
       <ol className="mt-3 divide-y">
-        {items.map(item => {
+        {rows.map(({ item, key }) => {
+          const marked = checked.includes(key);
+          if (marked && pendingOnly) return null;
           const url = productUrlForStore('Lider', item.productUrl, item.sku);
           const label = productLabel(item);
-          const search = storeSearchUrl('Lider', label.replace(' · ', ' '));
+          const search = liderSearch(label.replace(' · ', ' '));
           return (
-            <li key={item.id} className="py-2">
-              <p><strong>{item.quantity} × </strong>{label}</p>
+            <li key={key} className="py-2">
+              <label className="flex cursor-pointer items-center gap-2 py-1">
+                <input type="checkbox" className="size-5 shrink-0 accent-emerald-700" checked={marked}
+                  onChange={() => update(marked ? checked.filter(id => id !== key) : [...checked, key])} />
+                <span className={marked ? 'line-through' : ''}><strong>{item.quantity} × </strong>{label}</span>
+              </label>
               <div className="mt-1 flex flex-wrap gap-3 text-xs font-semibold underline">
-                {url && <a href={url} target="_blank" rel="noopener noreferrer" aria-label={'Abrir ficha de ' + item.name}>Abrir ficha</a>}
-                {search && <a href={search} target="_blank" rel="noopener noreferrer" aria-label={'Buscar en Líder ' + item.name}>Buscar en Líder</a>}
+                <a className="py-2" href={search} target="_blank" rel="noopener noreferrer" aria-label={'Buscar en Líder ' + item.name}>Buscar en Líder</a>
+                {url && <a className="py-2" href={url} target="_blank" rel="noopener noreferrer" aria-label={'Abrir ficha de ' + item.name}>Abrir ficha</a>}
               </div>
             </li>
           );
@@ -73,6 +119,7 @@ function LiderShoppingList({ items }: { items: SupermarketSearchCandidate[] }) {
       <div className="mt-2 flex flex-wrap items-center gap-4 text-xs font-semibold">
         <button type="button" className="rounded-lg border px-3 py-2" onClick={copy}>Copiar lista con cantidades</button>
         <a className="underline" href="https://super.lider.cl/cart" target="_blank" rel="noopener noreferrer">Revisar carro en Líder</a>
+        <a className="underline" href="https://www.lider.cl/carrito-listo" target="_blank" rel="noopener noreferrer">Carrito Listo (solo app, sugerencias de Líder)</a>
       </div>
       {copyError && <p role="alert">No se pudo copiar. Selecciona el texto de la lista para copiarlo manualmente.</p>}
     </section>
@@ -83,7 +130,7 @@ function retailerName(store: string): string {
   return store === 'Lider' ? 'Líder' : store;
 }
 
-export function RemoteCartButton({ store, items, complete }: SupermarketCartButtonProps) {
+export function RemoteCartButton({ store, items, complete, listId }: SupermarketCartButtonProps) {
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
   const partial = complete === false;
@@ -158,7 +205,7 @@ export function RemoteCartButton({ store, items, complete }: SupermarketCartButt
 
   return (
     <div className="flex flex-col items-start gap-2">
-    {store === 'Lider' && offerOwnBrowser && <LiderShoppingList items={items} />}
+    {store === 'Lider' && offerOwnBrowser && <LiderShoppingList items={items} listId={listId} />}
     <button
       type="button"
       onClick={() => void loadCart()}

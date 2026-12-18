@@ -26,20 +26,27 @@ it('blocks incomplete baskets without disabling independent tests', async () => 
   query.mockResolvedValue({ data: rows.slice(1) });
   const { attempts, prompts } = await getLiderLab();
   expect(prompts.every(p => !p.text)).toBe(true);
-  expect(attempts.map(test => Boolean(test.qr))).toEqual([false, true, true, false, false, false]);
+  expect(attempts.map(test => Boolean(test.qr))).toEqual([false, true, true, false, false, false, true, true, true]);
 });
 
 it('keeps the control clean and encodes the full basket only on experimental and web links', async () => {
   query.mockResolvedValue({ data: [...rows].reverse() });
   const { attempts, prompts } = await getLiderLab();
   expect(prompts.filter(p => p.text)).toHaveLength(4);
-  expect(attempts).toHaveLength(6);
-  expect(new Set(attempts.map(test => test.rid)).size).toBe(6);
+  expect(attempts).toHaveLength(9);
+  expect(new Set(attempts.map(test => test.rid)).size).toBe(9);
+  for (const { url, hint } of attempts.slice(6)) {
+    const search = new URL(url);
+    expect(search.origin + search.pathname).toBe('https://www.lider.cl/search');
+    expect([...search.searchParams]).toEqual([['q', hint]]);
+    expect(hint).toMatch(/Colun.*Coca-Cola.*Tucapel grado 1/s);
+  }
+  expect(attempts[7].hint.split('\n')).toHaveLength(3);
   expect(attempts[0].url).toBe('https://www.lider.cl/ip/leche/00780292077754');
   expect(attempts[1].url).toBe('https://www.lider.cl/search?q=leche+entera+colun+1+l');
   expect(attempts[2].url).toBe('https://www.lider.cl/carrito-listo');
   for (const test of attempts) expect(test.qr).toMatch(/^data:image\/png;base64,/);
-  attempts.slice(3).forEach(({ url, rid }, i) => {
+  attempts.slice(3, 6).forEach(({ url, rid }, i) => {
     const link = new URL(url);
     expect(link.origin + link.pathname).toBe(i ? 'https://super.lider.cl/cart' : attempts[2].url);
     const payload = link.searchParams.get('shoppableAdsCartValue')!;

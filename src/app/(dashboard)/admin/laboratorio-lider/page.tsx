@@ -15,11 +15,9 @@ export default async function LiderLabPage() {
     <main className="mx-auto max-w-4xl space-y-5 p-4 md:p-8 cc-text-primary">
       <p className="text-xs font-bold uppercase tracking-widest cc-text-secondary">Administración · Prueba experimental</p>
       <h1 className="text-3xl font-bold">Laboratorio Líder</h1>
-      <LiderAiLab prompts={prompts} />
-      <p>Con la app de Líder instalada en tu iPhone, prueba los cuatro enlaces en orden.
-        Toca el enlace o escanea el QR desde otra pantalla. Si aparece una verificación, registra el bloqueo.
-        Empieza con el carro vacío y no finalices la compra.</p>
+      <p>Para probar el carro, empieza con el carro vacío y no finalices la compra. Si aparece una verificación, registra el bloqueo.</p>
       <LiderLab attempts={attempts} />
+      <LiderAiLab prompts={prompts} />
     </main>
   );
 }

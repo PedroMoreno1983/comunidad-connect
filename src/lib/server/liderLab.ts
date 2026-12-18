@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import QRCode from 'qrcode';
 import { getSupabaseAdmin } from '@/lib/supabase/supabaseAdmin';
 import { productUrlForStore } from '@/lib/supermarket/productUrl';
+import { liderSearch } from '@/lib/supermarket/liderShopping';
 
 const basket = [
   { sku: '00780292077754', quantity: 2, label: 'Leche entera Colun 1 L' },
@@ -83,6 +84,12 @@ export async function getLiderLab() {
 
   const ready = 'https://www.lider.cl/carrito-listo';
   const web = 'https://super.lider.cl/cart';
+  const terms = ['leche entera Colun 1 L', 'Coca-Cola Original 1500 ml', 'arroz Tucapel grado 1 1 kg'];
+  const searches = [
+    { label: 'Separados por comas', query: terms.join(', ') },
+    { label: 'Una línea por producto', query: terms.join('\n') },
+    { label: 'Pedido con cantidades', query: 'Busco 2 leches enteras Colun de 1 L, 1 Coca-Cola Original de 1500 ml y 3 bolsas de arroz Tucapel grado 1 de 1 kg' },
+  ].map(({ label, query }) => ({ label, target: liderSearch(query), count: 0, hint: query }));
   const cases = [
     { label: '1 · Ficha', target: productUrl, count: 0,
       hint: 'Comprueba si se abre la ficha de leche entera Colun de 1 L en la app.' },
@@ -94,6 +101,7 @@ export async function getLiderLab() {
       hint: 'Compara con la prueba 3. Solo marca éxito si aparecen los tres productos con las cantidades exactas. El parámetro es experimental.' },
     { label: 'Web · Tres productos', target: web, count: 3, hint: 'Prueba anterior del carro web.' },
     { label: 'Web · Un producto', target: web, count: 1, hint: 'Prueba anterior del carro web.' },
+    ...searches,
   ];
 
   const attempts = await Promise.all(cases.map(async ({ label, hint, target, count }) => {

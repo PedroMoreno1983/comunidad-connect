@@ -668,7 +668,7 @@ export default function SupermarketPage() {
             : `No hay productos para cargar automáticamente en ${activeStore}; puedes entrar a la tienda y buscarlos allí.`}
             {' '}Tu lista sigue incompleta{unresolved.length + missingTerms.length > 0 ? `: ${[...unresolved, ...missingTerms].join(', ')}` : ''}. El subtotal mostrado no cubre toda la compra.</p> : null}
           <div className="mt-4 flex flex-wrap items-center gap-3">
-            {!listLoading && activeStore && transferableItems.length > 0 ? <RemoteCartButton store={activeStore} items={transferableItems} complete={basketComplete} /> : null}
+            {!listLoading && activeStore && transferableItems.length > 0 ? <RemoteCartButton listId={activeListId ?? 'draft'} store={activeStore} items={transferableItems} complete={basketComplete} /> : null}
             {activeStore && STORE_SITES[activeStore] ? <a href={STORE_SITES[activeStore]}
               target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs underline cc-text-secondary"><ExternalLink className="h-3.5 w-3.5" /> Abrir sitio de {activeStore}</a> : null}
           </div>

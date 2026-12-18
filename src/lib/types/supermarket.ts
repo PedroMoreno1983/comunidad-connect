@@ -330,6 +330,7 @@ export interface SupermarketSearchResponse {
 }
 
 export interface SupermarketCartButtonProps {
+  listId?: string;
   store: string;
   items: SupermarketSearchCandidate[];
   complete?: boolean;
