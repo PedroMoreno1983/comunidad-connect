@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { groupLiderItems } from './liderSession.mjs';
 import { officialProductKey } from './cartVerification.mjs';
 
 const MAX_ITEMS = 200;
@@ -25,6 +26,7 @@ export const STORE_CONFIGS = Object.freeze({
     cartSelectors: ['button[aria-label*="carro" i]', 'a[aria-label*="carro" i]', '[data-testid*="cart" i]'],
   },
   Lider: {
+    verifyPdpIncrement: true,
     hosts: ['super.lider.cl', 'www.lider.cl', 'lider.cl'],
     directHosts: [],
     cartUrl: 'https://super.lider.cl/cart',
@@ -156,13 +158,15 @@ export function sanitizeSessionRequest(body) {
     throw new InputError('No hay fichas válidas para cargar en este supermercado.');
   }
   const requestedPlannedCount = Math.min(MAX_ITEMS, Math.max(0, Math.round(Number(body.plannedCount) || 0)));
-  const plannedCount = directCartUrl ? requestedPlannedCount : items.length;
+  const lines = store === 'Lider' ? groupLiderItems(items, config.hosts) : items;
+  if (lines.some(item => item.quantity > 99)) throw new InputError('Máximo 99 unidades por producto.');
+  const plannedCount = directCartUrl ? requestedPlannedCount : lines.length;
   if (directCartUrl && plannedCount === 0) throw new InputError('El enlace directo no contiene productos confirmados.');
 
   return {
     store,
     config,
-    items,
+    items: lines,
     directCartUrl,
     plannedCount,
     missingItems: uniqueText([...missingItems, ...rejected]),
@@ -174,6 +178,7 @@ export function sessionFingerprint(userId, payload) {
   return crypto.createHash('sha256').update(JSON.stringify({
     userId,
     store: payload.store,
+    missing: payload.store === 'Lider' ? payload.missingItems : undefined,
     directCartUrl: payload.directCartUrl,
     items: payload.items.map(item => [
       item.id,
@@ -190,6 +195,8 @@ export function publicStatus(session) {
   return {
     store: session.store,
     status: session.status,
+    stopped: session.stopped || undefined,
+    hardExpiresAt: session.hardExpiresAt ? new Date(session.hardExpiresAt).toISOString() : undefined,
     current: session.current,
     total: session.total,
     added: session.added,

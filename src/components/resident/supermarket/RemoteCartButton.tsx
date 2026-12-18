@@ -135,6 +135,8 @@ export function RemoteCartButton({ store, items, complete, listId }: Supermarket
   const [loading, setLoading] = useState(false);
   const partial = complete === false;
   const [manualOpen, setManualOpen] = useState(false);
+  const [lastBasket, setLastBasket] = useState('');
+  const basket = JSON.stringify(items.map(item => [item.id, item.sku, item.quantity, item.offerId, item.productUrl]));
   const name = retailerName(store);
 
   const loadCart = async () => {
@@ -162,6 +164,7 @@ export function RemoteCartButton({ store, items, complete, listId }: Supermarket
 
       if (pendingWindow && !pendingWindow.closed) {
         pendingWindow.location.replace(targetUrl);
+        if (store === 'Lider') setLastBasket(basket);
         pendingWindow.focus();
       } else if (store === 'Lider') {
         throw new Error('El visor se cerró. Puedes seguir con las fichas de tu lista en esta página.');
@@ -219,9 +222,13 @@ export function RemoteCartButton({ store, items, complete, listId }: Supermarket
       {loading
         ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
         : <ShoppingCart className="h-4 w-4" aria-hidden="true" />}
-      {loading ? 'Preparando…' : buttonLabel}
+      {loading ? 'Preparando…' : store === 'Lider' && lastBasket === basket ? 'Continuar mi compra en Líder' : buttonLabel}
       {!loading && <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />}
     </button>
+    {offerOwnBrowser && store === 'Lider' && (
+      <p className="max-w-lg text-xs cc-text-secondary">Si la misma canasta sigue activa, retomas el visor. Si venció o lo cerraste, se inicia otro.
+        Si Líder vuelve a pedir verificación, revisa lo agregado y continúa con la lista manual.</p>
+    )}
     {offerOwnBrowser && store !== 'Lider' && (
       <details open={manualOpen || undefined} className="w-full max-w-md text-xs cc-text-secondary">
         <summary className="cursor-pointer font-semibold">Prefiero comprar en mi navegador</summary>

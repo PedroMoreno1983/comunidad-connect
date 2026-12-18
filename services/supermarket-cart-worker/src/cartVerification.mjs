@@ -71,7 +71,9 @@ export function verifyLiderCart(expected, links) {
     return !key || actual.get(key) !== wanted.get(key);
   }).map(item => item.name);
   const unexpectedProducts = [...actual.keys()].filter(key => !wanted.has(key));
+  const excess = [...wanted].filter(([key, count]) => actual.get(key) > count).length;
   return {
+    ...(excess ? { excess } : {}),
     complete: expected.length > 0 && missingItems.length === 0 && unexpectedProducts.length === 0,
     verified: expected.length - missingItems.length,
     missingItems: [...new Set(missingItems)],

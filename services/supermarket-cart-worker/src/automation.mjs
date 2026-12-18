@@ -1,4 +1,5 @@
 import { Browser, Builder, By } from 'selenium-webdriver';
+import { RepeatedCheck, requestCheck, stopAtCheck } from './liderSession.mjs';
 import chrome from 'selenium-webdriver/chrome.js';
 import { normalize, parseCartTotal } from './cartTotal.mjs';
 import { CART_ROWS_SCRIPT, LIDER_CART_LINKS_SCRIPT, increaseMeasuredQuantity, officialProductKey, unimarcCartState, verifyCartRows, verifyLiderCart, verifyDirectCart, verifyVtexItems } from './cartVerification.mjs';
@@ -290,9 +291,10 @@ async function automaticItemAttempt(driver, config, item, allowInitialClick) {
   if (containsAny(text, UNAVAILABLE_TEXT)) return { kind: 'unavailable' };
 
   // The quantity control can be absent or ambiguous (e.g. recommendations).
-  const expectedKey = config.verifyPdpIncrement ? officialProductKey('aCuenta', item.productUrl, config.hosts) : '';
+  const store = config.hosts.includes('www.lider.cl') ? 'Lider' : 'aCuenta';
+  const expectedKey = config.verifyPdpIncrement ? officialProductKey(store, item.productUrl, config.hosts) : '';
   const onExpectedPdp = async () => expectedKey && await driver.getCurrentUrl()
-    .then(url => officialProductKey('aCuenta', url, config.hosts) === expectedKey).catch(() => false);
+    .then(url => officialProductKey(store, url, config.hosts) === expectedKey).catch(() => false);
   const measuredQuantity = async () => await onExpectedPdp() && !containsAny(await bodyText(driver), BLOCKED_TEXT)
     ? productQuantity(driver, config)
     : null;
@@ -362,7 +364,12 @@ async function processManagedItem(driver, session, hooks, item) {
       : delivery
         ? 'La tienda puede necesitar elegir entrega, ubicación o iniciar sesión. Completa ese paso en el visor y pulsa Continuar.'
         : `No pudimos comprobar la carga. Si la ficha permite agregar, confirma ${item.quantity} unidades del producto y pulsa Continuar.`;
-    if (!await hooks.waitForUser(detail)) hooks.assertOpen();
+    if (session.store === 'Lider' && (block || containsAny(await bodyText(driver), BLOCKED_TEXT))) {
+      await requestCheck(session, hooks, async () => containsAny(await bodyText(driver), BLOCKED_TEXT),
+        'Completa la verificación de Líder y pulsa Continuar una vez. Si se repite, detendremos la carga.');
+    } else {
+      if (!await hooks.waitForUser(detail)) hooks.assertOpen();
+    }
     // If a click may already have changed the cart, don't repeat it blindly.
     // The user can inspect/complete the product directly and final proof comes
     // from the retailer's cart, not from clicks.
@@ -466,6 +473,15 @@ async function readManagedCart(driver, session) {
 }
 
 export async function runCartAutomation(driver, session, hooks) {
+  try {
+    await fillCart(driver, session, hooks);
+  } catch (error) {
+    if (!(error instanceof RepeatedCheck)) throw error;
+    stopAtCheck(session, hooks);
+  }
+}
+
+async function fillCart(driver, session, hooks) {
   if (session.directCartUrl) {
     hooks.update({
       status: 'loading',
@@ -510,6 +526,11 @@ export async function runCartAutomation(driver, session, hooks) {
     storefrontState = storefrontCartOnly ? unimarcCartState(visible) : '';
     if (storefrontState === 'not-found') break;
     if (containsAny(visible, BLOCKED_TEXT)) {
+      if (session.store === 'Lider') {
+        await requestCheck(session, hooks, async () => containsAny(await bodyText(driver), BLOCKED_TEXT),
+          'Completa la verificación de Líder y pulsa Continuar para revisar el carro.');
+        continue;
+      }
       if (!await hooks.waitForUser('La tienda pide una verificación humana para mostrar el carro. Complétala si puedes y pulsa Continuar.')) hooks.assertOpen();
       continue;
     }
@@ -538,6 +559,12 @@ export async function runCartAutomation(driver, session, hooks) {
     ...((proof?.unexpectedProducts.length ?? 0) > 0 ? ['El carro contiene productos no solicitados.'] : []),
   ])];
   const verified = proof?.complete && previouslyMissing.length === 0;
+  if (session.metrics) {
+    session.metrics.checked += session.items.length;
+    session.metrics.verified += session.added;
+    session.metrics.excess += proof?.excess ?? 0;
+    if (verified) session.metrics.completed++;
+  }
   hooks.update({
     status: verified ? 'ready' : 'partial',
     current: session.total,

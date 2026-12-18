@@ -36,6 +36,17 @@ navegador si el visor no puede terminar.
 
 ## Despliegue sin alterar configuración
 
+Para Líder, la misma cuenta, comunidad y canasta recuperan el visor vigente
+incluso después del primer minuto. El visor conserva su posición mientras el
+proceso esté activo. Al cerrar o vencer la sesión se pierde el navegador.
+Se solicita una sola verificación humana por sesión. Si persiste, el proceso
+se detiene y el usuario puede terminar con la lista manual de Convive.
+
+La función `lider-continuity-v1` incluye `GET /v1/lider/metrics` con JWT
+de administrador y comunidad obtenida del perfil. Los contadores viven en
+memoria desde el último arranque. Una reapertura cuenta una solicitud que
+recupera la sesión, sin implicar que la compra se haya completado.
+
 El código web sale por Vercel; el visor se despliega aparte en
 `/opt/convive-cart-worker`. Antes de reiniciar, confirmar que `active` sea
 cero; de lo contrario esperar a que las personas cierren sus carros. No

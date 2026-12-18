@@ -37,6 +37,7 @@ describe('partial supermarket cart', () => {
     expect(html).toContain('Solo pendientes');
     expect(html).toContain('Copiar lista con cantidades');
     expect(html).toContain('Abrir carro asistido en Líder');
+    expect(html).toContain('Si la misma canasta sigue activa');
   });
   it('isolates progress by resident, community, list and quantity, including duplicate products', () => {
     const keys = liderRows([item, item, { ...item, quantity: 3 }]).map(row => row.key);

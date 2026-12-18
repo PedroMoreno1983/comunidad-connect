@@ -40,6 +40,8 @@ export function viewerHtml(session, PUBLIC_BASE_PATH = '') {
     <div class="status" aria-live="polite">
       <div class="status-row"><strong id="state">Iniciando…</strong><span id="counter">0 / ${session.total}</span></div>
       <div id="detail" class="detail">${session.detail}</div>
+      <div id="remaining" class="host"></div>
+      <p id="fallback" hidden>La verificación se repitió. Vuelve a la pestaña de Convive y usa «Compra asistida en Líder». Comprueba las cantidades antes de agregar más.</p>
       <div id="missing" class="missing" hidden></div>
       <progress id="progress" max="${Math.max(1, session.total)}" value="0"></progress>
     </div>
@@ -90,6 +92,9 @@ export function viewerHtml(session, PUBLIC_BASE_PATH = '') {
         const response=await fetch(endpoint+'/status',{cache:'no-store'});
         if(!response.ok){state.textContent='Sesión finalizada';detail.textContent='La sesión expiró o se cerró. Vuelve a Convive y carga el carro otra vez.';resume.style.display='none';return;}
         const data=await response.json();
+        document.querySelector('#fallback').hidden=!data.stopped;
+        document.querySelector('#remaining').textContent=data.hardExpiresAt && data.status!=='closed'
+          ? 'Tiempo máximo restante · '+Math.max(0,Math.ceil((Date.parse(data.hardExpiresAt)-Date.now())/60000))+' min' : '';
         state.textContent=labels[data.status]||data.status;
         // El total sale del carro de la tienda, no de nuestra estimacion: es el
         // numero que la persona va a pagar y conviene que lo vea antes.
@@ -101,6 +106,8 @@ export function viewerHtml(session, PUBLIC_BASE_PATH = '') {
         // faltan. Callarlo obliga a la persona a contar en la caja.
         const faltan=Array.isArray(data.missingItems)?data.missingItems:[];
         missing.hidden=faltan.length===0;
+        missing.style.maxHeight='5em';
+        missing.style.overflowY='auto';
         missing.textContent=faltan.length
           ?'Pendientes de verificar (producto o cantidad): '+faltan.join(', ')+'. Revisa el carro antes de continuar.'
           :'';

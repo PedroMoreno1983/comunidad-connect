@@ -3,6 +3,32 @@ import QRCode from 'qrcode';
 import { getSupabaseAdmin } from '@/lib/supabase/supabaseAdmin';
 import { productUrlForStore } from '@/lib/supermarket/productUrl';
 import { liderSearch } from '@/lib/supermarket/liderShopping';
+import { getSupabaseUserClient } from '@/lib/server/agentIdentity';
+
+export async function getLiderMetrics() {
+  try {
+    const client = await getSupabaseUserClient();
+    const { data: { session } } = await client.auth.getSession();
+    if (!session?.access_token) return null;
+    const base = process.env.SUPERMARKET_CART_WORKER_URL || 'https://cart.conviveconnect.com';
+    const response = await fetch(base.replace(/\/+$/, '') + '/v1/lider/metrics', {
+      headers: { Authorization: 'Bearer ' + session.access_token },
+      cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(6500),
+    });
+    if (!response.ok) return null;
+    const data = await response.json();
+    const labels = {
+      sessions: 'Sesiones iniciadas', resumed: 'Reaperturas de sesión', challenges: 'Verificaciones solicitadas',
+      stopped: 'Cargas detenidas por repetición', completed: 'Carros completos', failed: 'Fallos del visor',
+      checked: 'Productos en revisión final', verified: 'Cantidades exactas', excess: 'Cantidades excedidas',
+    };
+    const values = Object.entries(labels).map(([key, label]) => ({ label, value: Number(data[key]) }));
+    if (!values.every(row => Number.isSafeInteger(row.value) && row.value >= 0)) return null;
+    return { values, since: new Date(data.startedAt).toLocaleString('es-CL', { timeZone: 'America/Santiago' }) };
+  } catch {
+    return null;
+  }
+}
 
 const basket = [
   { sku: '00780292077754', quantity: 2, label: 'Leche entera Colun 1 L' },

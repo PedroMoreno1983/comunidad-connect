@@ -1,4 +1,5 @@
 import { viewerHtml } from './viewer.mjs';
+import { newMetrics, reusable } from './liderSession.mjs';
 import crypto from 'node:crypto';
 import http from 'node:http';
 import httpProxy from 'http-proxy';
@@ -28,6 +29,28 @@ const slots = [1, 2, 3].slice(0, MAX_SESSIONS).map(number => ({
   sessionId: null,
 }));
 const sessions = new Map();
+const counters = new Map();
+const startedAt = new Date().toISOString();
+
+function metricsFor(community) {
+  if (!community) return newMetrics();
+  if (!counters.has(community)) counters.set(community, newMetrics());
+  return counters.get(community);
+}
+
+async function profileFor(request, userId) {
+  // Read membership with the user's JWT under RLS. Never trust an input community.
+  const url = new URL('/rest/v1/profiles', SUPABASE_URL);
+  url.searchParams.set('select', 'role,community_id');
+  url.searchParams.set('id', 'eq.' + userId);
+  try {
+    const result = await fetch(url, {
+      signal: AbortSignal.timeout(5000), redirect: 'error',
+      headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + bearerToken(request) },
+    });
+    if (result.ok) return (await result.json())[0];
+  } catch { return null; }
+}
 const userStarts = new Map();
 const proxy = httpProxy.createProxyServer({ changeOrigin: true, ws: true });
 
@@ -234,6 +257,7 @@ async function startSession(session, slot) {
     });
   } catch (error) {
     if (error?.code !== 'SESSION_CLOSED') {
+      if (session.metrics) session.metrics.failed++;
       update(session, {
         status: 'failed',
         detail: 'El navegador no pudo completar la carga. Cierra esta sesión e inténtalo nuevamente.',
@@ -243,15 +267,13 @@ async function startSession(session, slot) {
   }
 }
 
-function existingRetry(userId, fingerprint) {
-  const now = Date.now();
-  return [...sessions.values()].find(session => (
-    !session.closed
-    && session.status !== 'failed'
-    && session.userId === userId
-    && session.fingerprint === fingerprint
-    && now - session.createdAt < 60_000
-  ));
+function existingRetry(userId, fingerprint, community) {
+  const session = [...sessions.values()].find(row => reusable(row, userId, fingerprint, community));
+  if (session?.metrics) {
+    session.metrics.resumed++;
+    touch(session);
+  }
+  return session;
 }
 
 function activeForUser(userId) {
@@ -302,8 +324,12 @@ async function createSession(request, response) {
     });
   }
 
+  const lider = payload.store === 'Lider';
+  const profile = lider ? await profileFor(request, userId) : null;
+  if (lider && !profile) return json(response, 403, { error: 'No se pudo confirmar tu perfil de Convive.' });
+  const community = profile?.community_id ?? null;
   const fingerprint = sessionFingerprint(userId, payload);
-  const retry = existingRetry(userId, fingerprint);
+  const retry = existingRetry(userId, fingerprint, community);
   if (retry) return json(response, 200, sessionResponse(retry));
 
   if (activeForUser(userId).length >= MAX_ACTIVE_CARTS_PER_USER) {
@@ -314,6 +340,8 @@ async function createSession(request, response) {
   }
 
   const slot = await pickSlot();
+  const concurrent = existingRetry(userId, fingerprint, community);
+  if (concurrent) return json(response, 200, sessionResponse(concurrent));
   // A simultaneous request can reserve the same initially free candidate.
   if (activeForUser(userId).length >= MAX_ACTIVE_CARTS_PER_USER) {
     return json(response, 409, { error: 'Ya tienes dos carros asistidos abiertos. Revisa y cierra una sesión antes de abrir otra.' });
@@ -328,6 +356,8 @@ async function createSession(request, response) {
   const session = {
     id: crypto.randomUUID(),
     viewerToken: viewerToken(),
+    community,
+    metrics: lider ? metricsFor(community) : null,
     userId,
     fingerprint,
     slotId: slot.id,
@@ -353,6 +383,7 @@ async function createSession(request, response) {
     detail: `Iniciando navegador seguro para ${payload.store}…`,
   };
   slot.sessionId = session.id;
+  if (session.metrics) session.metrics.sessions++;
   sessions.set(session.id, session);
   void startSession(session, slot);
   return json(response, 201, sessionResponse(session));
@@ -409,7 +440,14 @@ async function handleRequest(request, response) {
   }
   if (request.method === 'GET' && url.pathname === '/health') {
     const active = slots.filter(slot => slot.sessionId).length;
-    return json(response, 200, { ok: true, active, capacity: slots.length, features: ['tottus-assisted-cart-v1'] });
+    return json(response, 200, { ok: true, active, capacity: slots.length, features: ['tottus-assisted-cart-v1', 'lider-continuity-v1'] });
+  }
+  if (request.method === 'GET' && url.pathname === '/v1/lider/metrics') {
+    const id = await verifyUser(request);
+    if (!id) return json(response, 401, { error: 'Sesión inválida' });
+    const profile = await profileFor(request, id);
+    if (profile?.role !== 'admin' || !profile.community_id) return json(response, 403, { error: 'Acceso restringido' });
+    return json(response, 200, { startedAt, ...metricsFor(profile.community_id) });
   }
   if (request.method === 'POST' && url.pathname === '/v1/sessions') return createSession(request, response);
 
