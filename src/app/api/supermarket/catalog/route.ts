@@ -1,4 +1,5 @@
 import { after, NextRequest, NextResponse } from 'next/server';
+import { productUrlForStore } from '@/lib/supermarket/productUrl';
 import { getSupabaseUserClient } from '@/lib/server/agentIdentity';
 import { enforceDistributedRateLimit } from '@/lib/security/rateLimit';
 import { getSupabaseAdmin } from '@/lib/supabase/supabaseAdmin';
@@ -31,7 +32,7 @@ function productFromRow(row: Record<string, unknown>): SupermarketCatalogProduct
     salesUnit: typeof row.sales_unit === 'string' ? row.sales_unit : undefined,
     price: Number(row.price),
     imageUrl: typeof row.image_url === 'string' ? row.image_url : undefined,
-    productUrl: typeof row.product_url === 'string' ? row.product_url : undefined,
+    productUrl: productUrlForStore(row.store, row.product_url, row.sku),
     fetchedAt: typeof row.last_seen_at === 'string' ? row.last_seen_at : undefined,
   };
 }

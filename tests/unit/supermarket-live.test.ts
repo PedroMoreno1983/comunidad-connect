@@ -167,7 +167,7 @@ describe('supermarket live catalog parsers', () => {
       sku: '00780226400121',
       offerId: '973536',
       salesUnit: 'EACH',
-      productUrl: 'https://super.lider.cl/ip/cereales/00780226400121',
+      productUrl: 'https://www.lider.cl/ip/cereales/00780226400121',
       imageUrl: 'https://i5.walmartimages.cl/asr/avena.jpeg',
     });
   });
@@ -187,7 +187,7 @@ describe('supermarket live catalog parsers', () => {
     expect(parseLiderProducts(html, 'leche')[0]).toMatchObject({
       sku: '00780870950435',
       price: 470,
-      productUrl: 'https://super.lider.cl/ip/leche/leche-descremada-sin-lactosa-caja/00780870950435',
+      productUrl: 'https://www.lider.cl/ip/leche-descremada-sin-lactosa-caja/00780870950435',
     });
   });
 

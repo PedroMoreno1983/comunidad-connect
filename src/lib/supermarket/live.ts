@@ -5,6 +5,7 @@ import { ACUENTA_INTERMEDIATE_CA } from '../acuentaCertificate';
 import type { CartItem } from '@/lib/agentBrain';
 import { parseGroupShoppingList } from '@/lib/supermarket/groupDomain';
 import { buildSelectionReason, canonicalCatalogTerm, productMatchScore, storeSearchUrl } from '@/lib/supermarket/text';
+import { productUrlForStore } from './productUrl';
 
 export interface ScrapedItem {
   name: string;
@@ -604,9 +605,7 @@ function parseLiderProductsFromNextData(html: string, query: string): ScrapedIte
         isOffer: wasPrice > price,
         originalPrice: wasPrice > price ? wasPrice : undefined,
         query,
-        productUrl: canonical
-          ? (canonical.startsWith('http') ? canonical : `https://super.lider.cl${canonical}`)
-          : `https://super.lider.cl/ip/producto/${usItemId}`,
+        productUrl: productUrlForStore('Lider', canonical, usItemId),
         sku: usItemId,
         offerId,
         salesUnit: asString(record.salesUnit) || 'EACH',
@@ -658,7 +657,7 @@ export function parseLiderProducts(html: string, query: string): ScrapedItem[] {
       isOffer: offerInfo.isOffer || listPrice > price,
       originalPrice: listPrice > price ? listPrice : undefined,
       query,
-      productUrl: canonicalUrl,
+      productUrl: productUrlForStore('Lider', canonicalUrl, sku),
       sku,
       offerId: sku ? offerBySku.get(sku)?.offerId : undefined,
       salesUnit: sku ? offerBySku.get(sku)?.salesUnit : undefined,

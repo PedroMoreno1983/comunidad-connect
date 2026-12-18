@@ -22,7 +22,7 @@ describe('partial supermarket cart', () => {
     expect(html).toContain('2 ×');
     expect(html).toContain('Leche entera 1 L · Colun');
     expect(html).toContain('Leche%20entera%201%20L%20Colun');
-    expect(html).toContain('href="https://super.lider.cl/ip/leche/00123"');
+    expect(html).toContain('href="https://www.lider.cl/ip/leche/00123"');
     expect(html).not.toMatch(/tracking|example\.org|other\/99|<details/);
     expect(html.match(/href="https:\/\/super\.lider\.cl\/search/g)).toHaveLength(3);
     expect(html).toContain('Copiar lista con cantidades');

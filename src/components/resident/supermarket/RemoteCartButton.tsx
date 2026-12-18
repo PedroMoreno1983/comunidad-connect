@@ -5,6 +5,7 @@ import { ExternalLink, Loader2, ShoppingCart } from 'lucide-react';
 import { useToast } from '@/components/ui/Toast';
 import { SupermarketCartService } from '@/lib/api';
 import { storeSearchUrl } from '@/lib/supermarket/text';
+import { productUrlForStore } from '@/lib/supermarket/productUrl';
 import type {
   SupermarketCartButtonProps,
   SupermarketCartHandoffItem,
@@ -26,15 +27,6 @@ function handoffItems(items: SupermarketSearchCandidate[]): SupermarketCartHando
 }
 
 const ASSISTED_STORES = new Set(['Lider', 'Tottus', 'aCuenta']);
-
-function liderProductUrl(item: SupermarketSearchCandidate) {
-  try {
-    const url = new URL(item.productUrl || '');
-    const id = url.pathname.match(/^\/ip\/(?:[^/]+\/)?(\d+)\/?$/)?.[1];
-    if (url.origin === 'https://super.lider.cl' && !url.username && !url.password
-        && id && (!item.sku || item.sku === id)) return url.origin + url.pathname;
-  } catch { /* Se ofrece la búsqueda cuando falta la ficha. */ }
-}
 
 function productLabel(item: SupermarketSearchCandidate) {
   const brand = item.brand?.trim();
@@ -64,7 +56,7 @@ function LiderShoppingList({ items }: { items: SupermarketSearchCandidate[] }) {
       </p>
       <ol className="mt-3 divide-y">
         {items.map(item => {
-          const url = liderProductUrl(item);
+          const url = productUrlForStore('Lider', item.productUrl, item.sku);
           const label = productLabel(item);
           const search = storeSearchUrl('Lider', label.replace(' · ', ' '));
           return (

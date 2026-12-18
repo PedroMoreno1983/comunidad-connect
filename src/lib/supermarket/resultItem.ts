@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { productUrlForStore } from './productUrl';
 import { calculateProductQuantity, volumePromoLineTotal } from '@/lib/supermarket/basket';
 import { buildSelectionReason, storeSearchUrl } from '@/lib/supermarket/text';
 import type { SupermarketMeasurementUnit, SupermarketShoppingItem, SupermarketVolumePromo } from '@/lib/types';
@@ -59,7 +60,7 @@ export function toSupermarketShoppingItem(
   const brand = typeof item.brand === 'string' ? item.brand : undefined;
   const store = typeof item.store === 'string' ? item.store : undefined;
   const isOffer = typeof item.isOffer === 'boolean' ? item.isOffer : undefined;
-  const rawProductUrl = optionalText(item.productUrl);
+  const rawProductUrl = productUrlForStore(store, optionalText(item.productUrl), item.sku);
   const imageUrl = optionalText(item.imageUrl) || optionalText(item.image_url);
   const volumePromo = volumePromoFrom(item.volumePromo);
   const regularTotal = price * packs;

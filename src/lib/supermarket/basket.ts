@@ -1,4 +1,5 @@
 import { buildResilientPurchasePlan } from '@/lib/supermarket/purchasePlan';
+import { productUrlForStore } from './productUrl';
 import { foldAccents, matchAnchor, productIntent, productMatchScore, significantWords } from '@/lib/supermarket/text';
 import type {
   SupermarketBasketCandidate,
@@ -509,7 +510,7 @@ export function buildSupermarketCandidate(
 ) {
   const price = asNumber(row.price);
   const listPrice = asNumber(row.list_price);
-  const productUrl = asString(row.product_url);
+  const productUrl = productUrlForStore(row.store, row.product_url, row.sku);
   const imageUrl = asString(row.image_url);
   const packUnits = Math.max(
     1,

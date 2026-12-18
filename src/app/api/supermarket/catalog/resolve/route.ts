@@ -1,4 +1,5 @@
 import { after, NextRequest, NextResponse } from 'next/server';
+import { productUrlForStore } from '@/lib/supermarket/productUrl';
 import { getSupabaseUserClient } from '@/lib/server/agentIdentity';
 import { getSupabaseAdmin } from '@/lib/supabase/supabaseAdmin';
 import { rememberLiveProducts } from '@/lib/supermarket/catalogLiveFill';
@@ -107,7 +108,7 @@ export async function POST(req: NextRequest) {
               salesUnit: chosen.salesUnit,
               price: chosen.price,
               imageUrl: chosen.imageUrl,
-              productUrl: chosen.productUrl,
+              productUrl: productUrlForStore(store, chosen.productUrl, chosen.sku),
               fetchedAt: new Date().toISOString(),
             },
           };
@@ -119,7 +120,7 @@ export async function POST(req: NextRequest) {
         id: String(row.id), store, name: String(row.name), brand: String(row.brand || ''),
         sku: String(row.sku || '') || undefined, offerId: String(row.offer_id || '') || undefined,
         salesUnit: String(row.sales_unit || '') || undefined, price: Number(row.price),
-        imageUrl: String(row.image_url || '') || undefined, productUrl: String(row.product_url || '') || undefined,
+        imageUrl: String(row.image_url || '') || undefined, productUrl: productUrlForStore(store, row.product_url, row.sku),
         fetchedAt: String(row.last_seen_at || '') || undefined,
       };
       return { term: item.term, quantity: item.quantity, product };
