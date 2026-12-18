@@ -24,13 +24,15 @@ const rows = ['00780292077754', '00780161000162', '00780142025014']
 
 it('blocks incomplete baskets without disabling independent tests', async () => {
   query.mockResolvedValue({ data: rows.slice(1) });
-  const attempts = await getLiderLab();
+  const { attempts, prompts } = await getLiderLab();
+  expect(prompts.every(p => !p.text)).toBe(true);
   expect(attempts.map(test => Boolean(test.qr))).toEqual([false, true, true, false, false, false]);
 });
 
 it('keeps the control clean and encodes the full basket only on experimental and web links', async () => {
   query.mockResolvedValue({ data: [...rows].reverse() });
-  const attempts = await getLiderLab();
+  const { attempts, prompts } = await getLiderLab();
+  expect(prompts.filter(p => p.text)).toHaveLength(4);
   expect(attempts).toHaveLength(6);
   expect(new Set(attempts.map(test => test.rid)).size).toBe(6);
   expect(attempts[0].url).toBe('https://www.lider.cl/ip/leche/00780292077754');
@@ -47,4 +49,22 @@ it('keeps the control clean and encodes the full basket only on experimental and
       })),
     });
   });
+});
+
+it('creates five distinct instructions with exact units and leading zeros only in the SKU format', async () => {
+  query.mockImplementationOnce((_: string, codes: string[]) => ({
+    data: codes.map(sku => ({ sku, name: 'Producto ' + sku, sales_unit: 'EACH' })).reverse(),
+  }));
+  const { prompts } = await getLiderLab();
+  expect(prompts).toHaveLength(5);
+  expect(new Set(prompts.map(p => p.text)).size).toBe(5);
+  expect(prompts.every(p => !p.missing && p.text.includes('sin sustituirlo'))).toBe(true);
+  expect(prompts.slice(0, 4).every(p => p.units === 6 && p.count === 3)).toBe(true);
+  expect(prompts[0].text).toContain('2 × Leche entera Colun 1 L');
+  expect(prompts[1].text).toContain('3 | Arroz Tucapel grado 1');
+  expect(prompts[1].text).not.toContain(rows[0].sku);
+  for (const row of rows) expect(prompts[2].text).toContain(' | ' + row.sku);
+  expect(prompts[3].text).toContain('¿Puedes');
+  expect(prompts[4].text.split('\n').filter(line => /^\d+ \|/.test(line))).toHaveLength(15);
+  expect(prompts[4].units).toBe(23);
 });

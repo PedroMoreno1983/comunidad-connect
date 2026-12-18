@@ -4,10 +4,55 @@ import { getSupabaseAdmin } from '@/lib/supabase/supabaseAdmin';
 import { productUrlForStore } from '@/lib/supermarket/productUrl';
 
 const basket = [
-  { sku: '00780292077754', quantity: 2 },
-  { sku: '00780161000162', quantity: 1 },
-  { sku: '00780142025014', quantity: 3 },
+  { sku: '00780292077754', quantity: 2, label: 'Leche entera Colun 1 L' },
+  { sku: '00780161000162', quantity: 1, label: 'Coca-Cola Original 1,5 L' },
+  { sku: '00780142025014', quantity: 3, label: 'Arroz Tucapel grado 1 grano largo 1 kg' },
 ];
+
+const largeBasket = [
+  ...basket,
+  { sku: '00040000722696', quantity: 1 },
+  { sku: '00780012017027', quantity: 2 },
+  { sku: '00780150500124', quantity: 1 },
+  { sku: '00750043525834', quantity: 1 },
+  { sku: '00780193002224', quantity: 2 },
+  { sku: '00068635260538', quantity: 1 },
+  { sku: '00844529171991', quantity: 3 },
+  { sku: '00780265100001', quantity: 2 },
+  { sku: '00076445115008', quantity: 1 },
+  { sku: '00780015908174', quantity: 1 },
+  { sku: '00780298500127', quantity: 1 },
+  { sku: '00780465553964', quantity: 1 },
+];
+
+function buildPrompts(products: Map<string, string>) {
+  const rows = largeBasket.map(({ sku, quantity }) => ({
+    sku, quantity, name: products.has(sku) ? basket.find(item => item.sku === sku)?.label ?? products.get(sku) : undefined,
+  }));
+  const small = rows.slice(0, basket.length);
+  const simple = small.map(item => item.quantity + ' × ' + item.name);
+  const table = (count: number, codes = false) => [
+    'Cantidad | Producto, marca y formato' + (codes ? ' | SKU' : ''),
+    ...rows.slice(0, count).map(item => item.quantity + ' | ' + item.name + (codes ? ' | ' + item.sku : '')),
+  ].join('\n');
+  const request = 'Agrega al carro exactamente estos productos. Si falta alguno, avísame sin sustituirlo. No finalices la compra.';
+  return [
+    { title: 'Lista simple', body: simple.join('\n') },
+    { title: 'Lista estructurada', body: table(3) },
+    { title: 'Lista con SKU', body: table(3, true) },
+    { title: 'Pedido conversacional', body: 'Para esta semana necesito ' + simple.slice(0, 2).join(', ') +
+      ' y ' + simple[2] + '. ¿Puedes mostrarme las cantidades y el total?' },
+    { title: 'Canasta de 15 productos', body: table(15) },
+  ].map(({ title, body }, index) => {
+    const selection = index === 4 ? rows : small;
+    const missing = selection.filter(item => !item.name).length;
+    return {
+      title, missing, count: selection.length,
+      units: selection.reduce((total, item) => total + item.quantity, 0),
+      text: missing ? '' : request + '\n\n' + body,
+    };
+  });
+}
 
 export async function getLiderLab() {
   const cutoff = new Date(Date.now() - 21 * 86400000).toISOString();
@@ -15,7 +60,14 @@ export async function getLiderLab() {
     .from('supermarket_products')
     .select('sku, offer_id, sales_unit, name, brand, product_url')
     .eq('store', 'Lider').eq('in_stock', true).gt('price', 0)
-    .gte('last_seen_at', cutoff).in('sku', basket.map(item => item.sku));
+    .gte('last_seen_at', cutoff).in('sku', largeBasket.map(item => item.sku));
+
+  const products = new Map<string, string>();
+  for (const row of data ?? []) {
+    if (row.sales_unit?.toUpperCase() === 'EACH' && row.name?.trim()) {
+      products.set(row.sku, [row.brand, row.name].filter(Boolean).join(' ').replace(/\s+/g, ' '));
+    }
+  }
 
   const milk = data?.find(row => row.sku === basket[0].sku);
   const productUrl = productUrlForStore('Lider', milk?.product_url, milk?.sku);
@@ -44,7 +96,7 @@ export async function getLiderLab() {
     { label: 'Web · Un producto', target: web, count: 1, hint: 'Prueba anterior del carro web.' },
   ];
 
-  return Promise.all(cases.map(async ({ label, hint, target, count }) => {
+  const attempts = await Promise.all(cases.map(async ({ label, hint, target, count }) => {
     const rid = 'convive-' + randomUUID();
     const selection = items.slice(0, count).filter(item => item !== null);
     const lines = selection.map(({ name, product }) => product.q + ' × ' + name);
@@ -61,6 +113,9 @@ export async function getLiderLab() {
     const qr = await QRCode.toDataURL(url, { width: 600, margin: 4, errorCorrectionLevel: 'M' });
     return { label, hint, rid, url, qr, lines };
   }));
+  return { attempts, prompts: buildPrompts(products) };
 }
 
-export type LiderAttempts = Awaited<ReturnType<typeof getLiderLab>>;
+type Lab = Awaited<ReturnType<typeof getLiderLab>>;
+export type LiderAttempts = Lab['attempts'];
+export type LiderPrompts = Lab['prompts'];
