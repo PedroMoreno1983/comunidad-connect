@@ -290,6 +290,7 @@ export function Sidebar({ role: propRole, activeHref: propActiveHref, user: prop
       links: [
         { href: "/admin/finanzas", label: "Control Finanzas", icon: PieChart, roles: ["admin"] },
         { href: "/admin/units", label: "Unidades", icon: Home, roles: ["admin"] },
+        { href: "/admin/laboratorio-lider", label: "Laboratorio Líder", icon: Store, roles: ["admin"] },
         { href: "/admin/asambleas", label: "Asambleas", icon: Landmark, roles: ["admin"] },
         { href: "/estacionamientos?tab=admin", label: "Estacionamientos", icon: Car, roles: ["admin"], feature: "parking" },
         { href: "/admin/consumo", label: "Control Hídrico", icon: Waves, roles: ["admin"], feature: "water" },
