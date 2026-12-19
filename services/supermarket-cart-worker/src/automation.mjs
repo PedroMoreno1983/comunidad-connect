@@ -1,5 +1,6 @@
 import { Browser, Builder, By } from 'selenium-webdriver';
 import { RepeatedCheck, requestCheck, stopAtCheck } from './liderSession.mjs';
+import { failedProductPage, loadLiderProduct, readLiderControls } from './liderProduct.mjs';
 import chrome from 'selenium-webdriver/chrome.js';
 import { normalize, parseCartTotal } from './cartTotal.mjs';
 import { CART_ROWS_SCRIPT, LIDER_CART_LINKS_SCRIPT, increaseMeasuredQuantity, officialProductKey, unimarcCartState, verifyCartRows, verifyLiderCart, verifyDirectCart, verifyVtexItems } from './cartVerification.mjs';
@@ -291,7 +292,7 @@ async function automaticItemAttempt(driver, config, item, allowInitialClick) {
   if (containsAny(text, UNAVAILABLE_TEXT)) return { kind: 'unavailable' };
 
   // The quantity control can be absent or ambiguous (e.g. recommendations).
-  const store = config.hosts.includes('www.lider.cl') ? 'Lider' : 'aCuenta';
+  const store = 'aCuenta';
   const expectedKey = config.verifyPdpIncrement ? officialProductKey(store, item.productUrl, config.hosts) : '';
   const onExpectedPdp = async () => expectedKey && await driver.getCurrentUrl()
     .then(url => officialProductKey(store, url, config.hosts) === expectedKey).catch(() => false);
@@ -364,12 +365,7 @@ async function processManagedItem(driver, session, hooks, item) {
       : delivery
         ? 'La tienda puede necesitar elegir entrega, ubicación o iniciar sesión. Completa ese paso en el visor y pulsa Continuar.'
         : `No pudimos comprobar la carga. Si la ficha permite agregar, confirma ${item.quantity} unidades del producto y pulsa Continuar.`;
-    if (session.store === 'Lider' && (block || containsAny(await bodyText(driver), BLOCKED_TEXT))) {
-      await requestCheck(session, hooks, async () => containsAny(await bodyText(driver), BLOCKED_TEXT),
-        'Completa la verificación de Líder y pulsa Continuar una vez. Si se repite, detendremos la carga.');
-    } else {
-      if (!await hooks.waitForUser(detail)) hooks.assertOpen();
-    }
+    if (!await hooks.waitForUser(detail)) hooks.assertOpen();
     // If a click may already have changed the cart, don't repeat it blindly.
     // The user can inspect/complete the product directly and final proof comes
     // from the retailer's cart, not from clicks.
@@ -501,6 +497,7 @@ async function fillCart(driver, session, hooks) {
     return;
   }
 
+  let missed = 0;
   for (let index = 0; index < session.items.length; index += 1) {
     hooks.assertOpen();
     const item = session.items[index];
@@ -511,11 +508,49 @@ async function fillCart(driver, session, hooks) {
       detail: `Preparando producto ${index + 1} de ${session.items.length}…`,
     });
     if (index > 0) await sleep(ITEM_PACING_MS);
+    if (session.store === 'Lider') {
+      const state = async () => {
+        hooks.assertOpen();
+        const text = await bodyText(driver);
+        const path = await driver.getCurrentUrl().then(url => new URL(url).pathname).catch(() => '');
+        if (path === '/blocked' || containsAny(text, BLOCKED_TEXT)) return 'blocked';
+        return failedProductPage(text) ? 'error' : 'ok';
+      };
+      const result = await loadLiderProduct(item, {
+        state,
+        navigate: url => navigate(driver, url),
+        fallback: () => {
+          session.metrics.searches++;
+          hooks.update({ detail: 'Ficha sin controles disponibles. Buscando el mismo código en Líder…' });
+        },
+        challenge: () => requestCheck(session, hooks, async () => (await state()) === 'blocked',
+          'Completa la verificación de Líder y pulsa Continuar una vez. Si se repite, detendremos la carga.'),
+        read: (code, listing) => driver.executeScript(readLiderControls, code, listing).catch(() => null),
+        click: element => nativeClick(driver, element),
+        wait: () => sleep(450),
+      });
+      if (result === 'missing') {
+        missed++;
+        session.metrics.unresolved++;
+        hooks.update({ detail: 'No se encontró la ficha exacta con opción de compra. Producto pendiente.' });
+      } else {
+        hooks.update({ detail: 'Pendiente de confirmación en el carro de Líder.' });
+      }
+      continue;
+    }
     const result = await processManagedItem(driver, session, hooks, item);
     hooks.update({ detail: result.detail });
   }
 
   hooks.assertOpen();
+  if (missed && missed === session.items.length) {
+    hooks.update({
+      status: 'partial', itemName: '', failed: missed,
+      missingItems: [...new Set([...session.missingItems, ...session.items.map(item => item.name)])],
+      detail: 'Líder no mostró fichas comprables para estos códigos. Revisa la ubicación de entrega y usa la búsqueda de Convive.',
+    });
+    return;
+  }
   const storefrontCartOnly = session.config.storefrontCartOnly;
   let opened = await openCart(driver, session.config);
   let proof = null;

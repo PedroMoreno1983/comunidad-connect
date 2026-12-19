@@ -187,7 +187,7 @@ describe('supermarket live catalog parsers', () => {
     expect(parseLiderProducts(html, 'leche')[0]).toMatchObject({
       sku: '00780870950435',
       price: 470,
-      productUrl: 'https://www.lider.cl/ip/leche-descremada-sin-lactosa-caja/00780870950435',
+      productUrl: 'https://www.lider.cl/ip/leche/leche-descremada-sin-lactosa-caja/00780870950435',
     });
   });
 

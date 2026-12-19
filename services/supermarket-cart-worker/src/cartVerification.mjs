@@ -18,7 +18,7 @@ function liderProductKey(value) {
     const url = new URL(value);
     if (url.protocol !== 'https:' || url.username || url.password || url.port
         || !['super.lider.cl', 'www.lider.cl', 'lider.cl'].includes(url.hostname)) return '';
-    const id = url.pathname.match(/^\/ip\/[^/]+\/(\d+)\/?$/)?.[1];
+    const id = url.pathname.match(/^\/ip\/(?:[^/]+\/)+(\d+)\/?$/)?.[1];
     return id ? id.replace(/^0+(?=\d)/, '') : '';
   } catch { return ''; }
 }
@@ -91,8 +91,9 @@ export function officialProductKey(store, value, hosts) {
       const match = path.match(/^\/tottus-cl\/articulo\/(\d+)(?:\/[^/]+)?(?:\/(\d+))?$/);
       return match ? `tottus:${match[1]}${match[2] ? ':' + match[2] : ''}` : '';
     }
-    if (store === 'Lider' && /^\/ip\/[^/]+\/\d+$/.test(path)) {
-      return 'lider:' + liderProductKey(u.href);
+    if (store === 'Lider') {
+      const id = liderProductKey(u.href);
+      return id ? 'lider:' + id : '';
     }
     if (store === 'Irurzun' && /^\/products\/[^/]+$/.test(path)) return 'irurzun:' + path;
     if (store === 'Unimarc' && /^\/product\/[^/]+$/.test(path)) return 'unimarc:' + path;

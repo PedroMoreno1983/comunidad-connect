@@ -20,7 +20,7 @@ export function groupLiderItems(items, hosts) {
 
 export function newMetrics() {
   return { sessions: 0, resumed: 0, challenges: 0, stopped: 0, completed: 0,
-    checked: 0, verified: 0, excess: 0, failed: 0 };
+    checked: 0, verified: 0, excess: 0, failed: 0, searches: 0, unresolved: 0 };
 }
 
 // One human check across all product pages and the final cart.

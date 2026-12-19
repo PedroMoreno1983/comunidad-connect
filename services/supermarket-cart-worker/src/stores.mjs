@@ -26,10 +26,9 @@ export const STORE_CONFIGS = Object.freeze({
     cartSelectors: ['button[aria-label*="carro" i]', 'a[aria-label*="carro" i]', '[data-testid*="cart" i]'],
   },
   Lider: {
-    verifyPdpIncrement: true,
     hosts: ['super.lider.cl', 'www.lider.cl', 'lider.cl'],
     directHosts: [],
-    cartUrl: 'https://super.lider.cl/cart',
+    cartUrl: 'https://www.lider.cl/cart',
     cartMode: 'dom',
     // The add-to-cart-section also contains quantity decrease/increase buttons
     // once an item is present. Never treat those as an add action.
@@ -136,7 +135,8 @@ export function sanitizeSessionRequest(body) {
     const name = text(entry.name, 240);
     if (!name) return [];
     const productUrl = exactHttpsUrl(entry.productUrl, config.hosts);
-    if (!productUrl || !officialProductKey(store, productUrl, config.hosts)) {
+    if (!productUrl || !officialProductKey(store, productUrl, config.hosts) ||
+        (store === 'Lider' && entry.sku && new URL(productUrl).pathname.replace(/\/$/, '').split('/').pop() !== String(entry.sku).trim())) {
       rejected.push(name);
       return [];
     }

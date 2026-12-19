@@ -440,7 +440,7 @@ async function handleRequest(request, response) {
   }
   if (request.method === 'GET' && url.pathname === '/health') {
     const active = slots.filter(slot => slot.sessionId).length;
-    return json(response, 200, { ok: true, active, capacity: slots.length, features: ['tottus-assisted-cart-v1', 'lider-continuity-v1'] });
+    return json(response, 200, { ok: true, active, capacity: slots.length, features: ['tottus-assisted-cart-v1', 'lider-continuity-v1', 'lider-product-recovery-v1'] });
   }
   if (request.method === 'GET' && url.pathname === '/v1/lider/metrics') {
     const id = await verifyUser(request);

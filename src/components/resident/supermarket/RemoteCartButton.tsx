@@ -118,7 +118,7 @@ function LiderChecklist({ rows, scope }: { rows: ReturnType<typeof liderRows>; s
       </ol>
       <div className="mt-2 flex flex-wrap items-center gap-4 text-xs font-semibold">
         <button type="button" className="rounded-lg border px-3 py-2" onClick={copy}>Copiar lista con cantidades</button>
-        <a className="underline" href="https://super.lider.cl/cart" target="_blank" rel="noopener noreferrer">Revisar carro en Líder</a>
+        <a className="underline" href="https://www.lider.cl/cart" target="_blank" rel="noopener noreferrer">Revisar carro web en Líder</a>
         <a className="underline" href="https://www.lider.cl/carrito-listo" target="_blank" rel="noopener noreferrer">Carrito Listo (solo app, sugerencias de Líder)</a>
       </div>
       {copyError && <p role="alert">No se pudo copiar. Selecciona el texto de la lista para copiarlo manualmente.</p>}
@@ -227,7 +227,8 @@ export function RemoteCartButton({ store, items, complete, listId }: Supermarket
     </button>
     {offerOwnBrowser && store === 'Lider' && (
       <p className="max-w-lg text-xs cc-text-secondary">Si la misma canasta sigue activa, retomas el visor. Si venció o lo cerraste, se inicia otro.
-        Si Líder vuelve a pedir verificación, revisa lo agregado y continúa con la lista manual.</p>
+        Si falla una ficha, el visor busca el mismo código en Líder. Si te pide verificación otra vez,
+        revisa lo agregado en el visor antes de seguir con la lista manual. El carro de tu navegador puede ser distinto.</p>
     )}
     {offerOwnBrowser && store !== 'Lider' && (
       <details open={manualOpen || undefined} className="w-full max-w-md text-xs cc-text-secondary">

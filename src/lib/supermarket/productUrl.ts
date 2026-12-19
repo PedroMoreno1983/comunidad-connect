@@ -9,11 +9,12 @@ export function productUrlForStore(store: unknown, value: unknown, sku: unknown)
     const url = raw.startsWith('/ip/') ? new URL(raw, 'https://www.lider.cl') : new URL(raw);
     if (url.protocol !== 'https:' || url.port || url.username || url.password ||
         !['super.lider.cl', 'www.lider.cl', 'lider.cl'].includes(url.hostname)) return undefined;
-    const match = /^\/ip\/(?:[^/]+\/)*([^/]+)\/(\d+)\/?$/.exec(url.pathname);
+    const match = /^\/ip\/((?:[^/]+\/)*[^/]+)\/(\d+)\/?$/.exec(url.pathname);
     if (!match || match[2] !== String(sku).trim()) return undefined;
-    const slug = decodeURIComponent(match[1]);
-    if (!/^[\p{L}\p{N}._ -]+$/u.test(slug) || /^(producto|undefined|null)$/i.test(slug)) return undefined;
-    return 'https://www.lider.cl/ip/' + encodeURIComponent(slug) + '/' + match[2];
+    const segments = match[1].split('/').map(decodeURIComponent);
+    if (segments.some(part => !/^[\p{L}\p{N}._ -]+$/u.test(part) || /^(undefined|null)$/i.test(part))
+        || segments.at(-1)?.toLowerCase() === 'producto') return undefined;
+    return 'https://www.lider.cl/ip/' + segments.map(encodeURIComponent).join('/') + '/' + match[2];
   } catch {
     return undefined;
   }

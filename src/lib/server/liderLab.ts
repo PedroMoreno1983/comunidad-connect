@@ -21,8 +21,9 @@ export async function getLiderMetrics() {
       sessions: 'Sesiones iniciadas', resumed: 'Reaperturas de sesión', challenges: 'Verificaciones solicitadas',
       stopped: 'Cargas detenidas por repetición', completed: 'Carros completos', failed: 'Fallos del visor',
       checked: 'Productos en revisión final', verified: 'Cantidades exactas', excess: 'Cantidades excedidas',
+      searches: 'Búsquedas por falla de ficha', unresolved: 'Fichas sin coincidencia comprable',
     };
-    const values = Object.entries(labels).map(([key, label]) => ({ label, value: Number(data[key]) }));
+    const values = Object.entries(labels).filter(([key]) => key in data).map(([key, label]) => ({ label, value: Number(data[key]) }));
     if (!values.every(row => Number.isSafeInteger(row.value) && row.value >= 0)) return null;
     return { values, since: new Date(data.startedAt).toLocaleString('es-CL', { timeZone: 'America/Santiago' }) };
   } catch {
