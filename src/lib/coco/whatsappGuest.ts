@@ -1,13 +1,18 @@
 import 'server-only';
 
 import Anthropic from '@anthropic-ai/sdk';
-import { enforceAiBudget, estimateTokensFromText, recordAiUsage } from '@/lib/ai/budget';
+import { enforceAiBudget, estimateAiCostCents, estimateTokensFromText, platformBudgetJustCrossed, recordAiUsage } from '@/lib/ai/budget';
 import { anthropicCallOptions, anthropicModelFor } from '@/lib/ai/modelRouter';
 import { getSupabaseAdmin } from '@/lib/supabase/supabaseAdmin';
 import { recordOperationEvent, recordPlatformOperationEvent } from '@/lib/operations/audit';
 import { providerProfileUpdate } from '@/lib/services/providerProfile';
 import { createProviderInvite, isInternalProvider } from '@/lib/services/providerPortal';
+import { regions } from '@/lib/datawiseCRM';
+import { SUPERADMIN_EMAIL, emailWrapper, escapeEmailHtml } from '@/lib/email';
+import { deliverCommercialEmail } from '@/lib/server/commercialEmail';
+import { saveInterestedLead } from '@/lib/server/datawiseLeads';
 import { formatWhatsAppPhone } from '@/lib/whatsapp';
+import { PRIVACY_CONTACT_EMAIL } from '@/lib/privacy';
 import type { ConversationMessage, SessionData } from '@/lib/coco/session-store';
 
 /**
@@ -19,8 +24,10 @@ import type { ConversationMessage, SessionData } from '@/lib/coco/session-store'
  * teléfono y lo ayuda con su perfil, y a un número desconocido le responde lo
  * que pregunte. Si la persona dice ser residente, recién ahí le pide el depto.
  *
+ * A quien quiere Convive para un edificio lo registra en el CRM de DataWise.
+ *
  * No toca datos de ninguna comunidad: sus herramientas son el perfil del
- * propio maestro y la verificación de residente.
+ * propio maestro, la verificación de residente y anotar a un interesado.
  */
 
 type Row = Record<string, unknown>;
@@ -156,6 +163,24 @@ const TOOLS: Record<string, Anthropic.Tool> = {
         description: 'Crea el link personal del maestro para ver y editar su perfil (y subir su foto). Anula el link anterior. Úsalo cuando lo pida o lo necesite.',
         input_schema: { type: 'object', properties: {} },
     },
+    guardar_interesado: {
+        name: 'guardar_interesado',
+        description: 'Anota para el equipo de Convive a quien quiere Convive para un edificio o comunidad: administradores, comités o vecinos que lo proponen. Llámala apenas se note el interés, aunque falten datos, y de nuevo cuando cuente algo más, siempre con todo lo que ya sabes. Solo datos que la persona dijo. No la uses con quien solo pide ayuda como residente.',
+        input_schema: {
+            type: 'object',
+            properties: {
+                name: { type: 'string', description: 'Nombre de la persona.' },
+                role: { type: 'string', enum: ['administrador', 'comité', 'residente', 'otro'] },
+                company: { type: 'string', description: 'Administradora o comunidad que representa.' },
+                communities: { type: 'integer', description: 'Cuántas comunidades administra.' },
+                units: { type: 'integer', description: 'Unidades en total.' },
+                region: { type: 'string', enum: regions.filter(Boolean), description: 'Región. Si dijo la comuna, la región de esa comuna.' },
+                current: { type: 'string', description: 'Qué usa hoy.' },
+                need: { type: 'string', description: 'Qué quiere resolver y cuándo prefiere que lo contacten.' },
+                mail: { type: 'string', description: 'Correo.' },
+            },
+        },
+    },
     verificar_residente: {
         name: 'verificar_residente',
         description: 'Verifica a un residente con el número o nombre de su depto. Úsalo solo cuando la persona diga que vive en una comunidad con Convive y te dé su depto.',
@@ -205,7 +230,10 @@ function systemPrompt(provider: WhatsAppProvider | null, canVerify: boolean) {
             canVerify
                 ? 'Si dice que vive en una comunidad que usa Convive y quiere hacer algo de su comunidad, pídele el número de su depto y usa verificar_residente.'
                 : 'Si dice que vive en una comunidad que usa Convive, explícale que en la app (conviveconnect.com) debe registrar este número de WhatsApp en su perfil y activar WhatsApp; después podrá hablar contigo aquí.',
-            'Si es administrador o quiere Convive para su edificio, invítalo a conocerlo en conviveconnect.com.',
+            'Si administra comunidades, es del comité o quiere Convive para su edificio, es un interesado: anótalo de inmediato con guardar_interesado, responde sus dudas y conoce su caso.',
+            'Con un interesado averigua, de a uno o dos datos por mensaje: nombre y rol, cuántas comunidades y unidades, región, qué usa hoy y qué le molesta, y su correo. Si no quiere dar un dato, sigue sin insistir.',
+            'Cuando lo anotes, dile que el equipo de Convive verá esos datos para contactarlo. Ofrécele una demostración de 30 minutos y pregunta qué día le acomoda; la hora la confirma el equipo, no tú.',
+            'No des precios, descuentos ni plazos, ni los estimes: di que el equipo le manda el valor para su caso.',
         );
     }
     return base.join('\n');
@@ -221,11 +249,44 @@ function plainHistory(session: SessionData | null): Anthropic.MessageParam[] {
     return turns;
 }
 
+/** Guarda al interesado y, si es nuevo, avisa al equipo. */
+async function saveInterest(waId: string, data: Record<string, unknown>) {
+    const phone = formatWhatsAppPhone(waId);
+    const result = await saveInterestedLead({ data, phone, channel: 'WhatsApp' });
+    if (result === 'created') {
+        const sent = await deliverCommercialEmail(SUPERADMIN_EMAIL, 'Nuevo interesado por WhatsApp', emailWrapper(`
+            <h1 style="color:#1a1a1a;">Nuevo interesado por WhatsApp</h1>
+            <p>${escapeEmailHtml(phone)} preguntó por Convive para su comunidad. CoCo dejó la ficha en el CRM, con una tarea para hoy.</p>
+        `, 'Nuevo interesado'));
+        if (!sent.sent) console.error('[CoCo WhatsApp invitado] No se pudo avisar del interesado', sent.error);
+    }
+    return result !== 'failed';
+}
+
+/** Lo dice en primera persona: "administro 4 edificios". No calza con "mi administrador no responde". */
+export function saysTheyManage(message: string) {
+    return /(?<!\bno )\b(administro|administramos|(soy|somos) (el |la |los |las )?administrador\w*)\b/i.test(message);
+}
+
+/** Si el modelo no lo anotó (o no hubo modelo), el interesado no se pierde. */
+export async function keepManagerLead(waId: string, message: string) {
+    if (!saysTheyManage(message)) return false;
+    return saveInterest(waId, { role: 'administrador', need: message });
+}
+
+async function warnSpending(costCents: number) {
+    if (!await platformBudgetJustCrossed(MODULE, costCents, 0.8)) return;
+    await deliverCommercialEmail(SUPERADMIN_EMAIL, 'CoCo usó el 80 % de su presupuesto con números nuevos', emailWrapper(`
+        <h1 style="color:#1a1a1a;">CoCo usó el 80 % de su presupuesto mensual</h1>
+        <p>Es el gasto de IA con números de WhatsApp que no pertenecen a ninguna comunidad. Al llegar al 100 %, CoCo les responderá con un texto fijo hasta el próximo mes. El tope se cambia con COCO_GUEST_MONTHLY_COST_CENTS.</p>
+    `, 'Presupuesto de CoCo'));
+}
+
 async function runTool(
     name: string,
     input: Record<string, unknown>,
     ctx: GuestTurnInput,
-    state: { verified: boolean },
+    state: { verified: boolean; interestSaved: boolean },
 ): Promise<Record<string, unknown>> {
     const admin = getSupabaseAdmin();
     const provider = ctx.provider;
@@ -234,6 +295,13 @@ async function runTool(
         const result = await ctx.verifyResident(String(input.depto || ''));
         if (result.ok) state.verified = true;
         return result.ok ? { ok: true, nombre: result.name } : { ok: false, mensaje: result.message };
+    }
+    if (name === 'guardar_interesado' && !provider) {
+        const saved = await saveInterest(ctx.waId, input);
+        state.interestSaved = saved;
+        return saved
+            ? { ok: true }
+            : { ok: false, mensaje: `No quedó anotado. Pídele que escriba a ${PRIVACY_CONTACT_EMAIL}.` };
     }
     if (!provider) return { error: 'Esta herramienta es solo para maestros registrados.' };
 
@@ -281,7 +349,7 @@ export async function askCoCoGuest(input: GuestTurnInput): Promise<GuestTurnResu
     const model = anthropicModelFor('coco.whatsapp.guest');
     const tools = input.provider
         ? [TOOLS.ver_mi_perfil, TOOLS.actualizar_mi_perfil, TOOLS.enviar_link_perfil]
-        : input.verifyResident ? [TOOLS.verificar_residente] : [];
+        : [TOOLS.guardar_interesado, ...(input.verifyResident ? [TOOLS.verificar_residente] : [])];
     const system = systemPrompt(input.provider, Boolean(input.verifyResident));
     const messages: Anthropic.MessageParam[] = [...plainHistory(input.session), { role: 'user', content: input.message }];
     const budget = { communityId: input.provider?.communityId ?? null, role: input.provider ? 'external_provider' : 'whatsapp_guest', module: MODULE, provider: 'anthropic', model, actionType: 'chat' as const };
@@ -289,12 +357,12 @@ export async function askCoCoGuest(input: GuestTurnInput): Promise<GuestTurnResu
     await enforceAiBudget({ ...budget, estimatedPromptTokens: estimateTokensFromText(system) + estimateTokensFromText(JSON.stringify(messages)), estimatedCompletionTokens: 600 });
 
     const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, timeout: 60_000, maxRetries: 1 });
-    const state = { verified: false };
+    const state = { verified: false, interestSaved: false };
     let reply = '';
     let promptTokens = 0;
     let completionTokens = 0;
     for (let round = 0; round < MAX_ROUNDS; round += 1) {
-        const response = await client.messages.create({ model, ...anthropicCallOptions(model), max_tokens: 700, system, messages, ...(tools.length ? { tools } : {}) });
+        const response = await client.messages.create({ model, ...anthropicCallOptions(model), max_tokens: 700, system, messages, tools });
         promptTokens += response.usage.input_tokens;
         completionTokens += response.usage.output_tokens;
         const text = response.content.filter((block): block is Anthropic.TextBlock => block.type === 'text').map(block => block.text).join('\n').trim();
@@ -320,6 +388,11 @@ export async function askCoCoGuest(input: GuestTurnInput): Promise<GuestTurnResu
     }
 
     await recordAiUsage({ ...budget, promptTokens, completionTokens, totalTokens: promptTokens + completionTokens }).catch(() => undefined);
+    if (!budget.communityId) {
+        await warnSpending(estimateAiCostCents({ provider: 'anthropic', model, promptTokens, completionTokens }))
+            .catch(error => console.error('[CoCo WhatsApp invitado] No se pudo revisar el presupuesto', error));
+    }
+    if (!input.provider && !state.verified && !state.interestSaved) await keepManagerLead(input.waId, input.message);
 
     if (state.verified) {
         return { reply: '', history: [], verifiedResident: true };

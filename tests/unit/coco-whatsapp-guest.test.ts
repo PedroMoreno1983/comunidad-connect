@@ -19,11 +19,17 @@ vi.mock('@anthropic-ai/sdk', () => ({
         };
     },
 }));
+const budget = vi.hoisted(() => ({ crossed: vi.fn(async () => false) }));
 vi.mock('@/lib/ai/budget', () => ({
     enforceAiBudget: vi.fn(async () => undefined),
     recordAiUsage: vi.fn(async () => undefined),
     estimateTokensFromText: (text: string) => Math.ceil(text.length / 4),
+    estimateAiCostCents: () => 1,
+    platformBudgetJustCrossed: budget.crossed,
 }));
+const crm = vi.hoisted(() => ({ save: vi.fn(async () => 'created'), mail: vi.fn(async () => ({ sent: true })) }));
+vi.mock('@/lib/server/datawiseLeads', () => ({ saveInterestedLead: crm.save }));
+vi.mock('@/lib/server/commercialEmail', () => ({ deliverCommercialEmail: crm.mail }));
 const audit = vi.hoisted(() => ({ platform: vi.fn(async () => ({ ok: true })), community: vi.fn(async () => ({ ok: true })) }));
 vi.mock('@/lib/operations/audit', () => ({ recordPlatformOperationEvent: audit.platform, recordOperationEvent: audit.community }));
 const portal = vi.hoisted(() => ({ invite: vi.fn(async () => ({ token: 'tok_abcdefghijklmnopqrstuvwxyz', expiresAt: '2027-02-15T00:00:00.000Z', providerName: 'Juan' })) }));
@@ -56,7 +62,7 @@ vi.mock('@/lib/supabase/supabaseAdmin', () => ({
     }),
 }));
 
-import { askCoCoGuest, canonicalChileanPhone, phoneMatches, profileStatus, type WhatsAppProvider } from '@/lib/coco/whatsappGuest';
+import { askCoCoGuest, canonicalChileanPhone, keepManagerLead, phoneMatches, profileStatus, saysTheyManage, type WhatsAppProvider } from '@/lib/coco/whatsappGuest';
 
 const juan: WhatsAppProvider = { id: 'prov-1', name: 'Juan', category: 'plumbing', communityId: null };
 
@@ -74,6 +80,9 @@ beforeEach(() => {
     db.rows = {};
     audit.platform.mockClear();
     portal.invite.mockClear();
+    crm.save.mockReset().mockResolvedValue('created');
+    crm.mail.mockClear();
+    budget.crossed.mockReset().mockResolvedValue(false);
 });
 
 describe('teléfonos', () => {
@@ -121,10 +130,11 @@ describe('perfil del maestro', () => {
 });
 
 describe('número sin registrar', () => {
-    it('conversa sin pedir el depto y sin herramientas si el número no tiene perfil', async () => {
+    it('conversa sin pedir el depto; lo único que puede hacer es anotar a un interesado', async () => {
         anthropic.create.mockResolvedValueOnce(text('Hola, soy CoCo de Convive Connect. ¿En qué te ayudo?'));
         const turn = await askCoCoGuest({ message: 'hola, qué es esto?', session: null, waId: '56911112222', provider: null, verifyResident: null });
-        expect(anthropic.calls[0].tools).toBeUndefined();
+        expect((anthropic.calls[0].tools as Array<{ name: string }>).map(item => item.name)).toEqual(['guardar_interesado']);
+        expect(crm.save).not.toHaveBeenCalled();
         expect(turn.reply).toContain('CoCo');
         expect(turn.verifiedResident).toBe(false);
     });
@@ -136,6 +146,56 @@ describe('número sin registrar', () => {
         expect(verify).toHaveBeenCalledWith('8B');
         expect(turn.verifiedResident).toBe(true);
         expect(anthropic.calls).toHaveLength(1);
+    });
+});
+
+describe('interesado en Convive', () => {
+    const ask = (message: string) => askCoCoGuest({ message, session: null, waId: '56911112222', provider: null, verifyResident: null });
+
+    it('lo anota con el teléfono de WhatsApp, avisa al equipo y no le muestra la ficha al modelo', async () => {
+        anthropic.create
+            .mockResolvedValueOnce(tool('guardar_interesado', { name: 'Ana', communities: 4 }))
+            .mockResolvedValueOnce(text('Gracias, Ana.'));
+        await ask('Soy Ana, administro 4 edificios');
+        expect(crm.save).toHaveBeenCalledOnce();
+        expect(crm.save).toHaveBeenCalledWith({ data: { name: 'Ana', communities: 4 }, phone: '+56911112222', channel: 'WhatsApp' });
+        expect(crm.mail).toHaveBeenCalledOnce();
+        expect(JSON.stringify((anthropic.calls[1].messages as unknown[]).at(-1))).toContain('{\\"ok\\":true}');
+    });
+
+    it.each(['updated', 'excluded'])('no repite el aviso ni revela el estado (%s)', async result => {
+        crm.save.mockResolvedValue(result);
+        anthropic.create.mockResolvedValueOnce(tool('guardar_interesado', { name: 'Ana' })).mockResolvedValueOnce(text('Gracias.'));
+        await ask('me interesa Convive');
+        expect(crm.mail).not.toHaveBeenCalled();
+        expect(JSON.stringify(anthropic.calls[1].messages)).not.toContain(result);
+    });
+
+    it('si el modelo no lo anota, igual queda guardado quien dice que administra', async () => {
+        anthropic.create.mockResolvedValueOnce(text('Cuéntame más.'));
+        await ask('Hola CoCo, administro 4 edificios');
+        expect(crm.save).toHaveBeenCalledWith({ data: { role: 'administrador', need: 'Hola CoCo, administro 4 edificios' }, phone: '+56911112222', channel: 'WhatsApp' });
+    });
+
+    it('distingue a quien administra de quien habla de su administrador', async () => {
+        for (const yes of ['Administro un edificio', 'soy la administradora de Los Robles', 'somos administradores']) expect(saysTheyManage(yes)).toBe(true);
+        for (const no of ['mi administrador no responde', 'no soy administrador', 'quiero hablar con la administración', 'yo no administro nada']) expect(saysTheyManage(no)).toBe(false);
+        expect(await keepManagerLead('56911112222', 'mi administrador no responde')).toBe(false);
+        expect(crm.save).not.toHaveBeenCalled();
+    });
+
+    it('avisa cuando el gasto cruza el 80 % del presupuesto', async () => {
+        budget.crossed.mockResolvedValue(true);
+        anthropic.create.mockResolvedValueOnce(text('Hola.'));
+        await ask('hola');
+        expect(crm.mail).toHaveBeenCalledOnce();
+    });
+
+    it('no da precios ni confirma horas', async () => {
+        anthropic.create.mockResolvedValueOnce(text('El equipo te manda el valor.'));
+        await ask('¿cuánto cuesta?');
+        expect(String(anthropic.calls[0].system)).toContain('No des precios');
+        expect(String(anthropic.calls[0].system)).toContain('la hora la confirma el equipo');
     });
 });
 

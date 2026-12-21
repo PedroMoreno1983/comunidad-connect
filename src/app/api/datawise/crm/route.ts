@@ -61,14 +61,18 @@ export async function POST(req: Request) {
     try {
       contact = newContact(input.contact);
     } catch {
-      return fail("Revisa nombre, región, correo y teléfono chileno.");
+      return fail(
+        "Revisa nombre, región y un correo o teléfono chileno válido.",
+      );
     }
-    const { data: other, error: lookup } = await table()
-      .select("id")
-      .eq("contact->>extra", contact.mail)
-      .limit(1);
-    if (lookup) return fail("No se pudo verificar el correo.", 503);
-    if (other?.length) return fail("Este correo figura en otra ficha.", 409);
+    if (contact.mail) {
+      const { data: other, error: lookup } = await table()
+        .select("id")
+        .eq("contact->>extra", contact.mail)
+        .limit(1);
+      if (lookup) return fail("No se pudo verificar el correo.", 503);
+      if (other?.length) return fail("Este correo figura en otra ficha.", 409);
+    }
     if (contact.phone) {
       const phone = await table()
         .select("id")
@@ -111,7 +115,7 @@ export async function POST(req: Request) {
       tema: input.topic,
       perfil: old.contact.tipo,
       etapa: old.stage,
-      cobertura: old.contact.g.length === 1 ? "local" : "varias regiones",
+      cobertura: old.contact.g.length > 1 ? "varias regiones" : "local",
     });
     if (process.env.OPENAI_API_KEY)
       try {

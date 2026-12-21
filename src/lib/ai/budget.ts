@@ -289,6 +289,37 @@ export function budgetUserMessage(reason: string, role?: string | null) {
     return 'No queda presupuesto de IA para esta acción ahora.';
 }
 
+/**
+ * Módulos que atienden a números sin comunidad ni cuenta. Antes ese gasto no se
+ * registraba ni tenía tope (21-12-2026). Tope mensual en centavos de dólar.
+ */
+const PLATFORM_MODULE_MONTHLY_CENTS: Record<string, number> = {
+    'coco.whatsapp.guest': Number(process.env.COCO_GUEST_MONTHLY_COST_CENTS || 1_000),
+};
+
+function platformMonthlyCents(input: Pick<AiBudgetContext, 'communityId' | 'userId' | 'module'>): number | null {
+    if (isUuid(input.communityId) || isUuid(input.userId)) return null;
+    return PLATFORM_MODULE_MONTHLY_CENTS[input.module] ?? null;
+}
+
+async function platformMonthCostCents(module: string): Promise<number> {
+    const { data, error } = await getSupabaseAdmin().rpc('platform_ai_cost_cents', { p_module: module, p_since: monthStart() });
+    if (error) {
+        // Sin la cifra se sigue atendiendo: el máximo diario por número acota el gasto.
+        console.error('[AI Budget] No se pudo leer el gasto de la plataforma:', error.message);
+        return 0;
+    }
+    return Number(data ?? 0);
+}
+
+/** true solo en el turno que hizo pasar el gasto del mes por esa fracción del tope. */
+export async function platformBudgetJustCrossed(module: string, lastCostCents: number, ratio: number) {
+    const limit = platformMonthlyCents({ module });
+    if (!limit) return false;
+    const spent = await platformMonthCostCents(module);
+    return spent >= limit * ratio && spent - lastCostCents < limit * ratio;
+}
+
 async function fetchBudget(communityId?: string | null): Promise<AiBudget> {
     if (!isUuid(communityId)) return defaultBudget();
 
@@ -394,7 +425,7 @@ async function fetchPersonalUsage(userId: string) {
 }
 
 export async function recordAiUsage(input: AiUsageRecord) {
-    if (!isUuid(input.communityId) && !isUuid(input.userId)) return;
+    if (!isUuid(input.communityId) && !isUuid(input.userId) && platformMonthlyCents(input) === null) return;
 
     const promptTokens = Math.max(0, Math.round(input.promptTokens ?? 0));
     const completionTokens = Math.max(0, Math.round(input.completionTokens ?? 0));
@@ -446,11 +477,14 @@ export async function enforceAiBudget(input: AiBudgetCheck) {
         imageCount: estimatedImages,
     });
 
+    const platformLimit = platformMonthlyCents(input);
     const budget = await fetchBudget(input.communityId);
     const usage = await fetchUsage(input.communityId, input.userId);
 
     let reason: string | null = null;
-    if (!budget.is_enabled) reason = 'community_ai_disabled';
+    if (platformLimit !== null) {
+        if (platformLimit > 0 && await platformMonthCostCents(input.module) + estimatedCost > platformLimit) reason = 'monthly_cost_limit';
+    } else if (!budget.is_enabled) reason = 'community_ai_disabled';
     else if (budget.monthly_token_limit > 0 && usage.monthlyTokens + estimatedTotal > budget.monthly_token_limit) reason = 'monthly_token_limit';
     else if (budget.monthly_image_limit > 0 && usage.monthlyImages + estimatedImages > budget.monthly_image_limit) reason = 'monthly_image_limit';
     else if (budget.monthly_cost_limit_cents > 0 && usage.monthlyCostCents + estimatedCost > budget.monthly_cost_limit_cents) reason = 'monthly_cost_limit';

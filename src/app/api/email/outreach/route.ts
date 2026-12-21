@@ -4,7 +4,9 @@ import { SUPERADMIN_EMAIL, emailWrapper } from '@/lib/email';
 import { getPublicUrl } from '@/lib/config';
 import { enforceDistributedRateLimit } from '@/lib/security/rateLimit';
 import { getSupabaseAdmin } from '@/lib/supabase/supabaseAdmin';
-import type { CommercialLeadSource, EmailDeliveryResult } from '@/lib/types';
+import { deliverCommercialEmail } from '@/lib/server/commercialEmail';
+import { saveInterestedLead } from '@/lib/server/datawiseLeads';
+import type { CommercialLeadSource } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,36 +32,6 @@ function escapeHtml(value: string): string {
 function asSource(value: unknown): CommercialLeadSource {
     const source = asText(value, 60) as CommercialLeadSource;
     return LEAD_SOURCES.has(source) ? source : 'landing_contact';
-}
-
-async function deliverEmail(to: string, subject: string, html: string): Promise<EmailDeliveryResult> {
-    try {
-        const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-        const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-        if (!supabaseUrl || !serviceRoleKey) {
-            return { sent: false, error: 'Canal de correo no configurado.' };
-        }
-
-        const response = await fetch(`${supabaseUrl}/functions/v1/commercial-email`, {
-            method: 'POST',
-            headers: {
-                Authorization: `Bearer ${serviceRoleKey}`,
-                apikey: serviceRoleKey,
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({ to, subject, html }),
-        });
-        const result = await response.json().catch(() => ({})) as { id?: string; error?: string };
-        if (!response.ok || !result.id) {
-            return { sent: false, error: result.error || 'El canal de correo rechazo la entrega.' };
-        }
-        return { sent: true, id: result.id };
-    } catch {
-        return {
-            sent: false,
-            error: 'No se pudo entregar el correo.',
-        };
-    }
 }
 
 export async function POST(request: Request) {
@@ -116,6 +88,12 @@ export async function POST(request: Request) {
             return NextResponse.json({ error: 'No se pudo guardar la solicitud. Intenta nuevamente.' }, { status: 503 });
         }
 
+        // La solicitud ya quedó guardada: si el CRM falla, el correo al equipo la rescata.
+        await saveInterestedLead({
+            data: { name: adminName, mail: adminEmail, company: condoName, need: message },
+            channel: 'Formulario web',
+        });
+
         const safeAdminName = escapeHtml(adminName);
         const safeCondoName = escapeHtml(condoName);
         const safeAdminEmail = escapeHtml(adminEmail);
@@ -154,10 +132,10 @@ export async function POST(request: Request) {
             <p><strong>Lead:</strong> ${escapeHtml(String(lead.id))}</p>
         `, 'Nueva solicitud comercial');
 
-        const customerDelivery = await deliverEmail(adminEmail, confirmationSubject, confirmationHtml);
+        const customerDelivery = await deliverCommercialEmail(adminEmail, confirmationSubject, confirmationHtml);
         const teamDelivery = adminEmail === SUPERADMIN_EMAIL.toLowerCase()
             ? customerDelivery
-            : await deliverEmail(SUPERADMIN_EMAIL, teamSubject, teamHtml);
+            : await deliverCommercialEmail(SUPERADMIN_EMAIL, teamSubject, teamHtml);
         const delivered = customerDelivery.sent && teamDelivery.sent;
         const deliveryErrors = [customerDelivery.error, teamDelivery.error].filter(Boolean).join(' | ');
         const status = delivered ? 'notified' : 'delivery_pending';
