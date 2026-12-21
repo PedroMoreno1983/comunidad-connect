@@ -62,6 +62,7 @@ TWILIO_ACCOUNT_SID=      # Vía directa (cuenta de un compañero, en desuso)
 TWILIO_AUTH_TOKEN=
 TWILIO_WHATSAPP_FROM=
 WHATSAPP_WEBHOOK_SECRET=
+COCO_GUEST_MONTHLY_COST_CENTS= # Opcional. Tope mensual de IA con números sin comunidad, en centavos de dólar (1000 = US$10)
 TWILIO_WHATSAPP_PAYMENT_CONTENT_SID=   # Plantilla de aviso de cobro (fuera de la ventana de 24 h)
 TWILIO_WHATSAPP_NOTICE_CONTENT_SID=    # Plantilla de aviso general
 

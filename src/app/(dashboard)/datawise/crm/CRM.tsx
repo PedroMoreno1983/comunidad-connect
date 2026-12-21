@@ -335,9 +335,9 @@ export default function CRM() {
                 <b>{l.contact.p}</b> {l.contact.name}
                 <small>
                   {l.contact.tipo} ·{" "}
-                  {l.contact.g.length === 1
-                    ? l.contact.reg
-                    : l.contact.g.length + " regiones"}
+                  {l.contact.g.length > 1
+                    ? l.contact.g.length + " regiones"
+                    : l.contact.reg || "Sin región"}
                 </small>
               </span>
               <span>
@@ -510,7 +510,8 @@ function Editor({
       {c && l && (
         <>
           <p>
-            {c.tipo} · Prioridad {c.p} · {c.reg} {c.c && " · " + c.c}
+            {c.tipo} · Prioridad {c.p} · {c.reg || "Sin región"}{" "}
+            {c.c && " · " + c.c} {c.canal && " · " + c.canal}
           </p>
           {l.blocked ? (
             <p role="alert">No contactar · {l.reason}</p>
@@ -563,8 +564,8 @@ function Editor({
                 <input required name="name" maxLength={180} />
               </label>
               <label>
-                Correo comercial
-                <input required type="email" name="mail" />
+                Correo comercial (o teléfono)
+                <input type="email" name="mail" />
               </label>
               <label>
                 Teléfono

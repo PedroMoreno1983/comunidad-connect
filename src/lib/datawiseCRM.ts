@@ -33,7 +33,14 @@ export const pilotStates = [
   "Convertido",
   "Cancelado",
 ];
-export const kinds = ["Llamada", "Reunión", "Demo", "Correo", "Nota"];
+export const kinds = [
+  "Llamada",
+  "Reunión",
+  "Demo",
+  "Correo",
+  "WhatsApp",
+  "Nota",
+];
 export const topics = [
   "Cierre mensual",
   "Consultas de residentes",
@@ -113,11 +120,14 @@ function day(x: unknown) {
   );
   return x;
 }
+const mailPattern = /^[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]{2,}$/;
 export function newContact(c: Contact) {
-  const mail = str(c.mail, 254, true).toLowerCase(),
+  const mail = str(c.mail, 254).toLowerCase(),
     phone = str(c.phone, 20).replace(/[ ()-]/g, "");
+  // Un interesado que llega por WhatsApp puede no tener correo.
   check(
-    /^[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(mail) &&
+    (mail || phone) &&
+      (!mail || mailPattern.test(mail)) &&
       (!phone || /^\+56[2-9]\d{8}$/.test(phone)),
   );
   check(
@@ -142,6 +152,93 @@ export function newContact(c: Contact) {
     src: "",
     web: "",
     canal: "Manual",
+  };
+}
+/** Lo que una persona interesada contó de sí misma, por WhatsApp o en el formulario. */
+export type Interest = {
+  name?: string;
+  company?: string;
+  role?: string;
+  communities?: number;
+  units?: number;
+  region?: string;
+  current?: string;
+  need?: string;
+  mail?: string;
+};
+const clean = (x: unknown, limit: number) =>
+  typeof x === "string"
+    ? x.replace(/[\0\s]+/g, " ").trim().slice(0, limit)
+    : "";
+const count = (x: unknown) =>
+  typeof x === "number" && Number.isInteger(x) && x > 0 && x <= 100000 ? x : 0;
+/** Datos que vienen de un modelo o de un visitante: lo que no sirve se descarta. */
+export function readInterest(x: Record<string, unknown>) {
+  const mail = clean(x.mail, 254).toLowerCase();
+  const region = clean(x.region, 40);
+  return {
+    name: clean(x.name, 120),
+    company: clean(x.company, 160),
+    role: clean(x.role, 60).toLowerCase(),
+    communities: count(x.communities),
+    units: count(x.units),
+    region: region && regions.includes(region) ? region : "",
+    current: clean(x.current, 200),
+    need: clean(x.need, 400),
+    mail: mailPattern.test(mail) ? mail : "",
+  };
+}
+type ReadInterest = ReturnType<typeof readInterest>;
+/** A: cartera o edificio grande. B: decide o influye en un edificio. C: el resto. */
+export function interestPriority(x: ReadInterest) {
+  if (x.communities >= 3 || x.units >= 150) return "A";
+  return /admin|comit/.test(x.role) || x.communities ? "B" : "C";
+}
+export function interestText(x: ReadInterest) {
+  return [
+    x.role && "Rol: " + x.role,
+    x.company && "Empresa o comunidad: " + x.company,
+    x.communities && "Comunidades: " + x.communities,
+    x.units && "Unidades: " + x.units,
+    x.region && "Región: " + x.region,
+    x.current && "Usa hoy: " + x.current,
+    x.need && "Necesita: " + x.need,
+    x.mail && "Correo: " + x.mail,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+export function interestContact(
+  x: ReadInterest,
+  phone: string,
+  channel: string,
+): Contact {
+  const g = x.region ? [regions.indexOf(x.region)] : [];
+  return {
+    name: x.name || x.company || "Sin nombre " + (phone || x.mail),
+    mail: x.mail,
+    phone,
+    extra: "",
+    web: "",
+    src: "",
+    tipo: x.company && x.communities !== 1 ? "Empresa" : "Profesional",
+    p: interestPriority(x),
+    g,
+    reg: x.region,
+    canal: channel,
+  };
+}
+/** Completa una ficha existente. Nunca pisa lo que ya escribió una persona. */
+export function mergeInterest(old: Contact, x: ReadInterest): Contact {
+  const p = interestPriority(x);
+  return {
+    ...old,
+    name: old.name.startsWith("Sin nombre ") && x.name ? x.name : old.name,
+    mail: old.mail || x.mail,
+    p: p < old.p ? p : old.p,
+    ...(!old.g.length && x.region
+      ? { g: [regions.indexOf(x.region)], reg: x.region }
+      : {}),
   };
 }
 export function change(

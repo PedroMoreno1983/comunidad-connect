@@ -19,11 +19,12 @@ import {
 import { getSupabaseAdmin } from '@/lib/supabase/supabaseAdmin';
 import { recordUsageSignal } from '@/lib/coco/usageSignals';
 import { getWhatsAppConfigStatus } from '@/lib/whatsapp';
-import { COCO_WHATSAPP_PRIVACY_LINE } from '@/lib/privacy';
+import { COCO_WHATSAPP_PRIVACY_LINE, PRIVACY_CONTACT_EMAIL } from '@/lib/privacy';
 import {
     askCoCoGuest,
     findProviderByPhone,
     findResidentProfilesByPhone,
+    keepManagerLead,
     phoneMatches,
     type ResidentVerifier,
 } from '@/lib/coco/whatsappGuest';
@@ -391,7 +392,21 @@ ${COCO_WHATSAPP_PRIVACY_LINE}` : text;
             return { ok: false, message: `Ese depto no coincide con este número (intento ${attempts + 1} de 3). Que lo revise tal como aparece en su app.` };
         } : null;
 
-        const turn = await askCoCoGuest({ message, session: session?.auth_state === 'guest' ? session : null, waId, provider, verifyResident });
+        // Quien no tiene cuenta no tiene cupo propio: se le pone uno por número y otro mensual para todos.
+        const guestLimitReply = `Por ahora no puedo seguir conversando por aquí. Escríbenos a ${PRIVACY_CONTACT_EMAIL} y te ayudamos.`;
+        const withinDailyLimit = await checkDistributedRateLimitBySubject(`wa:${waId}`, 'coco.whatsapp.guest.daily', { limit: 40, windowMs: 24 * 60 * 60_000 });
+        if (!withinDailyLimit) return respond(guestLimitReply);
+
+        let turn: Awaited<ReturnType<typeof askCoCoGuest>>;
+        try {
+            turn = await askCoCoGuest({ message, session: session?.auth_state === 'guest' ? session : null, waId, provider, verifyResident });
+        } catch (guestError) {
+            // Sin IA (presupuesto o proveedor caído) igual se anota a quien administra.
+            const kept = !provider && await keepManagerLead(waId, message);
+            if (kept) return respond('¡Gracias por escribir! Le dejé tu número y tu mensaje al equipo de Convive para que te contacte.');
+            if (isAiBudgetExceededError(guestError)) return respond(guestLimitReply);
+            throw guestError;
+        }
         if (turn.verifiedResident && verified) {
             const residentSession: SessionData = verified;
             await saveSession(sessionKey, residentSession);
