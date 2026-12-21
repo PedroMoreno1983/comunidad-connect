@@ -1,0 +1,225 @@
+.crm {
+  max-width: 1440px;
+  margin: auto;
+  padding: clamp(14px, 3vw, 42px);
+  font-size: 14px;
+  color: var(--cc-ink, #193a37);
+  line-height: 1.5;
+  min-width: 0;
+}
+.crm header,
+.crm nav,
+.filters,
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 12px 0;
+}
+.crm header > div,
+.pager span,
+.crm h2 {
+  flex: 1;
+  min-width: 150px;
+}
+.crm h1,
+.crm h2 {
+  font-family: Georgia, serif;
+  font-weight: 600;
+  line-height: 1.15;
+}
+.crm h1 {
+  font-size: clamp(30px, 4vw, 44px);
+}
+.crm h2 {
+  font-size: 24px;
+}
+.crm small {
+  display: block;
+  font-size: 12px;
+  opacity: 0.8;
+}
+.crm header small {
+  letter-spacing: 0.15em;
+  font-weight: 700;
+}
+.crm button,
+.crm input,
+.crm textarea,
+.crm select {
+  font: inherit;
+  max-width: 100%;
+  min-width: 0;
+  border-radius: 10px;
+  background: var(--cc-paper, #fff);
+  padding: 10px 12px;
+  border: 1px solid #859d984d;
+  color: inherit;
+}
+.crm button {
+  cursor: pointer;
+  font-weight: 600;
+}
+.crm button:hover {
+  border-color: #549588;
+}
+.crm button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.crm button[aria-pressed="true"],
+.crm .primary {
+  background: #115c50;
+  color: white;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 9px;
+  margin: 20px 0 10px;
+}
+.metrics div {
+  padding: 16px;
+  border-radius: 15px;
+  background: var(--cc-paper, #fff);
+  border: 1px solid #859d984d;
+  font-size: 12px;
+}
+.metrics strong {
+  display: block;
+  font-size: clamp(16px, 1.5vw, 22px);
+  overflow-wrap: anywhere;
+  letter-spacing: -0.03em;
+}
+.crm details {
+  font-size: 13px;
+  margin-bottom: 20px;
+}
+.crm summary {
+  cursor: pointer;
+}
+.filters input {
+  flex: 2 1 260px;
+}
+.filters select {
+  flex: 1 1 110px;
+}
+.crm .row {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 1.6fr 1fr 1fr;
+  gap: 10px;
+  text-align: left;
+  margin: 6px auto;
+  padding: 14px;
+  overflow-wrap: anywhere;
+  font-weight: 400;
+}
+.row span:first-child {
+  font-weight: 650;
+}
+.row b {
+  display: inline-block;
+  padding: 2px 7px;
+  background: #dbf2e5;
+  color: #12564b;
+  border-radius: 6px;
+  margin-right: 4px;
+}
+.crm dialog {
+  margin: auto;
+  width: min(94vw, 720px);
+  max-height: 90dvh;
+  background: var(--cc-paper, #fff);
+  color: inherit;
+  border: none;
+  padding: clamp(16px, 3vw, 30px);
+  border-radius: 18px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.crm dialog::backdrop {
+  background: #06242499;
+}
+.crm dialog header {
+  margin-top: 0;
+}
+.crm dialog nav {
+  gap: 4px;
+}
+.crm dialog nav button {
+  font-size: 13px;
+  padding: 9px;
+}
+.crm fieldset {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+}
+.crm label {
+  font-weight: 600;
+  min-width: 0;
+}
+.crm fieldset label:has(textarea),
+.crm fieldset p,
+.crm fieldset small,
+.crm fieldset button {
+  grid-column: 1/-1;
+}
+.crm label input,
+.crm label select,
+.crm textarea {
+  display: block;
+  width: 100%;
+  margin: 5px 0;
+  font-weight: 400;
+}
+.crm textarea {
+  min-height: 85px;
+}
+.crm article {
+  padding: 14px 0;
+  border-top: 1px solid #859d984d;
+  margin-top: 15px;
+}
+.crm article p {
+  white-space: pre-wrap;
+}
+.crm dialog p {
+  margin: 10px 0;
+}
+.crm a {
+  text-decoration: underline;
+}
+.message,
+.crm [role="alert"] {
+  color: #924814;
+  background: #fff0d7;
+  padding: 10px;
+  border-radius: 8px;
+  margin: 12px 0;
+}
+.message:empty {
+  display: none;
+}
+@media (max-width: 650px) {
+  .crm .row,
+  .crm fieldset {
+    grid-template-columns: 1fr;
+  }
+  .metrics {
+    grid-template-columns: 1fr 1fr;
+  }
+  .crm nav button {
+    flex: auto;
+  }
+  .crm input,
+  .crm select,
+  .crm textarea {
+    font-size: 16px;
+  }
+}

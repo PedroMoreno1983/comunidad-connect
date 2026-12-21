@@ -110,6 +110,7 @@ export function Sidebar({ role: propRole, activeHref: propActiveHref, user: prop
   const router = useRouter();
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [hasSuperAdminAccess, setHasSuperAdminAccess] = useState(false);
+  const [crmAccount, setCrmAccount] = useState("");
   const [residentNavigation, setResidentNavigation] = useState<ResidentNavigationContext>({
     hasMarketplaceListings: false,
     isServiceProvider: false,
@@ -310,6 +311,21 @@ export function Sidebar({ role: propRole, activeHref: propActiveHref, user: prop
     }
   ];
 
+  useEffect(() => {
+    const email = activeUser.email || "";
+    if (!email.toLowerCase().endsWith("@datawiseconsultoria.com")) return;
+    const controller = new AbortController();
+    fetch("/api/datawise/access", { cache: "no-store", signal: controller.signal })
+      .then(r => r.ok ? r.json() : { allowed: false })
+      .then(x => setCrmAccount(x.allowed === true ? email : ""))
+      .catch(() => { if (!controller.signal.aborted) setCrmAccount(""); });
+    return () => controller.abort();
+  }, [activeUser.email]);
+  if (crmAccount && crmAccount === activeUser.email) {
+    menuSections.push({title:"DATAWISE", links:[
+      {href:"/datawise/crm",label:"CRM comercial",icon:Users,roles:["admin"]}
+    ]});
+  }
   if (!personal && hasSuperAdminAccess) {
     menuSections.push({
       title: "SaaS SUPERADMIN",

@@ -108,6 +108,7 @@ function DashboardShell({
             '/admin/votaciones': 'Votaciones y Encuestas',
             '/admin/training': 'Capacitación y Cursos IA',
             '/superadmin': 'Consola SuperAdmin',
+            '/datawise/crm': 'CRM comercial',
         };
 
         const currentTitle = routeTitles[pathname] || '';

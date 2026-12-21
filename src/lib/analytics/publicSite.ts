@@ -33,6 +33,7 @@ export const AUTHENTICATED_PANEL_PREFIXES = [
   "/social",
   "/staff",
   "/superadmin",
+  "/datawise",
   "/training",
   "/votaciones",
 ] as const;
