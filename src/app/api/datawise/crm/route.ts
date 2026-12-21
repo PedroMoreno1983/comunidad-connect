@@ -1,3 +1,5 @@
+import Anthropic from "@anthropic-ai/sdk";
+import { anthropicCallOptions } from "@/lib/ai/modelRouter";
 import { NextResponse } from "next/server";
 import OpenAI from "openai";
 import { requireCRM } from "@/lib/security/datawise";
@@ -102,34 +104,57 @@ export async function POST(req: Request) {
     });
     if (limited) return limited;
     let body = "";
+
+    const system =
+      "Redacta solo el cuerpo de un correo B2B en español de Chile, 60 a 90 palabras. Ofrece una demo de 20 minutos con una comunidad ficticia de Convive Connect, software de administración de condominios. Incluye una pregunta concreta sobre su proceso. Sin saludo, asunto, firma, marcadores, cifras de ahorro, precios, enlaces, promesas ni afirmaciones de cumplimiento.";
+    const content = JSON.stringify({
+      tema: input.topic,
+      perfil: old.contact.tipo,
+      etapa: old.stage,
+      cobertura: old.contact.g.length === 1 ? "local" : "varias regiones",
+    });
     if (process.env.OPENAI_API_KEY)
       try {
-        const client = new OpenAI({ timeout: 15000, maxRetries: 0 });
+        const client = new OpenAI({ timeout: 11000, maxRetries: 0 });
         const result = await client.chat.completions.create({
-          model: "gpt-4.1-mini",
+          model: process.env.COCO_OPENAI_MODEL || "gpt-5.4-mini",
           store: false,
-          max_tokens: 220,
+          max_completion_tokens: 1024,
           messages: [
-            {
-              role: "system",
-              content:
-                "Redacta solo el cuerpo de un correo B2B en español de Chile, 60 a 90 palabras. Ofrece una demo de 20 minutos con una comunidad ficticia de Convive Connect, software de administración de condominios. Incluye una pregunta concreta sobre su proceso. Sin saludo, asunto, firma, marcadores, cifras de ahorro, precios, enlaces, promesas ni afirmaciones de cumplimiento.",
-            },
-            {
-              role: "user",
-              content: JSON.stringify({
-                tema: input.topic,
-                perfil: old.contact.tipo,
-                etapa: old.stage,
-                cobertura:
-                  old.contact.g.length === 1 ? "local" : "varias regiones",
-              }),
-            },
+            { role: "system", content: system },
+            { role: "user", content },
           ],
         });
-        body = result.choices[0]?.message.content?.trim() || "";
-      } catch {
-        /* Use a labeled, editable template when the model is unavailable. */
+        const choice = result.choices[0];
+        if (choice?.finish_reason !== "length")
+          body = choice?.message.content?.trim() || "";
+      } catch (error) {
+        console.warn(
+          "CRM OpenAI",
+          (error as { status?: number })?.status ?? "unavailable",
+        );
+      }
+    if (!body && process.env.ANTHROPIC_API_KEY)
+      try {
+        const model = process.env.ANTHROPIC_MODEL || "claude-haiku-5-5";
+        const result = await new Anthropic({
+          timeout: 11000,
+          maxRetries: 0,
+        }).messages.create({
+          model,
+          system,
+          max_tokens: 512,
+          ...anthropicCallOptions(model),
+          messages: [{ role: "user", content }],
+        });
+        if (result.stop_reason === "end_turn")
+          body =
+            result.content.find((c) => c.type === "text")?.text.trim() || "";
+      } catch (error) {
+        console.warn(
+          "CRM Anthropic",
+          (error as { status?: number })?.status ?? "unavailable",
+        );
       }
     const latest = await table()
       .select("blocked,version")
