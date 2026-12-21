@@ -22,10 +22,17 @@ final class LabPolicy {
 
     static boolean authorized(int status, String contentType, String html) {
         // The protected SSR page redirects non-admins. Never follow its redirects.
-        return status == 200 && contentType != null && contentType.startsWith("text/html")
-            && !html.contains("NEXT_REDIRECT") && !html.contains("http-equiv=\"refresh\"")
-            && html.matches("(?s).*<h1[^>]*>Laboratorio Líder</h1>.*")
-            && html.contains(">Carros asistidos de tu comunidad</h2>");
+        if (status != 200 || contentType == null || !contentType.startsWith("text/html")
+                || html == null || html.contains("NEXT_REDIRECT") || html.contains("http-equiv=\"refresh\"")) return false;
+        if (html.contains(">Laboratorio Líder</h1>") && html.contains(">Carros asistidos de tu comunidad</h2>"))
+            return true;
+        // The dashboard initially renders null while the client checks authentication.
+        // Only the role-gated server component serializes both headings and the lab props.
+        if (!html.contains("self.__next_f.push(")) return false;
+        String payload = html.replace("\\\"", "\"");
+        return payload.contains("\"children\":\"Laboratorio Líder\"")
+            && payload.contains("\"children\":\"Carros asistidos de tu comunidad\"")
+            && payload.contains("\"attempts\":") && payload.contains("\"prompts\":");
     }
 
     static String session(String cookies) {

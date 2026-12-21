@@ -12,6 +12,15 @@ public class LabPolicyTest {
         assertFalse(LabPolicy.authorized(200, "text/html", "<h1>Inicio residente</h1>"));
         assertFalse(LabPolicy.authorized(200, "application/json", LAB));
     }
+    @Test public void protectedFlightPayload() {
+        String data = "self.__next_f.push([1,\"{\\\"children\\\":\\\"Laboratorio Líder\\\"}," +
+            "{\\\"children\\\":\\\"Carros asistidos de tu comunidad\\\"}," +
+            "{\\\"attempts\\\":[]},{\\\"prompts\\\":[]}\"])";
+        assertTrue(LabPolicy.authorized(200,"text/html",data));
+        assertFalse(LabPolicy.authorized(200,"text/html",data.replace("attempts","other")));
+        assertFalse(LabPolicy.authorized(200,"text/html",data+"NEXT_REDIRECT"));
+        assertFalse(LabPolicy.authorized(403,"text/html",data));
+    }
     @Test public void noSharedProfiles() {
         assertNull(LabPolicy.session("other=abc"));
         assertNull(LabPolicy.session(null));
