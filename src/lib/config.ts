@@ -15,6 +15,9 @@ export const CANONICAL_SITE_URL = (
 
 export const SUPPORT_EMAIL = 'soporte@conviveconnect.com';
 export const WHATSAPP_WEBHOOK_PATH = '/api/coco/whatsapp';
+// Número público compartido con Norma: solo llega a CoCo lo que empieza con "Hola CoCo".
+// "administro" hace que el interesado quede en el CRM aunque la IA no responda.
+export const COCO_SALES_WHATSAPP_URL = `https://wa.me/56999474056?text=${encodeURIComponent('Hola CoCo, administro un edificio')}`;
 export const DEMO_COMMUNITY_ID = '11111111-1111-1111-1111-111111111111';
 
 // Proveedores internos del sistema (p. ej. la mesa de ayuda que usa Agent
