@@ -62,7 +62,7 @@ function assertReplacementIntegrity() {
   assert(remoteCart.includes("store === 'Tottus' && !await workerSupportsTottus("), 'El carro de Tottus pasa por el worker solo si este lo anuncia.');
   assert(remoteCart.includes("payload.features.includes('tottus-assisted-cart-v1')"), 'El servidor exige la capacidad tottus-assisted-cart-v1 del worker.');
   assert(remoteCart.includes('El carro asistido de Tottus no está disponible ahora.'), 'Sin worker compatible, Tottus responde con su motivo en vez de fallar.');
-  assert(worker.includes("features: ['tottus-assisted-cart-v1']"), 'El worker anuncia el carro asistido de Tottus en /health.');
+  assert(/features: \[[^\]]*'tottus-assisted-cart-v1'/.test(worker), 'El worker anuncia el carro asistido de Tottus en /health.');
   assert(read('services/supermarket-cart-worker/src/stores.mjs').includes('Tottus: {'), 'El worker sabe operar la tienda de Tottus.');
   assert(prompt.includes('Irurzun no se ofrece'), 'CoCo tiene prohibido ofrecer Irurzun.');
   assert(!prompt.includes('aCuenta e Irurzun'), 'CoCo ya no lista Irurzun entre las cadenas de compra.');
