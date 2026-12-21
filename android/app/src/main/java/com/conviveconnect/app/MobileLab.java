@@ -93,13 +93,7 @@ final class MobileLab {
                 }
                 trial = new ShopTrial(host, key, () -> key.equals(session()), () -> trial = null);
                 trial.show();
-                ShopTrial opened = trial;
-                if (opened != null) app.postDelayed(() -> {
-                    if (trial == opened) {
-                        opened.close();
-                        Toast.makeText(host, "Abre el laboratorio de nuevo para validar tu acceso.", Toast.LENGTH_LONG).show();
-                    }
-                }, 300000);
+                if (trial != null) renew(trial, key);
             });
         }, "CheckLabAccess").start();
     }
@@ -130,5 +124,26 @@ final class MobileLab {
             }
         } catch (Exception ignored) { return false; }
         finally { if (c != null) c.disconnect(); }
+    }
+    private void renew(ShopTrial opened, String key) {
+        Runnable expire = () -> {
+            if (trial != opened) return;
+            opened.close();
+            Toast.makeText(host, "Abre el laboratorio de nuevo para validar tu acceso.", Toast.LENGTH_LONG).show();
+        };
+        app.postDelayed(expire, 300_000L);
+        app.postDelayed(() -> {
+            if (trial != opened || !key.equals(session())) return;
+            String cookies = CookieManager.getInstance().getCookie(LabPolicy.ADMIN);
+            new Thread(() -> {
+                boolean allowed = verify(cookies);
+                host.runOnUiThread(() -> {
+                    if (trial != opened) return;
+                    app.removeCallbacks(expire);
+                    if (allowed && key.equals(session())) renew(opened, key);
+                    else expire.run();
+                });
+            }, "RenewLabAccess").start();
+        }, 270_000L);
     }
 }

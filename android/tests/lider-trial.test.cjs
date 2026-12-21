@@ -79,3 +79,17 @@ test('el carro distingue cantidades exactas, exceso y filas ambiguas', () => {
   for (const html of [row(2)+row(2), row(2).replace(sku,'999'), ''])
     assert.equal(page(html,'/cart').run('cart'),'unknown');
 });
+
+test('distingue stock agotado de un botón pendiente sin agregar reemplazos', () => {
+  for (const content of ['Agotado','<button disabled data-automation-id="atc">Sin stock</button>', 'No disponible']) {
+    const t = page(product(content) + add);
+    assert.equal(t.run(), 'unavailable');
+    assert.equal(t.clicks(), 0);
+  }
+  const bare = '<main><h1>Leche</h1></main>';
+  const badge = id => '<div data-item-id="'+id+'"><span>Agotado</span></div>';
+  assert.equal(page(bare + badge(sku)).run(), 'unavailable');
+  assert.equal(page(bare + badge('999')).run(), 'pending');
+  assert.equal(page(bare + '<article>'+badge(sku)+'</article>').run(), 'pending');
+  assert.equal(page(product(add) + badge('999')).run(), 'clicked');
+});

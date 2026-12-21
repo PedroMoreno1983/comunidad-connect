@@ -36,7 +36,7 @@ final class ShopTrial {
     private String script;
     private int generation, size, index, count, verified, challenges;
     private boolean running, blocked;
-    private final boolean[] skipped = new boolean[PATH.length];
+    private final String[] skipped = new String[PATH.length];
     private final StringBuilder differences = new StringBuilder();
     private AlertDialog confirm;
 
@@ -163,7 +163,7 @@ final class ShopTrial {
                 if (!valid.getAsBoolean() || !dialog.isShowing()) return;
                 cancel();
                 size = length;
-                java.util.Arrays.fill(skipped, false);
+                java.util.Arrays.fill(skipped, null);
                 index = verified = 0;
                 running = true;
                 product();
@@ -224,13 +224,13 @@ final class ShopTrial {
                 if (("\"" + QTY[index] + "\"").equals(value)) verified++;
                 else {
                     String observed = value != null && value.matches("\"[0-9]+\"") ? value.replace("\"","") :
-                        (skipped[index] ? "sin botón" : "sin confirmar");
-                    differences.append("\n").append(NAMES[index]).append(" · ").append(observed).append("/").append(QTY[index]);
+                        (skipped[index] != null ? skipped[index] : "sin confirmar");
+                    differences.append("\n").append(NAMES[index]).append(" · ").append(observed).append(" · pedido: ").append(QTY[index]);
                 }
                 if (++index < size) inspect("cart");
                 else halt(verified == size ? "Cantidades comprobadas. No pagues." : "Revisa en Líder:" + differences);
             } else if (step.equals("add") && count == 0 && (pending || "\"unavailable\"".equals(value))) {
-                skipped[index] = true;
+                skipped[index] = pending ? "sin botón" : "agotado";
                 if (++index < size) product();
                 else review();
             } else if (step.equals("add") && "\"clicked\"".equals(value)) {

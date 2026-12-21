@@ -49,14 +49,27 @@
   if (canonical && new URL(canonical.href).pathname.replace(/\/$/, '').split('/').pop() !== sku) return 'stop';
   if (!document.querySelector('main h1') || /lo sentimos|página no encontrada/i.test(document.body.innerText)) return 'stop';
   const boxes = [...document.querySelectorAll('[data-testid="buy-box"],[data-testid="buybox"],[data-automation-id="buybox"],[data-testid="add-to-cart-section"]')].filter(visible);
+  const soldOut = scope => /^(agotado|sin stock|producto agotado|no disponible)[.!]?$/im.test(
+    (scope.innerText || scope.textContent || '').trim());
+  if (!boxes.length && step === 'add' && !previous) {
+    const badges = [...document.querySelectorAll('button:disabled,[role="status"],span,p,div')].filter(el =>
+      !el.childElementCount && soldOut(el) && visible(el) && !el.closest('article,aside,[data-testid*="recommend"]'));
+    if (badges.some(el => {
+      const owner = el.closest('[data-item-id]');
+      if (owner) return owner.getAttribute('data-item-id') === sku;
+      const bottom = el.getBoundingClientRect().bottom;
+      return bottom >= innerHeight - 90 && bottom <= innerHeight;
+    })) return 'unavailable';
+  }
   if (boxes.length !== 1) return boxes.length === 0 ? 'pending' : 'unknown';
   const box = boxes[0];
   const owner = box.closest('[data-item-id]');
   if (owner && owner.getAttribute('data-item-id') !== sku) return 'stop';
   const count = quantity(box);
   if (step === 'read') return count === null ? 'unknown' : String(count);
+  if (!previous && count === null && soldOut(box)) return 'unavailable';
   if (previous === 0 && !box.querySelector('button[data-automation-id="atc"]') && !box.querySelector(stepper))
-    return /agotado|no disponible|sin stock/i.test(box.innerText || '') ? 'unavailable' : 'pending';
+    return 'pending';
   const selector = previous === 0 ? 'button[data-automation-id="atc"]' :
     inc + ',button[aria-label*="Aumentar" i],button[aria-label*="Agregar otro" i],button[data-testid*="increment"]';
   if (step !== 'add' || (previous === 0 ? count !== null || box.querySelector('input,button[data-testid*="increment"]') : count !== previous)) return 'stop';
