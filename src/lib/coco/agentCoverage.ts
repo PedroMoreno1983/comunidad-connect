@@ -367,6 +367,7 @@ export const AGENT_COVERAGE: Record<string, AgentCoverage> = {
     'POST /api/training/parse': TRAINING,
     'POST /api/training/progress': TRAINING,
     'POST /api/training/retention': TRAINING,
+    'POST /api/datawise/crm': { ui: 'Cartera comercial privada de DataWise. Ningún agente de comunidad puede consultar o gestionar estos prospectos.' },
     'POST /api/superadmin/buildings': SUPERADMIN,
     'PATCH /api/superadmin/communities': SUPERADMIN,
     'POST /api/superadmin/providers': SUPERADMIN,
