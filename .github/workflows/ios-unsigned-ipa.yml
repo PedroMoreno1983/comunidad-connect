@@ -1,10 +1,12 @@
 name: iOS unsigned IPA
 
 # Genera un .ipa SIN firmar para instalarlo con Sideloadly (Apple ID gratuito)
-# desde Windows. Solo se ejecuta a mano. La app carga https://conviveconnect.com
+# desde Windows. Manual o al actualizar la rama de pruebas iOS. La app carga https://conviveconnect.com
 # de forma remota (capacitor.config.ts), así que no se compila la web.
 on:
   workflow_dispatch:
+  push:
+    branches: [codex/ios-lider-lab]
 
 permissions:
   contents: read
