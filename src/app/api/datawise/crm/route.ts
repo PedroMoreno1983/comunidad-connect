@@ -156,6 +156,37 @@ export async function POST(req: Request) {
           (error as { status?: number })?.status ?? "unavailable",
         );
       }
+    if (!body && process.env.GEMINI_API_KEY?.trim()) {
+      try {
+        const response = await fetch(
+          "https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-goog-api-key": process.env.GEMINI_API_KEY.trim(),
+            },
+            signal: AbortSignal.timeout(9000),
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: system }] },
+              contents: [{ role: "user", parts: [{ text: content }] }],
+              generationConfig: { maxOutputTokens: 1024 },
+            }),
+          },
+        );
+        if (response.ok) {
+          const candidate = (await response.json()).candidates?.[0];
+          if (candidate?.finishReason === "STOP") {
+            body = candidate.content?.parts
+              ?.filter((part: { thought?: boolean }) => !part.thought)
+              .map((part: { text?: string }) => part.text)
+              .join("").trim() || "";
+          }
+        } else console.warn("CRM Gemini", response.status);
+      } catch {
+        console.warn("CRM Gemini unavailable");
+      }
+    }
     const latest = await table()
       .select("blocked,version")
       .eq("id", old.id)
