@@ -425,7 +425,7 @@ export default function CoCo() {
 
     return (
         <div
-            className={`fixed right-4 z-30 flex flex-col items-end gap-3 sm:right-6 ${residentOffset ? "bottom-[calc(4.75rem+env(safe-area-inset-bottom))] lg:bottom-6" : "bottom-4 sm:bottom-6"}`}
+            className={`fixed right-4 z-30 flex flex-col items-end gap-3 sm:right-6 lg:right-20 ${residentOffset ? "bottom-[calc(4.75rem+env(safe-area-inset-bottom))] lg:bottom-6" : "bottom-4 sm:bottom-6"}`}
         >
             {open && (
                     <div
@@ -643,7 +643,7 @@ export default function CoCo() {
                                 <input
                                     value={input} onChange={e => setInput(e.target.value)}
                                      placeholder={hasUnresolvedPending || statementPreview ? "Resuelve la acción pendiente" : selectedImage || selectedStatement || selectedLegalDocument ? "Añade tu pregunta..." : "Pregúntale a CoCo..."}
-                                    className="flex-1 px-3.5 py-2.5 rounded-lg bg-elevated text-sm font-medium outline-none focus:ring-2 focus:ring-brand-400/30"
+                                    className="min-w-0 flex-1 px-3.5 py-2.5 rounded-lg bg-elevated text-sm font-medium outline-none focus:ring-2 focus:ring-brand-400/30"
                                 />
                                 
                                   <button type="submit" disabled={(!input.trim() && !selectedImage && !selectedStatement && !selectedLegalDocument) || loading || hasUnresolvedPending || Boolean(statementPreview)}

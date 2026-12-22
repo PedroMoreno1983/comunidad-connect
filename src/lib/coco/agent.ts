@@ -27,6 +27,7 @@ import { ATTACHMENT_TOOLS, discardChatAttachment } from './chatAttachments';
 import { NEIGHBOR_MODE_BLOCKED_TOOLS, NEIGHBOR_MODE_PROMPT } from '@/lib/neighborMode';
 import { LAKE_SEASON_NOTICES, disabledModulesOf, extraModulesOf, toolsBlockedByModules } from '@/lib/community/modules';
 import { estimatePdfTokens } from './pdfTokens';
+import { personalPriceQuery, requestsReadOnly, reservationIntent } from './turnIntent';
 
 export { PDF_TOKENS_PER_PAGE, estimatePdfTokens, pdfPageCountFromBase64 } from './pdfTokens';
 
@@ -360,10 +361,11 @@ function needsLegalContext(message: string, session: SessionData | null) {
 
 function requiredMutationTool(message: string, role?: string) {
     const text = message.toLocaleLowerCase('es-CL');
-    if (role === 'system') return undefined;
+    if (role === 'system' || requestsReadOnly(message)) return undefined;
     if (/\b(c[oó]mo|como)\b/.test(text)) return undefined;
 
-    if (/\b(guarda|guardar|gu[aá]rdame|salva|salvar)\b.*\b(lista|compras|supermercado)\b/.test(text)) return 'save_shopping_list';
+    if (role === 'resident' && !/\b(?:sin|no) (?:guard|salv)/.test(text)
+        && /\b(guarda|guardar|gu[aá]rdame|salva|salvar)\b.*\b(lista|compras|supermercado)\b/.test(text)) return 'save_shopping_list';
 
     if (/\b(recu[eé]rdame|recuerdame|av[ií]same|avisame)\b/.test(text)) return 'create_reminder';
     if (role === 'admin' && /\b(avisa|avisar|notifica|notificar)\b/.test(text) && /\b(cobros pendientes|morosos|d[ií]a\s+\d{1,2})\b/.test(text)) return 'create_reminder';
@@ -385,7 +387,7 @@ function requiredMutationTool(message: string, role?: string) {
     // anular. Cancelar no se fuerza: el modelo elige entre cancel_reservation,
     // cancel_parking_booking o cancel_storage_rental según lo que pidió.
     if (/\b(cancela|cancelar|canc[eé]lame|cancelen|anula|anular|an[uú]lame|elimina|eliminar|ya no (voy|quiero|necesito))\b/.test(text)) return undefined;
-    if (/\b(reserva|reservar|res[eé]rvame|agenda|agendar)\b/.test(text)) return 'create_reservation';
+    if (reservationIntent(message) === 'create') return 'create_reservation';
     if (/\b(registra|registrar|anota|anotar)\b.*\b(visita|visitante)\b|\bva a llegar\b/.test(text)) return 'register_visitor';
     if ((role === 'admin' || role === 'concierge') && /\b(registra|registrar|recib[ií]|lleg[oó])\b.*\b(paquete|encomienda)\b/.test(text)) return 'register_package';
     if ((role === 'admin' || role === 'concierge') && /\b(env[ií]a|mandar|manda)\b.*\bwhatsapp\b/.test(text)) return 'send_whatsapp_notification';
@@ -447,6 +449,18 @@ export async function askCoCo(
         ? (session?.conversation ?? []).slice(0, -1)
         : (session?.conversation ?? []);
 
+    const previous = baseConversation.findLast(turn => turn.role === 'user')?.content;
+    const personalQuote = !isResuming && userCtx.role !== 'system'
+        && personalPriceQuery(message, typeof previous === 'string' ? previous : '');
+    if (personalQuote && !isToolOfferedFor('compare_shopping_list', userCtx.role, userCtx.channel)) {
+        const reply = 'La comparación de precios de una lista personal está disponible solo con el perfil de residente. Si tienes ese perfil, entra con él y envíame los productos y cantidades. Puedes compararlos por tienda sin guardar la lista ni crear una compra grupal.';
+        return { reply, updatedHistory: [
+            ...baseConversation,
+            { role: 'user', content: options.storedMessage ?? message },
+            { role: 'assistant', content: reply },
+        ] };
+    }
+
     // 1. Construir historial de mensajes
     const history: Anthropic.MessageParam[] = (session?.conversation ?? []).map(msg => ({
         role: msg.role as 'user' | 'assistant',
@@ -463,7 +477,9 @@ export async function askCoCo(
     ].filter(Boolean).join(' | ');
 
     const legalKnowledge = needsLegalContext(message, session) ? COCO_LEGAL_KNOWLEDGE : '';
-    const requiredTool = requiredMutationTool(message, userCtx.role);
+    const reservation = isResuming ? undefined : reservationIntent(message);
+    const readOnly = !isResuming && userCtx.role !== 'system' && requestsReadOnly(message);
+    const requiredMutation = requiredMutationTool(message, userCtx.role);
     // Memoria entre sesiones: hechos durables que CoCo recuerda de esta persona.
     const memoryContext = isResuming ? '' : await loadCoCoMemoryContext({
         userId: userCtx.user_id,
@@ -496,10 +512,20 @@ export async function askCoCo(
     const lakeContext = lake
         ? `Esta comunidad es un condominio de casas junto a un lago: no hay torres ni pisos (cada unidad es una casa); hay muelle, rampa de botes, quincho, sede y canchas. Las embarcaciones se registran en /embarcaciones. Si la administración quiere avisar algo de temporada, propón una de estas plantillas, adáptala y prográmala con schedule_community_notice:\n- ${LAKE_SEASON_NOTICES.join('\n- ')}`
         : '';
-    const offeredTool = (name: string) => isToolOfferedFor(name, userCtx.role, userCtx.channel)
+    // Aplicar la misma restricción al ofrecer y al procesar herramientas, incluso
+    // si el modelo repite una llamada de un turno anterior.
+    const allowedInTurn = (name: string) => !(readOnly && MUTATING_TOOLS.has(name))
+        && !(name === 'create_reservation' && (reservation === 'agenda' || reservation === 'query'))
+        && !(personalQuote && (name.includes('supermarket_group_order') || name === 'save_shopping_list'));
+    const offeredTool = (name: string) => allowedInTurn(name) && isToolOfferedFor(name, userCtx.role, userCtx.channel)
         && !(neighborMode && NEIGHBOR_MODE_BLOCKED_TOOLS.has(name))
         && !blockedByModules.has(name);
+    const agendaQuery = reservation === 'agenda' && !requiredMutation && offeredTool('list_community_agenda');
+    const requiredTool = agendaQuery ? 'list_community_agenda'
+        : requiredMutation && offeredTool(requiredMutation) ? requiredMutation : undefined;
     const volatileSystem = [
+        agendaQuery ? 'Consulta la agenda y filtra por el período solicitado. Si también pregunta por votaciones activas, consulta list_active_polls antes de responder. No propongas una reserva.' : '',
+        personalQuote ? 'Compara los precios con compare_shopping_list o, para optimizar, optimize_shopping_list. Si hay productos en el mensaje, usa body con sus cantidades, grados y formatos, sin usar una lista guardada ni pedidos grupales.' : '',
         legalKnowledge,
         memoryContext,
         proactiveContext,
@@ -787,21 +813,22 @@ export async function askCoCo(
                     }
                 }
             }
-            const mutatingUses = toolUses.filter(tu => MUTATING_TOOLS.has(tu.name));
+            const mutatingUses = toolUses.filter(tu => allowedInTurn(tu.name) && MUTATING_TOOLS.has(tu.name));
 
             if (mutatingUses.length > 0 && userCtx.role !== 'system') {
                 // Alguna herramienta muta datos reales: pausamos TODA la tanda (aunque
                 // venga mezclada con lecturas) y esperamos confirmación explícita del
                 // usuario antes de ejecutar nada. Se persiste el turno tal cual (con los
                 // tool_use crudos) para poder resolverlo despues en una llamada RESUME.
-                const pendingActions = pendingActionsFrom(toolUses);
+                const permitted = toolUses.filter(tu => allowedInTurn(tu.name));
+                const pendingActions = pendingActionsFrom(permitted);
 
                 const updatedHistory: ConversationMessage[] = [
                     ...history.map(historyMessage => ({
                         role: historyMessage.role,
                         content: withoutHeavyBlocks(historyMessage.content as string | object[]),
                     })),
-                    { role: 'assistant', content: response.content as unknown as object[] },
+                    { role: 'assistant', content: response.content.filter(block => block.type !== 'tool_use' || allowedInTurn(block.name)) as unknown as object[] },
                 ];
 
                 return { reply: resumeSummary, updatedHistory, pendingActions };
@@ -813,6 +840,11 @@ export async function askCoCo(
             // Ninguna herramienta de esta tanda muta datos: se ejecutan de inmediato.
             const toolResults = await Promise.all(
                 toolUses.map(async (tu) => {
+                    if (!allowedInTurn(tu.name)) return {
+                        type: 'tool_result' as const, tool_use_id: tu.id,
+                        content: 'Acción fuera de la consulta. No se ejecutó. Responde solo con las lecturas solicitadas.',
+                        is_error: true,
+                    };
                     const result = MUTATING_TOOLS.has(tu.name)
                         ? await executeAuditedTool(tu, userCtx, 'system_automation')
                         : await executeTool(tu.name, tu.input as Record<string, string>, userCtx);
@@ -875,7 +907,7 @@ export async function askCoCo(
             : 'El documento me dio para una respuesta más larga de la que puedo escribir de una vez. Pídeme una parte concreta (por ejemplo, "qué dice sobre gastos comunes" o "qué falta") y te respondo.';
     }
 
-    if (requiredTool) {
+    if (requiredTool && requiredTool === requiredMutation) {
         reply = 'No pude preparar la accion solicitada con datos verificables. No se realizaron cambios; intenta nuevamente.';
     }
 

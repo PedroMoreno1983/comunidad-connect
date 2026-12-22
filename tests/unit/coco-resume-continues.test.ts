@@ -46,14 +46,16 @@ vi.mock('@/lib/coco/tools', () => ({
     TOOL_DEFINITIONS: [
         { name: 'register_visitor', description: 'Registra una visita.', input_schema: { type: 'object', properties: {} } },
         { name: 'book_parking', description: 'Reserva estacionamiento.', input_schema: { type: 'object', properties: {} } },
+        ...['create_reservation', 'list_community_agenda', 'list_active_polls', 'compare_supermarket_group_order', 'compare_shopping_list', 'save_shopping_list']
+            .map(name => ({ name, description: name, input_schema: { type: 'object', properties: {} } })),
     ],
-    MUTATING_TOOLS: new Set(['register_visitor', 'book_parking']),
+    MUTATING_TOOLS: new Set(['register_visitor', 'book_parking', 'create_reservation', 'save_shopping_list']),
     executeTool: tools.execute,
     describePendingAction: (name: string) => ({ title: name === 'register_visitor' ? 'Registrar visita' : 'Reservar estacionamiento', summary: '' }),
-    isToolOfferedFor: () => true,
+    isToolOfferedFor: (name: string, role: string) => name !== 'compare_shopping_list' || role === 'resident',
 }));
 
-import { askCoCo } from '@/lib/coco/agent';
+import { askCoCo, requiredMutationTool } from '@/lib/coco/agent';
 import type { SessionData } from '@/lib/coco/session-store';
 
 const usage = { input_tokens: 10, output_tokens: 5 };
@@ -68,13 +70,69 @@ function pausedSession(): SessionData {
     } as unknown as SessionData;
 }
 
-describe('CoCo sigue después de una aprobación', () => {
+describe('CoCo selecciona herramientas y sigue después de una aprobación', () => {
     beforeEach(() => {
         delete process.env.OPENAI_API_KEY;
         anthropic.calls.length = 0;
         anthropic.create.mockReset();
         tools.execute.mockReset();
         tools.execute.mockResolvedValue({ success: true, visitor_id: 'v1' });
+    });
+
+    it.each([
+        'Consulta las votaciones activas y la agenda de la comunidad para los próximos 7 días. Solo lectura.',
+        '¿Cuántos eventos tiene la agenda comunitaria entre el 21 y el 27 de diciembre de 2026?',
+    ])('consulta la agenda sin permitir una reserva ni perder la respuesta: %s', async message => {
+        anthropic.create.mockResolvedValueOnce({
+            content: ['create_reservation', 'list_community_agenda', 'list_active_polls']
+                .map(name => ({ type: 'tool_use', id: name, name, input: {} })),
+            stop_reason: 'tool_use', usage,
+        }).mockResolvedValueOnce({ content: [{ type: 'text', text: 'Sin eventos.' }], stop_reason: 'end_turn', usage });
+        const result = await askCoCo(message, null, { ...user, role: 'admin' });
+        expect(anthropic.calls[0]).toMatchObject({ tool_choice: { name: 'list_community_agenda' } });
+        expect(anthropic.create.mock.calls[0][0].tools).not.toContainEqual(expect.objectContaining({ name: 'create_reservation' }));
+        expect(tools.execute.mock.calls.map(([name]) => name)).toEqual(['list_community_agenda', 'list_active_polls']);
+        expect(result.pendingActions).toBeUndefined();
+        expect(result.reply).toBe('Sin eventos.');
+    });
+
+    it('distingue consultas de reservas y órdenes explícitas', () => {
+        for (const text of ['¿Cuál es mi reserva?', '¿Puedo reservar la piscina?', 'No quiero reservar nada', 'Solo lectura. Agenda el quincho']) {
+            expect(requiredMutationTool(text, 'resident')).toBeUndefined();
+        }
+        for (const text of ['Agenda el quincho para mañana', 'Resérvame la piscina', 'Quiero agendar la sala']) {
+            expect(requiredMutationTool(text, 'resident')).toBe('create_reservation');
+        }
+    });
+
+    const quote = 'Compara en supermercados de Chile 2 bolsas de arroz grado 1 de 1 kg y 3 cajas de leche entera de 1 litro. No guardes listas ni cargues carros.';
+    it('explica el límite del perfil en la primera consulta y al insistir, sin invocar pedidos grupales', async () => {
+        const admin = { ...user, role: 'admin' };
+        const first = await askCoCo(quote, null, admin);
+        const followUp = await askCoCo('Sí, consulta el catálogo y compara esos dos productos sin guardar ni comprar.',
+            { conversation: first.updatedHistory } as SessionData, admin);
+        for (const result of [first, followUp]) {
+            expect(result.reply).toContain('perfil de residente');
+            expect(result.pendingActions).toBeUndefined();
+        }
+        expect(anthropic.create).not.toHaveBeenCalled();
+        expect(tools.execute).not.toHaveBeenCalled();
+    });
+
+    it('mantiene la comparación personal del residente separada de una compra grupal explícita', async () => {
+        const body = '2 x arroz grado 1 1 kg, 3 x leche entera 1 litro';
+        anthropic.create.mockResolvedValueOnce({
+            content: [{ type: 'tool_use', id: 'list', name: 'compare_shopping_list', input: { body } }],
+            stop_reason: 'tool_use', usage,
+        }).mockResolvedValue({ content: [{ type: 'text', text: 'Detalle por tienda.' }], stop_reason: 'end_turn', usage });
+        const result = await askCoCo(quote, null, user);
+        expect(result.pendingActions).toBeUndefined();
+        expect(tools.execute).toHaveBeenCalledWith('compare_shopping_list', { body }, user);
+        const group = expect.objectContaining({ name: 'compare_supermarket_group_order' });
+        expect(anthropic.create.mock.calls[0][0].tools).not.toContainEqual(group);
+        expect(anthropic.create.mock.calls[0][0].tools).not.toContainEqual(expect.objectContaining({ name: 'save_shopping_list' }));
+        await askCoCo('Compara precios de la compra grupal de supermercado', null, { ...user, role: 'admin' });
+        expect(anthropic.create.mock.calls[2][0].tools).toContainEqual(group);
     });
 
     it('con la escritura aprobada, el modelo ve su resultado y propone el paso siguiente', async () => {
