@@ -227,6 +227,7 @@ function systemPrompt(provider: WhatsAppProvider | null, canVerify: boolean) {
     } else {
         base.push(
             'No sabes quién escribe: su número no está registrado en Convive. Respóndele lo que pregunte sobre Convive.',
+            'Si solo saluda, preséntate en una línea y pregúntale si administra un edificio, es del comité o vive en una comunidad con Convive.',
             canVerify
                 ? 'Si dice que vive en una comunidad que usa Convive y quiere hacer algo de su comunidad, pídele el número de su depto y usa verificar_residente.'
                 : 'Si dice que vive en una comunidad que usa Convive, explícale que en la app (conviveconnect.com) debe registrar este número de WhatsApp en su perfil y activar WhatsApp; después podrá hablar contigo aquí.',

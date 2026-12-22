@@ -30,7 +30,7 @@ Desde 2026-10-25, CoCo vive en **+56 9 9947 4056**, el número de Norma, que tam
 AgroSilvestre. El Twilio es el de DataWise, no el de la vía directa de arriba.
 
 1. Twilio entrega el mensaje al backend de Scrapp en el VPS de Hostinger (`whatsapp-norma.ts`).
-2. Si la persona escribe "Hola CoCo", o tuvo una conversación con CoCo en las últimas 24 h,
+2. Si el mensaje es exactamente "Hola CoCo" (o "CoCo", sin nada más), o la persona tuvo una conversación con CoCo en las últimas 24 h,
    Scrapp reenvía a `/api/coco/whatsapp` con `X-CoCo-Shared-Number: 1`, firmado con el token de
    DataWise (`COCO_TWILIO_AUTH_TOKEN` en Vercel).
 3. CoCo responde JSON (`{ reply }`), no TwiML, y Scrapp lo manda por la API de Twilio. Espera
