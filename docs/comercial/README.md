@@ -4,7 +4,7 @@ Este directorio deja cerrado el material base para vender, implementar y operar 
 
 ## Documentos
 
-- `precios.md`: propuesta inicial de planes, onboarding y add-ons.
+- `../ventas/propuesta-precios.md`: lista de precios vigente (`precios.md` solo apunta a ella).
 - `soporte-sla.md`: modelo de soporte y tiempos de respuesta.
 - `contrato-base.md`: borrador contractual para revision legal.
 - `implementacion-cliente.md`: flujo de activacion de un nuevo condominio.

@@ -18,7 +18,15 @@ const structuredData = {
   offers: {
     "@type": "Offer",
     priceCurrency: "CLP",
-    price: "19990",
+    // Mínimo mensual del Plan Esencial (docs/ventas/propuesta-precios.md)
+    price: "39000",
+    priceSpecification: {
+      "@type": "UnitPriceSpecification",
+      price: "39000",
+      priceCurrency: "CLP",
+      unitText: "mes",
+      valueAddedTaxIncluded: false,
+    },
   },
   publisher: {
     "@type": "Organization",

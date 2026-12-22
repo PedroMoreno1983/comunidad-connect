@@ -47,7 +47,7 @@ Cursos base para administración, conserjería y residentes (asambleas y comité
 El onboarding acompañado apunta a tener el primer gasto común emitido, conciliado y rendido al comité en 30 días (ver checklist). La nómina se puede subir en CSV, Excel, PDF o Word.
 
 **¿Cuánto cuesta?**
-Por unidad al mes, sin costo por usuario. [Completar con los planes que apruebe Pedro.] Ofrecemos un piloto sin costo para el primer edificio.
+Plan Esencial: $690 por unidad al mes, con mínimo de $39.000 y tope de $69.900. Plan Comunidad, con CoCo: $1.090 por unidad al mes, con mínimo de $69.000 y tope de $105.000. Todo + IVA y sin costo por usuario. Los topes valen hasta 300 unidades; sobre eso, se cotiza. Ofrecemos un piloto sin costo para el primer edificio.
 
 ## Seguridad y datos personales
 

@@ -116,11 +116,12 @@ No prometer fechas para lo próximo. Si preguntan por pago en línea: hoy se reg
 
 **En pantalla**
 - Precio por unidad al mes, en pesos, sin costo por usuario.
-- [Planes según la propuesta de precios vigente, una vez aprobada]
+- Esencial: $690 por unidad, mínimo $39.000 y tope $69.900 al mes + IVA.
+- Comunidad, con CoCo: $1.090 por unidad, mínimo $69.000 y tope $105.000 al mes + IVA.
 - Piloto de 60 días sin costo para el primer edificio, con onboarding acompañado.
 
 **Notas**
-Completar con los valores que Pedro apruebe en `propuesta-precios.md`. No mostrar precios no aprobados.
+Valores vigentes en `propuesta-precios.md`. Los topes valen hasta 300 unidades; sobre eso, se cotiza.
 
 ---
 
