@@ -17,6 +17,7 @@ export function publishesBasketTotal(store: string): boolean {
 
 export interface BasketRankInput {
   store: string;
+  items?: ReadonlyArray<{ sku?: string | null }>;
   subtotal: number;
   complete: boolean;
   coveredCount: number;
@@ -24,6 +25,12 @@ export interface BasketRankInput {
   pricingBasis?: 'promo_aware' | 'unit_price';
   /** Pedido mínimo conocido por catálogo (supermarket_store_policies). */
   minimumOrder?: number;
+}
+
+/** Sin identificadores no se solicita una simulación y nunca llegará una respuesta. */
+export function canQuoteBasket(basket: BasketRankInput): boolean {
+  return basket.complete && publishesBasketTotal(basket.store)
+    && (basket.items === undefined || (basket.items.length > 0 && basket.items.every(item => Boolean(item.sku))));
 }
 
 export interface PublishedBasketTotal {
@@ -104,7 +111,8 @@ export function rankPurchases(
     }
     const quote = quotes[basket.store];
     if (!quote) {
-      return { store: basket.store, amount: basket.subtotal, kind: 'pending', payable: false, belowMinimum: false, promoAware };
+      const kind = canQuoteBasket(basket) ? 'pending' : 'unverified';
+      return { store: basket.store, amount: basket.subtotal, kind, payable: false, belowMinimum: false, promoAware };
     }
     const published = publishedAmount(quote);
     if (!published) {

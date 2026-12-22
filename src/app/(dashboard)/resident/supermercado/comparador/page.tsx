@@ -39,7 +39,7 @@ import {
   termBeingTyped,
 } from '@/lib/supermarket/listEditor';
 import { supermarketBasketIdentity } from '@/lib/supermarket/basketIdentity';
-import { publishesBasketTotal, rankPurchases } from '@/lib/supermarket/purchaseRank';
+import { canQuoteBasket, rankPurchases } from '@/lib/supermarket/purchaseRank';
 import { SupermarketCartService, SupermarketCatalogService, SupermarketComparatorService } from '@/lib/api';
 import type {
   ShoppingTermReview,
@@ -435,12 +435,7 @@ export default function SupermarketPage() {
   useEffect(() => { void refreshHistory(); }, []);
 
   useEffect(() => {
-    const targets = basketOptions.filter(basket => (
-      basket.complete
-      && publishesBasketTotal(basket.store)
-      && basket.items.length > 0
-      && basket.items.every(item => item.sku)
-    ));
+    const targets = basketOptions.filter(canQuoteBasket);
     if (targets.length === 0) {
       setQuotes(current => Object.keys(current).length === 0 ? current : {});
       return;
@@ -1073,7 +1068,9 @@ export default function SupermarketPage() {
               <div>
                 <p className="text-xs font-bold uppercase tracking-wider cc-text-tertiary">Resultado de las {SUPERMARKET_STORES.length} cadenas</p>
                 <h2 className="mt-1 text-2xl font-bold cc-text-primary">
-                  {winner ? (ranking.basis === 'published' ? 'Mejor compra con total confirmado' : 'Mejor compra completa') : completeBaskets.length > 0 ? 'Comparando totales' : 'Mayor cobertura disponible'}
+                  {winner ? (ranking.basis === 'published' ? 'Mejor compra con total confirmado' : 'Mejor compra completa')
+                    : ranking.standings.some(row => row.kind === 'pending') ? 'Comparando totales'
+                    : completeBaskets.length > 0 ? 'Sin canastas completas recomendables' : 'Mayor cobertura disponible'}
                 </h2>
                 {winner && winnerSavings > 0 && (
                   <p className="mt-1 text-sm font-semibold" style={{ color: 'var(--cc-sage)' }}>

@@ -6,6 +6,17 @@ const basket = (store: string, subtotal: number, complete = true) => ({
 });
 
 describe('rankPurchases', () => {
+  it('no espera indefinidamente a una tienda sin SKU ni la recomienda por su precio de catálogo', () => {
+    const ranking = rankPurchases([
+      { ...basket('Jumbo', 5500), items: [{ sku: '123' }, {}] },
+      basket('Santa Isabel', 5950),
+    ], { 'Santa Isabel': { supported: true, complete: true, total: 5950 } });
+    expect(ranking.winnerStore).toBe('Santa Isabel');
+    expect(ranking.standings.find(row => row.store === 'Jumbo')).toMatchObject({
+      kind: 'unverified', payable: false, amount: 5500,
+    });
+  });
+
   it('ordena Jumbo y Unimarc por el total publicado y deja fuera un pedido bajo el mínimo', () => {
     const ranking = rankPurchases(
       [basket('Unimarc', 7813), basket('Jumbo', 9000), basket('aCuenta', 9390)],
