@@ -9,7 +9,7 @@ import { providerProfileUpdate } from '@/lib/services/providerProfile';
 import { createProviderInvite, isInternalProvider } from '@/lib/services/providerPortal';
 import { convivePrices } from '@/lib/convivePricing';
 import { regions } from '@/lib/datawiseCRM';
-import { SUPERADMIN_EMAIL, emailWrapper, escapeEmailHtml } from '@/lib/email';
+import { SALES_EMAIL, SUPERADMIN_EMAIL, emailWrapper, escapeEmailHtml } from '@/lib/email';
 import { deliverCommercialEmail } from '@/lib/server/commercialEmail';
 import { saveInterestedLead } from '@/lib/server/datawiseLeads';
 import { formatWhatsAppPhone } from '@/lib/whatsapp';
@@ -265,7 +265,7 @@ async function saveInterest(waId: string, data: Record<string, unknown>) {
     const phone = formatWhatsAppPhone(waId);
     const result = await saveInterestedLead({ data, phone, channel: 'WhatsApp' });
     if (result === 'created') {
-        const sent = await deliverCommercialEmail(SUPERADMIN_EMAIL, 'Nuevo interesado por WhatsApp', emailWrapper(`
+        const sent = await deliverCommercialEmail(SALES_EMAIL, 'Nuevo interesado por WhatsApp', emailWrapper(`
             <h1 style="color:#1a1a1a;">Nuevo interesado por WhatsApp</h1>
             <p>${escapeEmailHtml(phone)} preguntó por Convive para su comunidad. CoCo dejó la ficha en el CRM, con una tarea para hoy.</p>
         `, 'Nuevo interesado'));

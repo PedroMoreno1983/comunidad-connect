@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
-import { SUPERADMIN_EMAIL, emailWrapper } from '@/lib/email';
+import { SALES_EMAIL, emailWrapper } from '@/lib/email';
 import { getPublicUrl } from '@/lib/config';
 import { enforceDistributedRateLimit } from '@/lib/security/rateLimit';
 import { getSupabaseAdmin } from '@/lib/supabase/supabaseAdmin';
@@ -133,9 +133,9 @@ export async function POST(request: Request) {
         `, 'Nueva solicitud comercial');
 
         const customerDelivery = await deliverCommercialEmail(adminEmail, confirmationSubject, confirmationHtml);
-        const teamDelivery = adminEmail === SUPERADMIN_EMAIL.toLowerCase()
+        const teamDelivery = adminEmail === SALES_EMAIL.toLowerCase()
             ? customerDelivery
-            : await deliverCommercialEmail(SUPERADMIN_EMAIL, teamSubject, teamHtml);
+            : await deliverCommercialEmail(SALES_EMAIL, teamSubject, teamHtml);
         const delivered = customerDelivery.sent && teamDelivery.sent;
         const deliveryErrors = [customerDelivery.error, teamDelivery.error].filter(Boolean).join(' | ');
         const status = delivered ? 'notified' : 'delivery_pending';

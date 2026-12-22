@@ -160,6 +160,7 @@ describe('interesado en Convive', () => {
         expect(crm.save).toHaveBeenCalledOnce();
         expect(crm.save).toHaveBeenCalledWith({ data: { name: 'Ana', communities: 4 }, phone: '+56911112222', channel: 'WhatsApp' });
         expect(crm.mail).toHaveBeenCalledOnce();
+        expect(crm.mail).toHaveBeenCalledWith('pedro.moreno@datawiseconsultoria.com', 'Nuevo interesado por WhatsApp', expect.any(String));
         expect(JSON.stringify((anthropic.calls[1].messages as unknown[]).at(-1))).toContain('{\\"ok\\":true}');
     });
 
