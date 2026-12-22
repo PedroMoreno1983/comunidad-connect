@@ -34,6 +34,8 @@ const EXCLUDED = {
   "/unirse/[code]": "Página pública de invitación de un vecino por WhatsApp; se abre desde el enlace, antes de tener cuenta",
   "/showcase": "Lienzo de diseño interno, oculto del menú",
   "/marketing/reels": "Herramienta interna del creador de la plataforma",
+  "/admin/laboratorio-lider": "Prueba experimental del carro de Líder; no es una función para la administración",
+  "/datawise/crm": "CRM comercial interno de DataWise; ninguna comunidad debe saber de él",
   "/superadmin": "Consola SaaS interna",
   "/superadmin/providers": "Administración global de proveedores en la consola SaaS",
 };
