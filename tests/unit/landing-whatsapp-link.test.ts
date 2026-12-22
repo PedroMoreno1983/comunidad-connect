@@ -1,15 +1,14 @@
-/** El enlace de la landing tiene que llegar a CoCo (no a Norma) y dejar al interesado en el CRM. */
-import { expect, it, vi } from 'vitest';
+/**
+ * 21-12-2026: el enlace de la portada decía "Hola CoCo, administro un edificio" y
+ * contestaba Norma. El enrutador del número compartido (whatsapp-norma.ts, repo
+ * Compliance) solo pasa a CoCo el saludo exacto; esta es su misma regla.
+ */
+import { expect, it } from 'vitest';
 
-vi.mock('server-only', () => ({}));
-
-import { saysTheyManage } from '@/lib/coco/whatsappGuest';
 import { COCO_SALES_WHATSAPP_URL } from '@/lib/config';
 
-it('abre CoCo con un mensaje que lo identifica como interesado', () => {
+it('abre CoCo, no Norma', () => {
     const url = new URL(COCO_SALES_WHATSAPP_URL);
-    const message = url.searchParams.get('text') || '';
     expect(url.origin + url.pathname).toBe('https://wa.me/56999474056');
-    expect(message).toMatch(/^hola coco\b/i);
-    expect(saysTheyManage(message)).toBe(true);
+    expect(url.searchParams.get('text')).toMatch(/^(hola\s+)?coco[.!?]?$/i);
 });
