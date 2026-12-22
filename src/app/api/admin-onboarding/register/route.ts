@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase/supabaseAdmin";
 import { enforceDistributedRateLimit } from "@/lib/security/rateLimit";
-import { sendWelcomeEmail, resend, FROM_EMAIL, SUPERADMIN_EMAIL, emailWrapper } from "@/lib/email";
+import { sendWelcomeEmail, resend, FROM_EMAIL, TEAM_EMAIL, emailWrapper } from "@/lib/email";
 import { PUBLIC_SITE_URL } from "@/lib/config";
 import { logApiError } from "@/lib/observability/logger";
 import { PRIVACY_POLICY_VERSION, TERMS_VERSION } from "@/lib/privacy";
@@ -65,7 +65,7 @@ async function sendOnboardingEmails(input: {
         }),
         resend.emails.send({
             from: FROM_EMAIL,
-            to: [SUPERADMIN_EMAIL],
+            to: [TEAM_EMAIL],
             subject: `Nuevo edificio: ${input.communityName}`,
             html: emailWrapper(`
                 <h1 style="margin:0 0 16px;font-size:24px;color:#1e293b">Nuevo edificio registrado</h1>

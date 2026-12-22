@@ -14,7 +14,7 @@ import { anthropicCallOptions, anthropicModelFor } from '@/lib/ai/modelRouter';
 import { aiBudgetMonthStart, chileDayStart, communityMonthlyLimits, personCostLimits } from '@/lib/ai/budget';
 import { recheckUnreadProviderDocuments } from '@/lib/services/providerMedia';
 import { SUPERMARKET_STORES } from '@/lib/supermarket/basket';
-import { BRAND, emailWrapper, escapeEmailHtml, FROM_EMAIL, resend, SUPERADMIN_EMAIL } from '@/lib/email';
+import { BRAND, emailWrapper, escapeEmailHtml, FROM_EMAIL, resend, TEAM_EMAIL } from '@/lib/email';
 
 export type ReportPeriod = 'am' | 'pm';
 
@@ -587,8 +587,8 @@ export async function runActivityReport(now = new Date(), options: { dryRun?: bo
     const recipients = options.recipients?.length
         ? options.recipients
         : [...new Set((process.env.ACTIVITY_REPORT_EMAILS?.split(',').map(email => email.trim().toLowerCase()).filter(Boolean))
-            // Sin lista explícita va solo al CEO (SUPERADMIN_EMAIL), no a todo el equipo superadmin.
-            ?? [SUPERADMIN_EMAIL])];
+            // Sin lista explícita va solo al correo interno (TEAM_EMAIL), no a todo el equipo superadmin.
+            ?? [TEAM_EMAIL])];
 
     if (!options.dryRun) {
         const { data: existing } = await admin.from('platform_activity_reports').select('id').eq('report_key', key).maybeSingle();

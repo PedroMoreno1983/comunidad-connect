@@ -41,9 +41,8 @@ export const resend = {
 };
 
 export const FROM_EMAIL = 'Convive Connect <notificaciones@datawiseconsultoria.com>';
-export const SUPERADMIN_EMAIL = process.env.SUPERADMIN_EMAIL || 'pedromoreno1983@gmail.com';
-/** Recibe los avisos de interesados en Convive (WhatsApp y formulario web). */
-export const SALES_EMAIL = 'pedro.moreno@datawiseconsultoria.com';
+/** Recibe todos los avisos internos. No da permisos: esos dependen de SUPERADMIN_EMAILS. */
+export const TEAM_EMAIL = 'pedro.moreno@datawiseconsultoria.com';
 
 export function escapeEmailHtml(value: unknown): string {
     return String(value ?? '')
