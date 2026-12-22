@@ -9,6 +9,7 @@ import {
   change,
   newContact,
   topics,
+  channels,
   fallback,
   draft,
   type Lead,
@@ -100,7 +101,12 @@ export async function POST(req: Request) {
   const old = data as Lead;
   if (input.version !== old.version) return conflict();
   if (input.action === "draft") {
-    if (old.blocked || !topics.includes(input.topic))
+    const channel = input.channel ?? "Correo";
+    if (
+      old.blocked ||
+      !topics.includes(input.topic) ||
+      !channels.includes(channel)
+    )
       return fail("Borrador no permitido.", 403);
     const limited = await enforceDistributedRateLimit(req, "datawise.draft", {
       limit: 10,
@@ -110,7 +116,10 @@ export async function POST(req: Request) {
     let body = "";
 
     const system =
-      "Redacta solo el cuerpo de un correo B2B en español de Chile, 60 a 90 palabras. Ofrece una demo de 20 minutos con una comunidad ficticia de Convive Connect, software de administración de condominios. Incluye una pregunta concreta sobre su proceso. Sin saludo, asunto, firma, marcadores, cifras de ahorro, precios, enlaces, promesas ni afirmaciones de cumplimiento.";
+      (channel === "WhatsApp"
+        ? "Redacta solo el cuerpo de un mensaje de WhatsApp B2B en español de Chile, tratando de usted, 30 a 50 palabras en un párrafo."
+        : "Redacta solo el cuerpo de un correo B2B en español de Chile, 60 a 90 palabras.") +
+      " Ofrece una demo de 20 minutos con una comunidad ficticia de Convive Connect, software de administración de condominios. Incluye una pregunta concreta sobre su proceso. Sin saludo, asunto, firma, marcadores, cifras de ahorro, precios, enlaces, promesas ni afirmaciones de cumplimiento.";
     const content = JSON.stringify({
       tema: input.topic,
       perfil: old.contact.tipo,
@@ -202,7 +211,12 @@ export async function POST(req: Request) {
     )
       return conflict();
     return reply({
-      draft: draft(old, input.topic, body || fallback(input.topic)),
+      draft: draft(
+        old,
+        input.topic,
+        body || fallback(input.topic),
+        channel,
+      ),
       ai: !!body,
     });
   }

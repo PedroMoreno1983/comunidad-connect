@@ -7,6 +7,8 @@ import {
   kinds,
   pilotStates,
   topics,
+  channels,
+  whatsappLink,
   type Lead,
   type Activity,
 } from "@/lib/datawiseCRM";
@@ -392,6 +394,7 @@ function Editor({
     [message, msg] = useState(""),
     [busy, setBusy] = useState(false);
   const [topic, choose] = useState(topics[0]),
+    [channel, setChannel] = useState(channels[0]),
     [text, edit] = useState(""),
     [index, pick] = useState(-1);
   const [dirty, mark] = useState(false);
@@ -748,6 +751,21 @@ function Editor({
       {l && tab === "Borrador" && (
         <>
           <label>
+            Canal
+            <select
+              value={channel}
+              disabled={busy}
+              onChange={(e) => {
+                setChannel(e.target.value);
+                edit("");
+                mark(false);
+                msg("");
+              }}
+            >
+              {options(channels)}
+            </select>
+          </label>
+          <label>
             Enfoque
             <select
               value={topic}
@@ -762,12 +780,16 @@ function Editor({
           </label>
           <button
             disabled={busy}
-            onClick={() => send({ action: "draft", topic })}
+            onClick={() => send({ action: "draft", topic, channel })}
           >
-            Preparar correo con IA
+            {channel === "WhatsApp"
+              ? "Preparar mensaje con IA"
+              : "Preparar correo con IA"}
           </button>
           <textarea
-            aria-label="Correo editable"
+            aria-label={
+              channel === "WhatsApp" ? "Mensaje editable" : "Correo editable"
+            }
             rows={10}
             value={text}
             onChange={(e) => {
@@ -788,6 +810,43 @@ function Editor({
           >
             Copiar borrador
           </button>
+          {channel === "WhatsApp" &&
+            (whatsappLink(l, "Hola") ? (
+              <>
+                {whatsappLink(l, text) && (
+                  <a
+                    className={css.whatsapp}
+                    href={whatsappLink(l, text)}
+                    target="_blank"
+                    rel="noreferrer"
+                    onClick={() =>
+                      msg("Envíalo en WhatsApp y vuelve a registrarlo aquí.")
+                    }
+                  >
+                    Escribir por WhatsApp
+                  </a>
+                )}
+                <button
+                  disabled={!text.trim() || busy}
+                  onClick={() =>
+                    send({
+                      action: "activity",
+                      kind: "WhatsApp",
+                      at: new Date(dateInput()).toISOString(),
+                      text: ("Mensaje enviado: " + text.trim()).slice(0, 1000),
+                    })
+                  }
+                >
+                  Ya lo envié, registrar
+                </button>
+                <p>
+                  Se abre tu propio WhatsApp con el texto escrito. El CRM no
+                  envía nada por ti.
+                </p>
+              </>
+            ) : (
+              <p>Esta ficha no tiene un teléfono chileno válido.</p>
+            ))}
           <p>
             Solo se prepara texto. Comprueba la autorización comercial y las
             exclusiones antes de usarlo.
