@@ -318,10 +318,15 @@ export function matchesRequestedGrade(term: string, name: string): boolean {
     return requested === undefined || requested === grade(name);
 }
 
-/** Una leche enriquecida no equivale a la corriente aunque coincidan grasa y volumen. */
-export function isProteinMilk(value: string): boolean {
-    const name = foldAccents(value);
-    return /\bleches?\b/.test(name) && /\b(?:protein(?:as?|s)?|proteic[ao]s?|highprotein)\b/.test(name);
+/** Distingue variantes de leche incluso si coinciden la grasa y el volumen. */
+export function matchesMilkVariant(term: string, product: string): boolean {
+    const requested = foldAccents(term);
+    if (!/\bleches?\b/.test(requested)) return true;
+    const candidate = foldAccents(product);
+    return [
+        /\b(?:protein(?:as?|s)?|proteic[ao]s?|highprotein)\b/,
+        /\borganic[ao]s?\b/,
+    ].every(variant => variant.test(requested) === variant.test(candidate));
 }
 
 export function productMatchScore(term: string, productName: string): number {
@@ -331,7 +336,7 @@ export function productMatchScore(term: string, productName: string): number {
     const nameWords = stemmedWords(productName);
     if (termWords.length === 0 || nameWords.length === 0) return -1;
     if (!termCovered(termWords, nameWords)) return -1;
-    if (termWords.includes('leche') && isProteinMilk(productName) && !isProteinMilk(term)) return -1;
+    if (termWords.includes('leche') && !matchesMilkVariant(term, productName)) return -1;
 
     const firstTerm = termWords[0];
     const firstPosition = termWordIndex(termWords, nameWords, firstTerm);

@@ -847,8 +847,8 @@ export default function SupermarketPage() {
                 <div className="mt-2 grid max-h-[22rem] gap-2 overflow-x-hidden overflow-y-auto pr-1 xl:grid-cols-2">
                   {parsedList.map(item => {
                     const review = reviews[item.term];
-                    const dudoso = review?.status === 'unknown';
                     const resolved = resolvedByTerm.get(item.term);
+                    const dudoso = !resolved && review?.status === 'unknown';
                     const missingAfterComparison = comparisonMatchesInput && !resolved;
                     const needsAttention = dudoso || missingAfterComparison;
                     return (
@@ -954,7 +954,7 @@ export default function SupermarketPage() {
                               <span>
                                 {missingAfterComparison
                                   ? 'No apareció en la canasta seleccionada.'
-                                  : 'No aparece en el catálogo; se buscará igual, pero puede volver vacío.'}
+                                  : 'La revisión rápida no encontró coincidencias. Al comparar se buscará en todas las cadenas.'}
                               </span>
                             )}
                           </div>

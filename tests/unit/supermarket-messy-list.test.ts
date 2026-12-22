@@ -11,6 +11,13 @@ describe('catalog list package sizes', () => {
     expect(parseGroupShoppingList('3 botellas de agua de 1,5 litros', preserveSize)).toEqual([{ term: 'agua 1500 ml', quantity: 3 }]);
   });
 
+  it('solo ofrece leche orgánica cuando se solicita esa variante', () => {
+    const organic = 'Leche Entera Orgánica Ecoterra 1 L';
+    expect(isProductSuitableForRequest(organic, 'leche entera 1 l', undefined)).toBe(false);
+    expect(isProductSuitableForRequest(organic, 'leche entera orgánica 1 l', undefined)).toBe(true);
+    expect(isProductSuitableForRequest('Leche Entera 1 L', 'leche entera orgánica 1 l', undefined)).toBe(false);
+  });
+
   it('distingue leche corriente y enriquecida, incluso cuando el tamaño y la grasa coinciden', () => {
     const milk = 'leche entera 1 l';
     for (const name of ['Leche Entera +20% Proteína Surlat 1 L', 'Leche Entera High Protein 1 L', 'Leche entera proteica 1 litro']) {
