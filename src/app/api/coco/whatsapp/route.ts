@@ -29,7 +29,7 @@ import {
     type ResidentVerifier,
 } from '@/lib/coco/whatsappGuest';
 import { whatsappPendingReply } from '@/lib/coco/confirmation';
-import { withConviveLinks } from '@/lib/coco/whatsappLinks';
+import { withConviveLinks, withNavigationLink } from '@/lib/coco/whatsappLinks';
 import { LEGAL_DRAFT_MARKER, canDraftLegalDocuments } from '@/lib/coco/legalDraftMarker';
 import { markdownToPdf } from '@/lib/coco/pdf';
 import { storeOutboundMedia } from '@/lib/coco/outboundMediaStore';
@@ -365,7 +365,8 @@ ${COCO_WHATSAPP_PRIVACY_LINE}` : linked;
                 return respond(whatsappPendingReply(lines));
             }
             const draftUrl = await maybeDraftMediaUrl(reply, verifiedContext);
-            return respond(draftUrl ? `${reply}\n\nTe dejo el PDF del borrador en este mensaje. Caduca en 15 minutos.` : (reply || 'La solicitud fue procesada.'), draftUrl);
+            const answer = withNavigationLink(reply, agentResponse.navigate, verifiedContext.role);
+            return respond(draftUrl ? `${answer}\n\nTe dejo el PDF del borrador en este mensaje. Caduca en 15 minutos.` : (answer || 'La solicitud fue procesada.'), draftUrl);
         }
 
         // ── Conversación sin residente verificado ────────────────────────────
