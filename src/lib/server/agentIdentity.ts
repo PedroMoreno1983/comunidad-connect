@@ -30,18 +30,29 @@ function normalizeRole(value?: string | null): UserRole {
     return value === 'admin' || value === 'concierge' ? value : 'resident';
 }
 
-export async function getAuthenticatedAgentProfile(): Promise<ServerAgentProfile | null> {
+export async function getAuthenticatedAgentProfile(options?: { personalChat?: boolean }): Promise<ServerAgentProfile | null> {
     const supabaseUser = await getSupabaseUserClient();
     const { data: { user }, error } = await supabaseUser.auth.getUser();
     if (error || !user) return null;
 
-    const { data: profile } = await getSupabaseAdmin()
+    const { data: profile, error: profileError } = await getSupabaseAdmin()
         .from('profiles')
         .select('id, name, email, role, unit_id, community_id')
         .eq('id', user.id)
         .maybeSingle();
 
-    if (!profile) return null;
+    if (profileError) {
+        if (options?.personalChat) console.error('[CoCo] Error al consultar el perfil', profileError.code);
+        return null;
+    }
+    // Algunas cuentas anteriores al alta personal solo existen en Auth.
+    // Permitir exclusivamente su chat privado, sin aceptar rol, unidad ni
+    // comunidad de los metadatos editables del usuario. Las demás API
+    // mantienen el requisito de una fila en profiles.
+    if (!profile) {
+        if (!options?.personalChat || user.is_anonymous || !user.id) return null;
+        return { id: user.id, role: 'resident', community_id: null, unit_id: null };
+    }
 
     return {
         id: String(profile.id),
