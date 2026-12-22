@@ -9,7 +9,7 @@ import { providerProfileUpdate } from '@/lib/services/providerProfile';
 import { createProviderInvite, isInternalProvider } from '@/lib/services/providerPortal';
 import { convivePrices } from '@/lib/convivePricing';
 import { regions } from '@/lib/datawiseCRM';
-import { SUPERADMIN_EMAIL, emailWrapper, escapeEmailHtml } from '@/lib/email';
+import { TEAM_EMAIL, emailWrapper, escapeEmailHtml } from '@/lib/email';
 import { deliverCommercialEmail } from '@/lib/server/commercialEmail';
 import { saveInterestedLead } from '@/lib/server/datawiseLeads';
 import { formatWhatsAppPhone } from '@/lib/whatsapp';
@@ -265,7 +265,7 @@ async function saveInterest(waId: string, data: Record<string, unknown>) {
     const phone = formatWhatsAppPhone(waId);
     const result = await saveInterestedLead({ data, phone, channel: 'WhatsApp' });
     if (result === 'created') {
-        const sent = await deliverCommercialEmail(SUPERADMIN_EMAIL, 'Nuevo interesado por WhatsApp', emailWrapper(`
+        const sent = await deliverCommercialEmail(TEAM_EMAIL, 'Nuevo interesado por WhatsApp', emailWrapper(`
             <h1 style="color:#1a1a1a;">Nuevo interesado por WhatsApp</h1>
             <p>${escapeEmailHtml(phone)} preguntó por Convive para su comunidad. CoCo dejó la ficha en el CRM, con una tarea para hoy.</p>
         `, 'Nuevo interesado'));
@@ -287,7 +287,7 @@ export async function keepManagerLead(waId: string, message: string) {
 
 async function warnSpending(costCents: number) {
     if (!await platformBudgetJustCrossed(MODULE, costCents, 0.8)) return;
-    await deliverCommercialEmail(SUPERADMIN_EMAIL, 'CoCo usó el 80 % de su presupuesto con números nuevos', emailWrapper(`
+    await deliverCommercialEmail(TEAM_EMAIL, 'CoCo usó el 80 % de su presupuesto con números nuevos', emailWrapper(`
         <h1 style="color:#1a1a1a;">CoCo usó el 80 % de su presupuesto mensual</h1>
         <p>Es el gasto de IA con números de WhatsApp que no pertenecen a ninguna comunidad. Al llegar al 100 %, CoCo les responderá con un texto fijo hasta el próximo mes. El tope se cambia con COCO_GUEST_MONTHLY_COST_CENTS.</p>
     `, 'Presupuesto de CoCo'));

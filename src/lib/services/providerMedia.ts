@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { getSupabaseAdmin } from '@/lib/supabase/supabaseAdmin';
 import { recordOperationEvent, recordPlatformOperationEvent } from '@/lib/operations/audit';
 import { checkProviderDocument } from '@/lib/services/providerDocumentCheck';
-import { BRAND, FROM_EMAIL, SUPERADMIN_EMAIL, emailWrapper, escapeEmailHtml, resend } from '@/lib/email';
+import { BRAND, FROM_EMAIL, TEAM_EMAIL, emailWrapper, escapeEmailHtml, resend } from '@/lib/email';
 import { CANONICAL_SITE_URL } from '@/lib/config';
 import type { ProviderDocument, ProviderDocumentAutoCheck, ProviderDocumentKind, ProviderIdentity, ProviderMediaActor, ProviderWorkPhoto } from '@/lib/types';
 
@@ -196,7 +196,7 @@ async function notifyDocumentUploaded(providerName: string, kind: ProviderDocume
         ${issues.length ? `<ul style="color:${BRAND.ink};font-size:14px;line-height:1.6;">${issues.map(item => `<li>${escapeEmailHtml(item)}</li>`).join('')}</ul>` : ''}
         <p style="margin:24px 0;"><a href="${escapeEmailHtml(`${CANONICAL_SITE_URL}/superadmin`)}" style="display:inline-block;padding:12px 18px;border-radius:10px;background:${BRAND.ink};color:#fff;text-decoration:none;font-weight:600;">Revisar en Proveedores</a></p>
     `, 'Documento de técnico');
-    const { error } = await resend.emails.send({ from: FROM_EMAIL, to: SUPERADMIN_EMAIL, subject: `${verdict === 'problem' ? 'Problema' : 'Revisar'}: ${DOCUMENT_NAME[kind]} de ${providerName}`, html });
+    const { error } = await resend.emails.send({ from: FROM_EMAIL, to: TEAM_EMAIL, subject: `${verdict === 'problem' ? 'Problema' : 'Revisar'}: ${DOCUMENT_NAME[kind]} de ${providerName}`, html });
     if (error) throw error;
 }
 
