@@ -47,6 +47,7 @@ export const topics = [
   "Rendición al comité",
   "Migración de cartera",
 ];
+export const channels = ["Correo", "WhatsApp"];
 export type Contact = {
   name: string;
   mail: string;
@@ -365,8 +366,34 @@ export function fallback(topic: string) {
     "? Podemos revisar el proceso con una comunidad ficticia y comparar los pasos con su forma de trabajo actual, sin trasladar datos reales."
   );
 }
-export function draft(lead: Lead, topic: string, body: string) {
-  check(!lead.blocked && topics.includes(topic));
+/**
+ * Abre el WhatsApp de quien usa el CRM con el texto escrito; no envía nada.
+ * Vacío si la ficha está excluida o no tiene un único teléfono chileno válido.
+ */
+export function whatsappLink(lead: Lead, text: string) {
+  const digits = lead.contact.phone.replace(/[+ ().-]/g, "");
+  const phone = digits.length === 9 ? "56" + digits : digits;
+  if (lead.blocked || !text.trim() || !/^56[2-9]\d{8}$/.test(phone)) return "";
+  return "https://wa.me/" + phone + "?text=" + encodeURIComponent(text.trim());
+}
+export function draft(
+  lead: Lead,
+  topic: string,
+  body: string,
+  channel = "Correo",
+) {
+  check(
+    !lead.blocked && topics.includes(topic) && channels.includes(channel),
+  );
+  if (channel === "WhatsApp") {
+    const name = lead.contact.name;
+    return (
+      (name.startsWith("Sin nombre ") ? "Hola" : "Hola, " + name) +
+      ". Le escribe el equipo de Convive Connect (DataWise SpA).\n\n" +
+      body +
+      "\n\nSi prefiere no recibir más mensajes, avíseme por aquí."
+    );
+  }
   return (
     "Asunto: " +
     topic +

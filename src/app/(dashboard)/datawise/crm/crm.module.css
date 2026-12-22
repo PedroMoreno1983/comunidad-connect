@@ -73,6 +73,15 @@
   background: #115c50;
   color: white;
 }
+.crm a.whatsapp {
+  display: inline-block;
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: #115c50;
+  color: white;
+  font-weight: 600;
+  text-decoration: none;
+}
 .metrics {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));

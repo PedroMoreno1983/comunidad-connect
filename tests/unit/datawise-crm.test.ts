@@ -5,6 +5,7 @@ import {
   summary,
   draft,
   topics,
+  whatsappLink,
   type Lead,
 } from "@/lib/datawiseCRM";
 import { GET, POST } from "@/app/api/datawise/crm/route";
@@ -200,4 +201,42 @@ it("conserva la trazabilidad sin permitir modificar el contacto por save", () =>
   expect(next.contact).toEqual(contact);
   expect(next.activities[0].actor).toBe(actor);
   expect(next.version).toBe(2);
+});
+it("abre WhatsApp solo con un teléfono válido y sin exclusión", () => {
+  const to = (phone: string, blocked = false) =>
+    whatsappLink(
+      { ...lead, blocked, contact: { ...contact, phone } },
+      "Hola & adiós\n¿Sí?",
+    );
+  const link = "https://wa.me/56912345678?text=Hola%20%26%20adi%C3%B3s%0A%C2%BFS%C3%AD%3F";
+  expect(to("+56912345678")).toBe(link);
+  expect(to("9 1234 5678")).toBe(link);
+  for (const phone of ["", "123", "+5491112345678", "912345678 / 987654321"])
+    expect(to(phone)).toBe("");
+  expect(to("+56912345678", true)).toBe("");
+});
+it("prepara un mensaje de WhatsApp sin formato de correo", async () => {
+  vi.stubEnv("OPENAI_API_KEY", "test");
+  try {
+    m.read.mockResolvedValue({ data: lead });
+    m.model.mockResolvedValue({
+      choices: [{ message: { content: "Texto de prueba" } }],
+    });
+    const r = await (
+      await POST(req("draft", { topic: topics[0], channel: "WhatsApp" }))
+    ).json();
+    expect(r.draft).toContain("Texto de prueba");
+    expect(r.draft).toContain("no recibir más mensajes");
+    expect(r.draft).not.toContain("Asunto:");
+    expect(JSON.stringify(m.model.mock.calls)).toContain("mensaje de WhatsApp");
+    expect(
+      (await POST(req("draft", { topic: topics[0], channel: "SMS" }))).status,
+    ).toBe(403);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+  const unnamed = { ...contact, name: "Sin nombre +56912345678" };
+  expect(
+    draft({ ...lead, contact: unnamed }, topics[0], "x", "WhatsApp"),
+  ).not.toContain("Sin nombre");
 });
