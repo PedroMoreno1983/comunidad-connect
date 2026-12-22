@@ -18,6 +18,7 @@ import {
 import { Brand } from '@/components/cc/Brand';
 import { useToast } from '@/components/ui/Toast';
 import { CommercialService } from '@/lib/api';
+import { COCO_SALES_WHATSAPP_URL } from '@/lib/config';
 import type { ContactAdminModalProps } from '@/lib/types';
 import { DynamicHeroBackground } from '@/components/landing/DynamicHeroBackground';
 import { HeroLivePreview } from '@/components/landing/HeroLivePreview';
@@ -277,6 +278,18 @@ export default function LandingPage() {
                   Ver recorrido comercial
                 </button>
               </motion.div>
+              <motion.a
+                href={COCO_SALES_WHATSAPP_URL}
+                target="_blank"
+                rel="noreferrer"
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.7, delay: 0.6 }}
+                className="mt-5 inline-flex w-fit items-center gap-2 text-sm text-white/85 underline underline-offset-4 transition-colors hover:text-white"
+              >
+                <MessageSquare size={16} className="shrink-0" aria-hidden />
+                ¿Administras un edificio? Escríbele a CoCo por WhatsApp
+              </motion.a>
 
               <motion.div
                 initial={{ opacity: 0 }}
@@ -539,6 +552,15 @@ export default function LandingPage() {
               >
                 Hablar con ventas
               </button>
+              <a
+                href={COCO_SALES_WHATSAPP_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center justify-center gap-2 rounded-xl border px-6 py-3.5 text-sm font-medium text-white transition-all hover:bg-white/5"
+                style={{ borderColor: 'rgba(255,255,255,0.3)' }}
+              >
+                <MessageSquare size={16} className="shrink-0" aria-hidden /> WhatsApp
+              </a>
             </div>
           </div>
         </div>
