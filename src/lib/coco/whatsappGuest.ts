@@ -7,6 +7,7 @@ import { getSupabaseAdmin } from '@/lib/supabase/supabaseAdmin';
 import { recordOperationEvent, recordPlatformOperationEvent } from '@/lib/operations/audit';
 import { providerProfileUpdate } from '@/lib/services/providerProfile';
 import { createProviderInvite, isInternalProvider } from '@/lib/services/providerPortal';
+import { convivePrices } from '@/lib/convivePricing';
 import { regions } from '@/lib/datawiseCRM';
 import { SUPERADMIN_EMAIL, emailWrapper, escapeEmailHtml } from '@/lib/email';
 import { deliverCommercialEmail } from '@/lib/server/commercialEmail';
@@ -181,6 +182,14 @@ const TOOLS: Record<string, Anthropic.Tool> = {
             },
         },
     },
+    ver_precios: {
+        name: 'ver_precios',
+        description: 'Precios vigentes de Convive. Úsala siempre que pregunten cuánto cuesta. Con las unidades de UNA comunidad entrega el total mensual; sin ellas, el valor por unidad. Si administra varias, llámala una vez por comunidad.',
+        input_schema: {
+            type: 'object',
+            properties: { unidades: { type: 'integer', description: 'Unidades de esa comunidad, si la persona las dijo.' } },
+        },
+    },
     verificar_residente: {
         name: 'verificar_residente',
         description: 'Verifica a un residente con el número o nombre de su depto. Úsalo solo cuando la persona diga que vive en una comunidad con Convive y te dé su depto.',
@@ -234,7 +243,8 @@ function systemPrompt(provider: WhatsAppProvider | null, canVerify: boolean) {
             'Si administra comunidades, es del comité o quiere Convive para su edificio, es un interesado: anótalo de inmediato con guardar_interesado, responde sus dudas y conoce su caso.',
             'Con un interesado averigua, de a uno o dos datos por mensaje: nombre y rol, cuántas comunidades y unidades, región, qué usa hoy y qué le molesta, y su correo. Si no quiere dar un dato, sigue sin insistir.',
             'Cuando lo anotes, dile que el equipo de Convive verá esos datos para contactarlo. Ofrécele una demostración de 30 minutos y pregunta qué día le acomoda; la hora la confirma el equipo, no tú.',
-            'No des precios, descuentos ni plazos, ni los estimes: di que el equipo le manda el valor para su caso.',
+            'Habla de precios solo si te preguntan. Usa ver_precios y repite esos valores tal cual, siempre con "+ IVA"; nunca los calcules ni los recuerdes tú. Si la herramienta dice que se cotiza, el equipo le manda el valor.',
+            'No ofrezcas ni prometas descuentos, pilotos gratis ni plazos: eso lo ve el equipo.',
         );
     }
     return base.join('\n');
@@ -304,6 +314,7 @@ async function runTool(
             ? { ok: true }
             : { ok: false, mensaje: `No quedó anotado. Pídele que escriba a ${PRIVACY_CONTACT_EMAIL}.` };
     }
+    if (name === 'ver_precios' && !provider) return convivePrices(input.unidades);
     if (!provider) return { error: 'Esta herramienta es solo para maestros registrados.' };
 
     if (name === 'ver_mi_perfil') {
@@ -350,7 +361,7 @@ export async function askCoCoGuest(input: GuestTurnInput): Promise<GuestTurnResu
     const model = anthropicModelFor('coco.whatsapp.guest');
     const tools = input.provider
         ? [TOOLS.ver_mi_perfil, TOOLS.actualizar_mi_perfil, TOOLS.enviar_link_perfil]
-        : [TOOLS.guardar_interesado, ...(input.verifyResident ? [TOOLS.verificar_residente] : [])];
+        : [TOOLS.guardar_interesado, TOOLS.ver_precios, ...(input.verifyResident ? [TOOLS.verificar_residente] : [])];
     const system = systemPrompt(input.provider, Boolean(input.verifyResident));
     const messages: Anthropic.MessageParam[] = [...plainHistory(input.session), { role: 'user', content: input.message }];
     const budget = { communityId: input.provider?.communityId ?? null, role: input.provider ? 'external_provider' : 'whatsapp_guest', module: MODULE, provider: 'anthropic', model, actionType: 'chat' as const };

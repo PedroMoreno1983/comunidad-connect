@@ -130,10 +130,10 @@ describe('perfil del maestro', () => {
 });
 
 describe('número sin registrar', () => {
-    it('conversa sin pedir el depto; lo único que puede hacer es anotar a un interesado', async () => {
+    it('conversa sin pedir el depto; solo puede anotar a un interesado y ver precios', async () => {
         anthropic.create.mockResolvedValueOnce(text('Hola, soy CoCo de Convive Connect. ¿En qué te ayudo?'));
         const turn = await askCoCoGuest({ message: 'hola, qué es esto?', session: null, waId: '56911112222', provider: null, verifyResident: null });
-        expect((anthropic.calls[0].tools as Array<{ name: string }>).map(item => item.name)).toEqual(['guardar_interesado']);
+        expect((anthropic.calls[0].tools as Array<{ name: string }>).map(item => item.name)).toEqual(['guardar_interesado', 'ver_precios']);
         expect(crm.save).not.toHaveBeenCalled();
         expect(turn.reply).toContain('CoCo');
         expect(turn.verifiedResident).toBe(false);
@@ -191,10 +191,16 @@ describe('interesado en Convive', () => {
         expect(crm.mail).toHaveBeenCalledOnce();
     });
 
-    it('no da precios ni confirma horas', async () => {
-        anthropic.create.mockResolvedValueOnce(text('El equipo te manda el valor.'));
-        await ask('¿cuánto cuesta?');
-        expect(String(anthropic.calls[0].system)).toContain('No des precios');
+    it('da los precios de la lista, sin prometer descuentos ni confirmar horas', async () => {
+        anthropic.create
+            .mockResolvedValueOnce(tool('ver_precios', { unidades: 80 }))
+            .mockResolvedValueOnce(text('Comunidad sale $87.200 + IVA al mes.'));
+        await ask('¿cuánto cuesta para 80 deptos?');
+        const result = JSON.stringify((anthropic.calls[1].messages as unknown[]).at(-1));
+        expect(result).toContain('$55.200');
+        expect(result).toContain('$87.200');
+        expect(result).toContain('+ IVA');
+        expect(String(anthropic.calls[0].system)).toContain('No ofrezcas ni prometas descuentos');
         expect(String(anthropic.calls[0].system)).toContain('la hora la confirma el equipo');
     });
 });
