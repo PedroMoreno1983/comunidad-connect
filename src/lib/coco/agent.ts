@@ -9,6 +9,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { askOpenAi } from './openai-agent';
 import { TOOL_DEFINITIONS, executeTool, MUTATING_TOOLS, describePendingAction, isToolOfferedFor } from './tools';
 import { COCO_SYSTEM_PROMPT } from './system-prompt';
+import { WHATSAPP_CHANNEL_PROMPT } from './whatsappLinks';
 import { loadCoCoMemoryContext } from './memory';
 import { interpretCoCoConfirmation } from './confirmation';
 import { formatChileNow } from './reminders';
@@ -535,6 +536,7 @@ export async function askCoCo(
         contextLine ? `**Contexto del usuario:** ${contextLine}` : '',
         options.turnContext || '',
         neighborMode ? NEIGHBOR_MODE_PROMPT : '',
+        userCtx.channel === 'whatsapp' ? WHATSAPP_CHANNEL_PROMPT : '',
     ].filter(Boolean);
 
     // Solo para estimar el presupuesto antes de la llamada.

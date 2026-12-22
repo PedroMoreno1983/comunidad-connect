@@ -3,6 +3,7 @@ import { enforceAiBudget, estimateAiCostCents, estimateTokensFromText, recordAiU
 import { fallbackToolsForRole, isFallbackReadOnlyTool, type AnthropicStyleTool } from '@/lib/ai/toolBridge';
 import { buildPlatformContext } from '@/lib/coco/platformMap';
 import { COCO_SYSTEM_PROMPT } from '@/lib/coco/system-prompt';
+import { WHATSAPP_CHANNEL_PROMPT } from './whatsappLinks';
 import { executeTool, isToolAllowedForRole, TOOL_DEFINITIONS } from '@/lib/coco/tools';
 import type { ConversationMessage, SessionData } from '@/lib/coco/session-store';
 
@@ -44,7 +45,8 @@ export async function askCoCoWhatsAppFallback(
         'Usa las herramientas de lectura para consultas de esta comunidad. ' +
         'No ejecutes ni afirmes haber ejecutado cambios, reservas, pagos, avisos o solicitudes. ' +
         'Si te piden una acción, explica brevemente que está temporalmente indisponible. ' +
-        'No muestres identificadores internos ni comandos de navegación.';
+        'No muestres identificadores internos ni comandos de navegación.' +
+        `\n\n${WHATSAPP_CHANNEL_PROMPT}`;
     const recentMessages = session.conversation.slice(-8)
         .map(turn => ({ role: turn.role, content: plainText(turn.content) }))
         .filter(turn => turn.content.trim());
