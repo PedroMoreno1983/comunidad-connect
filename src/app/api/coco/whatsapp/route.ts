@@ -29,6 +29,7 @@ import {
     type ResidentVerifier,
 } from '@/lib/coco/whatsappGuest';
 import { whatsappPendingReply } from '@/lib/coco/confirmation';
+import { withConviveLinks } from '@/lib/coco/whatsappLinks';
 import { LEGAL_DRAFT_MARKER, canDraftLegalDocuments } from '@/lib/coco/legalDraftMarker';
 import { markdownToPdf } from '@/lib/coco/pdf';
 import { storeOutboundMedia } from '@/lib/coco/outboundMediaStore';
@@ -193,9 +194,10 @@ export async function POST(req: NextRequest) {
     // Primer contacto (sesión nueva): la respuesta lleva una línea de privacidad.
     let firstContact = false;
     const respond = (text: string, mediaUrl?: string) => {
-        const body = firstContact && text ? `${text}
+        const linked = withConviveLinks(text);
+        const body = firstContact && linked ? `${linked}
 
-${COCO_WHATSAPP_PRIVACY_LINE}` : text;
+${COCO_WHATSAPP_PRIVACY_LINE}` : linked;
         return relayedFromNorma
             ? NextResponse.json({ reply: body, ...(mediaUrl ? { mediaUrl } : {}) })
             : twiml(body, mediaUrl);
