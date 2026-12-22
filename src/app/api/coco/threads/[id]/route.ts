@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAuthenticatedAgentProfile } from '@/lib/server/agentIdentity';
+import { getWebChatProfile } from '@/lib/coco/webChatProfile';
 import { deleteWebThread, updateWebThreadMeta } from '@/lib/coco/session-store';
 
 export const runtime = 'nodejs';
@@ -13,8 +13,8 @@ export const runtime = 'nodejs';
 const THREAD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function PATCH(request: NextRequest, context: { params: Promise<{ id: string }> }) {
-    const profile = await getAuthenticatedAgentProfile();
-    if (!profile?.community_id) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
+    const profile = await getWebChatProfile();
+    if (!profile) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
     const { id } = await context.params;
     if (!THREAD_ID.test(id)) return NextResponse.json({ error: 'Conversación no válida.' }, { status: 400 });
 
@@ -26,17 +26,17 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
         return NextResponse.json({ error: 'Nada que cambiar.' }, { status: 400 });
     }
 
-    const ok = await updateWebThreadMeta(profile.id, id, patch);
+    const ok = await updateWebThreadMeta(profile.id, id, patch, profile.community_id);
     if (!ok) return NextResponse.json({ error: 'No encontré esa conversación.' }, { status: 404 });
     return NextResponse.json({ ok: true });
 }
 
 export async function DELETE(_request: NextRequest, context: { params: Promise<{ id: string }> }) {
-    const profile = await getAuthenticatedAgentProfile();
-    if (!profile?.community_id) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
+    const profile = await getWebChatProfile();
+    if (!profile) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
     const { id } = await context.params;
     if (!THREAD_ID.test(id)) return NextResponse.json({ error: 'Conversación no válida.' }, { status: 400 });
-    const ok = await deleteWebThread(profile.id, id);
+    const ok = await deleteWebThread(profile.id, id, profile.community_id);
     if (!ok) return NextResponse.json({ error: 'No encontré esa conversación.' }, { status: 404 });
     return NextResponse.json({ ok: true });
 }

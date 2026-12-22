@@ -72,6 +72,13 @@ export async function compareShoppingListForUser(
     const ranked = comparisons.filter(basket => basket.coveredCount > 0);
     if (!ranked.length) return { error: 'No encontré precios vigentes para esos productos. Prueba con nombres más simples.' };
     const best = ranked[0];
+    const products = (basket: typeof best) => basket.items.map(item => ({
+        pedido: item.requestedTerm,
+        producto: item.name,
+        cantidad: item.quantity,
+        precio_unitario: item.price,
+        total: item.lineTotal,
+    }));
 
     return {
         lista: list.title || `${items.length} productos`,
@@ -83,18 +90,16 @@ export async function compareShoppingListForUser(
             faltan: best.missingTerms,
             pedido_minimo: best.minimumOrder ?? null,
             bajo_el_minimo: best.belowMinimum,
-            productos: best.items.map(item => ({
-                pedido: item.requestedTerm,
-                producto: item.name,
-                cantidad: item.quantity,
-                total: item.lineTotal,
-            })),
+            productos: products(best),
         },
         otras_tiendas: ranked.slice(1).map(basket => ({
             tienda: basket.store,
             total: basket.subtotal,
             completa: basket.complete,
-            faltan: basket.missingTerms.length,
+            faltan: basket.missingTerms,
+            pedido_minimo: basket.minimumOrder ?? null,
+            bajo_el_minimo: basket.belowMinimum,
+            ...(items.length <= 10 ? { productos: products(basket) } : {}),
         })),
         enlace: list.id ? `${linkBase}${supermarketListLink(list.id, best.store)}` : null,
         como_seguir: !best.complete
@@ -102,7 +107,8 @@ export async function compareShoppingListForUser(
             : list.id
             ? 'Muestra el enlace como [Abrir carro en <tienda>](enlace): ahí la lista queda cargada y el botón "Abrir carro" la pasa a la tienda. El pago se hace en el sitio del supermercado.'
             : 'La lista no está guardada: ofrécele guardarla (save_shopping_list) para darle el enlace que abre el carro.',
-        nota: 'Precios del catálogo de la plataforma; el total final lo confirma la tienda al abrir el carro.',
+        sin_coincidencias: comparisons.filter(basket => !basket.coveredCount).map(basket => basket.store),
+        nota: 'Precios de catálogo sin despacho. Indica faltantes y mínimos. No recomiendes una compra incompleta o bajo el mínimo. El total final lo confirma la tienda.',
     };
 }
 

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getAuthenticatedAgentProfile } from '@/lib/server/agentIdentity';
+import { defaultChatKey, getWebChatProfile } from '@/lib/coco/webChatProfile';
 import {
     DEFAULT_THREAD_TITLE,
     MAX_WEB_THREADS,
@@ -14,8 +14,8 @@ import type { CoCoThread } from '@/lib/types';
 export const runtime = 'nodejs';
 
 export async function GET() {
-    const profile = await getAuthenticatedAgentProfile();
-    if (!profile?.community_id) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
+    const profile = await getWebChatProfile();
+    if (!profile) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
     let threads: CoCoThread[] = await listWebThreads(profile.id, profile.community_id);
 
     // Antes cada "Nueva conversación" creaba un hilo aunque hubiera uno vacío, y
@@ -24,12 +24,12 @@ export async function GET() {
     const empties = threads.filter(thread => thread.empty && !thread.pinned);
     if (empties.length > 1) {
         const [, ...extra] = empties;
-        await Promise.all(extra.map(thread => deleteWebThread(profile.id, thread.id)));
+        await Promise.all(extra.map(thread => deleteWebThread(profile.id, thread.id, profile.community_id)));
         const removed = new Set(extra.map(thread => thread.id));
         threads = threads.filter(thread => !removed.has(thread.id));
     }
 
-    const legacy = await getSession(`web:${profile.id}`);
+    const legacy = await getSession(defaultChatKey(profile.id, profile.community_id));
     if (legacy?.user_context.community_id === profile.community_id && legacy.conversation.length) {
         threads.push({
             id: 'legacy',
@@ -42,8 +42,8 @@ export async function GET() {
 }
 
 export async function POST() {
-    const profile = await getAuthenticatedAgentProfile();
-    if (!profile?.community_id) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
+    const profile = await getWebChatProfile();
+    if (!profile) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
     const threads = await listWebThreads(profile.id, profile.community_id);
 
     // Si ya hay una conversación vacía, se abre esa en vez de crear otra.

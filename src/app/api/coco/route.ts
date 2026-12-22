@@ -16,7 +16,7 @@ import { COCO_SYSTEM_PROMPT } from '@/lib/coco/system-prompt';
 import { getSession, saveDeliveredTurn, type SessionData } from '@/lib/coco/session-store';
 import { checkDistributedRateLimitBySubject, enforceDistributedRateLimit } from '@/lib/security/rateLimit';
 import { allowanceNotice, enforceAiBudget, estimateAiCostCents, estimateTokensFromText, getPersonAllowance, isAiBudgetExceededError, recordAiUsage } from '@/lib/ai/budget';
-import { getAuthenticatedAgentProfile } from '@/lib/server/agentIdentity';
+import { defaultChatKey, getWebChatProfile } from '@/lib/coco/webChatProfile';
 import { getCoCoNavigationForRole } from '@/lib/coco/navigation';
 import { resolveAiModel } from '@/lib/ai/modelRouter';
 import { runDeepSeekToolLoop } from '@/lib/ai/deepseek';
@@ -37,16 +37,16 @@ const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 // Un PDF escaneado que el modelo lee con visión (40 páginas) tarda más que un mensaje normal.
 export const maxDuration = 300;
 
-function threadKey(userId: string, threadId: unknown): string | null {
-    if (threadId === undefined || threadId === null || threadId === 'legacy') return `web:${userId}`;
+function threadKey(userId: string, threadId: unknown, communityId: string): string | null {
+    if (threadId === undefined || threadId === null || threadId === 'legacy') return defaultChatKey(userId, communityId);
     if (typeof threadId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(threadId)) return null;
     return `web:${userId}:${threadId}`;
 }
 
 export async function GET(request: NextRequest) {
-    const profile = await getAuthenticatedAgentProfile();
+    const profile = await getWebChatProfile();
     if (!profile) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
-    const key = threadKey(profile.id, request.nextUrl.searchParams.get('threadId'));
+    const key = threadKey(profile.id, request.nextUrl.searchParams.get('threadId'), profile.community_id);
     if (!key) return NextResponse.json({ error: 'Conversación inválida' }, { status: 400 });
     const session = await getSession(key);
     if (!session || session.user_context.community_id !== profile.community_id) {
@@ -735,7 +735,7 @@ export async function POST(req: NextRequest) {
             );
         }
 
-        const profile = await getAuthenticatedAgentProfile();
+        const profile = await getWebChatProfile();
         if (!profile) {
             return NextResponse.json(
                 { reply: 'Necesitas iniciar sesión para usar CoCo en la plataforma.' },
@@ -752,10 +752,10 @@ export async function POST(req: NextRequest) {
         visualCleanup = legalDocuments.flatMap(document => document.visualPdfPath ? [document.visualPdfPath] : []);
         // Solo el tema del mensaje, para los datos agregados de la administración. Nunca el texto.
         if (message) void recordUsageSignal({ communityId, userId, role: safeRole, channel: 'web', message });
-        const selectedThreadKey = threadKey(userId, body.threadId);
+        const selectedThreadKey = threadKey(userId, body.threadId, communityId);
         if (!selectedThreadKey) return NextResponse.json({ reply: 'Conversación inválida.' }, { status: 400 });
         const storedSession = await getSession(selectedThreadKey);
-        if (body.threadId && body.threadId !== 'legacy' && !storedSession) {
+        if (body.threadId && body.threadId !== 'legacy' && storedSession?.user_context.community_id !== communityId) {
             return NextResponse.json({ reply: 'La conversación ya no está disponible. Abre una nueva.' }, { status: 404 });
         }
         const session = storedSession?.user_context.community_id === communityId ? storedSession : null;

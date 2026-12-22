@@ -30,6 +30,14 @@ import { LAKE_SEASON_NOTICES, disabledModulesOf, extraModulesOf, toolsBlockedByM
 import { estimatePdfTokens } from './pdfTokens';
 import { personalPriceQuery, requestsReadOnly, reservationIntent } from './turnIntent';
 
+// Sin condominio solo hay datos propios y consultas públicas. No se heredan
+// las herramientas de administración ni las que operan sobre otros vecinos.
+const PERSONAL_CHAT_TOOLS = new Set([
+    'compare_shopping_list', 'optimize_shopping_list', 'save_shopping_list', 'delete_shopping_list',
+    'get_clinic_coverage', 'get_platform_guide', 'consult_official_legal_source',
+    'research_chilean_law', 'search_public_web', 'read_official_page',
+]);
+
 export { PDF_TOKENS_PER_PAGE, estimatePdfTokens, pdfPageCountFromBase64 } from './pdfTokens';
 
 /**
@@ -515,7 +523,9 @@ export async function askCoCo(
         : '';
     // Aplicar la misma restricción al ofrecer y al procesar herramientas, incluso
     // si el modelo repite una llamada de un turno anterior.
-    const allowedInTurn = (name: string) => !(readOnly && MUTATING_TOOLS.has(name))
+    const personalAccount = userCtx.role === 'resident' && !userCtx.community_id;
+    const allowedInTurn = (name: string) => (!personalAccount || PERSONAL_CHAT_TOOLS.has(name))
+        && !(readOnly && MUTATING_TOOLS.has(name))
         && !(name === 'create_reservation' && (reservation === 'agenda' || reservation === 'query'))
         && !(personalQuote && (name.includes('supermarket_group_order') || name === 'save_shopping_list'));
     const offeredTool = (name: string) => allowedInTurn(name) && isToolOfferedFor(name, userCtx.role, userCtx.channel)
@@ -525,6 +535,7 @@ export async function askCoCo(
     const requiredTool = agendaQuery ? 'list_community_agenda'
         : requiredMutation && offeredTool(requiredMutation) ? requiredMutation : undefined;
     const volatileSystem = [
+        personalAccount ? 'Cuenta personal sin comunidad vinculada. Puedes comparar productos por tienda. Para funciones del condominio explica cómo vincular una comunidad.' : '',
         agendaQuery ? 'Consulta la agenda y filtra por el período solicitado. Si también pregunta por votaciones activas, consulta list_active_polls antes de responder. No propongas una reserva.' : '',
         personalQuote ? 'Compara los precios con compare_shopping_list o, para optimizar, optimize_shopping_list. Si hay productos en el mensaje, usa body con sus cantidades, grados y formatos, sin usar una lista guardada ni pedidos grupales.' : '',
         legalKnowledge,

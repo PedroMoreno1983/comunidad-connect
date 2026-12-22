@@ -98,7 +98,8 @@ export async function POST(req: NextRequest) {
             .filter(item => item.store === selectedStore)
             .filter(item => {
               const requested = requestedItems.find((entry: RequestedItem) => entry.term === (item.requestedTerm || item.query));
-              return requested && !needsProduceQuantityReview(item.name, requested.term, requested.quantity, requested.unit);
+              return requested && isProductSuitableForRequest(item.name, requested.term, requested.unit)
+                && !needsProduceQuantityReview(item.name, requested.term, requested.quantity, requested.unit);
             })
             .map(item => {
             const term = item.requestedTerm || item.query || '';

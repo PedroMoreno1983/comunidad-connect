@@ -35,7 +35,7 @@ vi.mock('@/lib/supermarket/catalog', async importOriginal => ({
     comparePersistedSupermarkets: state.compare,
 }));
 
-import { POST } from '@/app/api/coco/route';
+import { GET, POST } from '@/app/api/coco/route';
 import { parseQuickShoppingQuote } from '@/lib/coco/quickShoppingQuote';
 
 function ask(message: string, other: Record<string, unknown> = {}) {
@@ -74,6 +74,40 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllEnvs(); });
 
 describe('Comparación rápida en el chat web', () => {
+    it('cotiza el pedido en lenguaje natural con precios unitarios, totales, mínimos y faltantes', async () => {
+        const terms = ['arroz grado 1 1 kg', 'leche entera 1 l'];
+        const full = basket('Jumbo', [1550, 1090]);
+        full.items = full.items.map((item, i) => ({
+            ...item, requestedTerm: terms[i], name: terms[i], quantity: i + 2, lineTotal: item.price * (i + 2),
+        }));
+        full.subtotal = 6370;
+        state.compare.mockResolvedValueOnce({ comparisons: [
+            { ...full, minimumOrder: 25000, belowMinimum: true },
+            { ...full, store: 'Tottus', items: [full.items[1]], complete: false, subtotal: 3270, missingTerms: [terms[0]] },
+        ] });
+        const { reply, pendingActions } = await (await ask('Compara en supermercados de Chile 2 bolsas de arroz grado 1 de 1 kg y 3 cajas de leche entera de 1 litro. Solo precios de productos equivalentes y totales por tienda. No guardes listas ni cargues carros.')).json();
+        expect(state.compare).toHaveBeenCalledWith(terms, { [terms[0]]: 2, [terms[1]]: 3 }, expect.anything(), { freshOnly: false });
+        expect(reply).toContain('2 × $1.550 → $3.100');
+        expect(reply).toContain('3 × $1.090 → $3.270');
+        expect(reply).toContain('Jumbo · Total $6.370 · bajo el mínimo de $25.000');
+        expect(reply).toContain('Tottus · Subtotal parcial $3.270 · falta arroz grado 1 1 kg');
+        expect(pendingActions).toBeUndefined();
+        expect(state.from).not.toHaveBeenCalled();
+        expect(state.askCoCo).not.toHaveBeenCalled();
+    });
+
+    it('el perfil sin comunidad recupera su chat y no puede sobrescribir un hilo de su antiguo condominio', async () => {
+        state.profile = { id: 'resident-test-id', role: 'resident' };
+        const read = () => GET(new NextRequest('http://localhost/api/coco?threadId=' + savedId));
+        state.session = { user_context: { user_id: 'resident-test-id', community_id: 'condominio' }, conversation: [{ role: 'user', content: 'Privado' }] };
+        expect((await (await read()).json()).messages).toEqual([]);
+        expect((await ask('Compara precios de arroz', { threadId: savedId })).status).toBe(404);
+        expect(state.compare).not.toHaveBeenCalled();
+        state.session = { user_context: { user_id: 'resident-test-id', community_id: '' }, conversation: [] };
+        expect((await ask('Compara precios de arroz', { threadId: savedId })).status).toBe(200);
+        expect((await (await read()).json()).messages[0].text).toBe('Compara precios de arroz');
+    });
+
     it('muestra productos sin exigir una canasta completa y distingue Líder sin carro', async () => {
         const lider = basket('Lider', [900, 1200]);
         state.compare.mockResolvedValueOnce({ comparisons: [basket('Jumbo', [1500, 1100]), { ...lider, items: [] }],

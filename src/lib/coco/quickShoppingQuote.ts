@@ -17,8 +17,11 @@ const MAX_QUICK_ITEMS = 25;
 export function parseQuickShoppingQuote(message: string): { budget?: number; deliveryFee?: number; detail?: string } | null {
     const text = message.trim().normalize('NFC');
     if (/^compara mi (?:[úu]ltima )?lista(?: guardada)? producto por producto[.!]?$/iu.test(text)) return { detail: '' };
-    const products = /^compara (?:producto por producto\s*:\s*|precios de )([\s\S]+?)\s*(?:en (?:todos los )?supermercados)?[.!]?$/iu.exec(text)?.[1];
-    if (products && !/\b(?:lista|presupuesto|despacho|hasta|carro|compra|guarda|env[ií]a|alergia|entre|versus|vs)\b|[$?]/iu.test(products)) {
+    // Acepta solo instrucciones de presentación o de solo lectura después de la
+    // lista. Una restricción de compra o de presupuesto debe llegar al agente.
+    const simple = text.replace(/(?:[.!]\s*(?:solo (?:lectura|(?:precios(?: de productos equivalentes)? y )?totales por tienda|productos equivalentes)|no guardes (?:la )?listas?(?: ni cargues (?:el )?carros?)?))+[.!]?$/iu, '');
+    const products = /^compara (?:producto por producto\s*:\s*|precios de |en (?:todos los )?supermercados(?: de chile)?[ :]+(?=\d))([\s\S]+?)\s*(?:en (?:todos los )?supermercados)?[.!]?$/iu.exec(simple)?.[1];
+    if (products && !/\b(?:listas?|presupuesto|despacho|hasta|carros?|compra|guarda|guardes|env[ií]a|alergia|entre|versus|vs|grupal|comunitaria|excepto|solo)\b|[$?]|[.!]\s/iu.test(products)) {
         return { detail: products.replace(/\s+y\s+/giu, ', ') };
     }
     const match = COMMAND.exec(message.trim().normalize('NFC').replace(/[^\S\r\n]+/g, ' '));
@@ -73,10 +76,20 @@ export async function quoteLatestSavedShoppingList(
             return ['**' + term + ' · ' + quantity + (unit || '') + '**', ...offers.map(i => {
                 const when = observedDate(i);
                 const manual = referenceOnly(i) ? ' · solo referencia, sin carro directo' : '';
-                return '- ' + i.store + ' · ' + i.quantity + ' × ' + i.name + ' · ' + money(i.lineTotal) + ' (' + when + ')' + manual;
+                const promo = i.lineTotal < i.quantity * i.price ? ' con promoción' : '';
+                return '- ' + i.store + ' · ' + i.name + ' · ' + i.quantity + ' × ' + money(i.price)
+                    + ' → ' + money(i.lineTotal) + promo + ' (' + when + ')' + manual;
             }), missing.length && 'Sin coincidencia confirmada en ' + missing.join(', ')].filter(Boolean).join('\n');
         });
-        return { listMs, catalogMs, reply: lines.join('\n\n') + '\n\nPrecios observados en las fechas indicadas, sin despacho. Las marcas y formatos pueden variar. Confirma precio y stock en la tienda. ' + link };
+        const totals = baskets.map(basket => {
+            if (!basket.items.length) return '- ' + basket.store + ' · Sin productos confirmados';
+            const minimum = basket.belowMinimum && basket.minimumOrder ? ' · bajo el mínimo de ' + money(basket.minimumOrder) : '';
+            const label = basket.complete ? 'Total' : 'Subtotal parcial';
+            const missing = basket.complete ? '' : ' · falta ' + basket.missingTerms.join(', ');
+            return '- ' + basket.store + ' · ' + label + ' ' + money(basket.subtotal) + missing + minimum;
+        });
+        return { listMs, catalogMs, reply: lines.join('\n\n') + '\n\n**Totales de catálogo por tienda**\n' + totals.join('\n')
+            + '\n\nPrecios observados en las fechas indicadas, sin despacho. Las marcas y formatos pueden variar. Confirma precio y stock en la tienda. ' + link };
     }
     const optimizeStart = performance.now();
     const decision = compareBasketDecisions({

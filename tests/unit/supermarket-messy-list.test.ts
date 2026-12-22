@@ -3,6 +3,25 @@ import { parseGroupShoppingList } from '@/lib/supermarket/groupDomain';
 import { isProductSuitableForRequest, matchesRequestedPackageSize } from '@/lib/supermarket/basket';
 
 describe('catalog list package sizes', () => {
+  it.each([true, false])('normaliza envases con su medida y consolida cantidades (preserveSize=%s)', preserveSize => {
+    expect(parseGroupShoppingList('2 bolsas de arroz grado 1 de 1 kg, 1 caja de leche entera 1 L, 2 cajas de leche entera de 1 litro', preserveSize)).toEqual([
+      { term: 'arroz grado 1 1 kg', quantity: 2 },
+      { term: 'leche entera 1 l', quantity: 3 },
+    ]);
+    expect(parseGroupShoppingList('3 botellas de agua de 1,5 litros', preserveSize)).toEqual([{ term: 'agua 1500 ml', quantity: 3 }]);
+  });
+
+  it('distingue leche corriente y enriquecida, incluso cuando el tamaño y la grasa coinciden', () => {
+    const milk = 'leche entera 1 l';
+    for (const name of ['Leche Entera +20% Proteína Surlat 1 L', 'Leche Entera High Protein 1 L', 'Leche entera proteica 1 litro']) {
+      expect(isProductSuitableForRequest(name, milk, undefined)).toBe(false);
+    }
+    expect(isProductSuitableForRequest('Leche Entera Natural Caja 1 L', milk, undefined)).toBe(true);
+    expect(isProductSuitableForRequest('Leche Entera Natural Caja 200 ml', milk, undefined)).toBe(false);
+    expect(isProductSuitableForRequest('Leche Entera +20% Proteína Surlat 1 L', 'leche entera proteína 1 l', undefined)).toBe(true);
+    expect(isProductSuitableForRequest('Arroz Grado 2 Bolsa 1 kg', 'arroz grado 1 1 kg', undefined)).toBe(false);
+  });
+
   it('keeps the item count separate from the requested package size', () => {
     expect(parseGroupShoppingList('2 leche entera 1 L\n1 arroz 1 kg', true)).toEqual([
       { term: 'leche entera 1 l', quantity: 2, unit: undefined },

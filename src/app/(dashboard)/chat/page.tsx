@@ -533,9 +533,11 @@ export default function CoCoChatPage() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [historyLoading, loading, activeThreadId]);
 
-    const firstName = user?.name ? user.name.split(" ")[0] : "vecino/a";
+    const firstName = user?.name && !user.name.includes("@") ? user.name.split(" ")[0] : "vecino/a";
+    const personal = user?.role === 'resident' && !user.communityId;
     const neighborMode = user?.role === 'resident' && (user.communityManaged === false || user.residenceVerified === false);
     const chips = user?.role === 'admin' ? ADMIN_CHIPS
+        : personal ? [QUICK_SHOPPING_CHIP]
         : neighborMode ? NEIGHBOR_CHIPS
         : user?.role === 'resident' ? [...CHIPS, QUICK_SHOPPING_CHIP] : CHIPS;
 
@@ -613,7 +615,7 @@ export default function CoCoChatPage() {
             <div className="flex-1 max-w-4xl w-full mx-auto px-4 py-8 sm:px-6 flex flex-col justify-between">
                 
                 {/* Hero Greeting when chat is empty or just welcome message */}
-                {msgs.length <= 1 ? (
+                {msgs.length <= 1 && msgs[0]?.text === WELCOME_MESSAGE.text ? (
                     <div className="py-12 text-center space-y-4 my-auto">
                         <div className={`inline-flex p-3 rounded-2xl text-[var(--cc-copper-text)] mb-2 ${surface}`}>
                             <Bot className="h-10 w-10" />
@@ -624,6 +626,7 @@ export default function CoCoChatPage() {
                         <p className={`text-sm max-w-md mx-auto ${muted}`}>
                             {user?.role === 'admin'
                                 ? `Conversemos sobre ${user.communityName || 'tu comunidad'}. Puedo revisar lo que falta, ayudarte a operar y pedirte aprobación antes de aplicar cambios.`
+                                : personal ? 'Puedo comparar tu lista de supermercado. Indícame los productos, las cantidades y el tamaño de cada envase.'
                                 : 'Puedes pedirme reportar una filtración, agendar un quincho, revisar tu cobro de gastos comunes o consultar reglamentos.'}
                         </p>
                         <p className={`text-xs ${subtle}`}>Puedes arrastrar o pegar hasta {MAX_CHAT_ATTACHMENTS} archivos a la vez.</p>
@@ -844,7 +847,7 @@ export default function CoCoChatPage() {
                         <button
                             type="submit"
                             aria-label="Enviar"
-                            disabled={loading || historyLoading || hasUnresolvedPending || (!input.trim() && !attachments.length)}
+                            disabled={!activeThreadId || loading || historyLoading || hasUnresolvedPending || (!input.trim() && !attachments.length)}
                             className="absolute right-2 h-10 w-10 rounded-full bg-[var(--cc-copper)] text-white flex items-center justify-center hover:bg-[var(--cc-copper-deep)] transition-colors disabled:opacity-40 shadow-md"
                         >
                             {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}

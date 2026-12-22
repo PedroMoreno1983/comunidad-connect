@@ -58,6 +58,15 @@ function canonicalPackageLabel(amountRaw: string, unitRaw: string): string {
   const base = Math.round(amount * (unit === 'kg' || unit === 'l' ? 1000 : 1));
   return `${base} ${unit === 'kg' || unit === 'g' ? 'g' : 'ml'}`;
 }
+
+// Con un número de envases explícito, el tamaño describe cada envase, no
+// cuánto comprar. "3 cajas de leche de 1 litro" y "3 cajas de leche 1 L"
+// deben usar la misma clave de catálogo, incluso en el comparador tradicional.
+function packageTerm(name: string): string {
+  const size = name.match(TRAILING_PACKAGE_SIZE);
+  if (!size) return name;
+  return `${size[1].replace(/\s+de$/i, '')} ${canonicalPackageLabel(size[2], size[3])}`;
+}
 export function parseGroupShoppingList(value: string, preservePackageSize = false): GroupItemInput[] {
   const consolidated = new Map<string, GroupItemInput>();
   const source = collapseDuplicatedList(value.slice(0, MAX_SHOPPING_LIST_CHARS))
@@ -103,15 +112,15 @@ export function parseGroupShoppingList(value: string, preservePackageSize = fals
 
     if (leadingPackage) {
       quantity = Number(leadingPackage[1]);
-      rawTerm = leadingPackage[2];
+      rawTerm = packageTerm(leadingPackage[2]);
     } else if (packageOfCount) {
       quantity = Number(packageOfCount[1]);
-      rawTerm = packageOfCount[2];
+      rawTerm = packageTerm(packageOfCount[2]);
     } else if (trailingPackageSize) {
-      const leadingCount = trailingPackageSize[1].match(/^(\d{1,3})\s+(.+)$/);
+      const leadingCount = trailingPackageSize[1].match(/^(\d{1,3})\s+(?:[x×]\s+)?(.+)$/i);
       quantity = leadingCount ? Number(leadingCount[1]) : 1;
       const name = leadingCount ? leadingCount[2] : trailingPackageSize[1];
-      rawTerm = `${name} ${canonicalPackageLabel(trailingPackageSize[2], trailingPackageSize[3])}`;
+      rawTerm = `${name.replace(/\s+de$/i, '')} ${canonicalPackageLabel(trailingPackageSize[2], trailingPackageSize[3])}`;
     } else if (leadingPackageSize) {
       quantity = 1;
       rawTerm = `${leadingPackageSize[3]} ${canonicalPackageLabel(leadingPackageSize[1], leadingPackageSize[2])}`;

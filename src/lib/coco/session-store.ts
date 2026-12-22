@@ -137,6 +137,7 @@ export async function listWebThreads(userId: string, communityId: string) {
     const { data, error } = await supabase.from('coco_sessions')
         .select('user_key,user_context,last_activity,expires_at,first_turn:conversation->0')
         .like('user_key', `web:${userId}:%`)
+        .eq('user_context->>community_id', communityId)
         .gt('expires_at', new Date().toISOString())
         .order('last_activity', { ascending: false })
         .limit(MAX_WEB_THREADS);
@@ -185,11 +186,12 @@ export async function updateWebThreadMeta(
     userId: string,
     threadId: string,
     patch: { title?: string; pinned?: boolean },
+    communityId: string,
 ): Promise<boolean> {
     const userKey = `web:${userId}:${threadId}`;
     const { data, error } = await supabase.from('coco_sessions')
         .select('user_context').eq('user_key', userKey).maybeSingle();
-    if (error || !data) return false;
+    if (error || !data || data.user_context?.community_id !== communityId) return false;
     const context = { ...(data.user_context || {}) } as SessionData['user_context'];
     if (patch.title !== undefined) {
         context.title = patch.title.replace(/\s+/g, ' ').trim().slice(0, 80) || DEFAULT_THREAD_TITLE;
@@ -198,12 +200,14 @@ export async function updateWebThreadMeta(
     if (patch.pinned !== undefined) context.pinned = patch.pinned;
     const expires_at = new Date(Date.now() + webRetentionDays(userKey, context.pinned) * 86_400_000).toISOString();
     const { error: updateError } = await supabase.from('coco_sessions')
-        .update({ user_context: context, expires_at }).eq('user_key', userKey);
+        .update({ user_context: context, expires_at }).eq('user_key', userKey)
+        .eq('user_context->>community_id', communityId);
     return !updateError;
 }
 
-export async function deleteWebThread(userId: string, threadId: string): Promise<boolean> {
+export async function deleteWebThread(userId: string, threadId: string, communityId: string): Promise<boolean> {
     const { error, count } = await supabase.from('coco_sessions')
-        .delete({ count: 'exact' }).eq('user_key', `web:${userId}:${threadId}`);
+        .delete({ count: 'exact' }).eq('user_key', `web:${userId}:${threadId}`)
+        .eq('user_context->>community_id', communityId);
     return !error && (count ?? 0) > 0;
 }
