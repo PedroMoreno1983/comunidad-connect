@@ -19,6 +19,7 @@ describe('compras domésticas por contenido y variante', () => {
     ['tallarines 400 g', 'Tallarín N°77 400 g'],
     ['choclo en grano 340 g', 'Choclos Wasil 340 g neto'],
     ['espirales 400 g', 'Espiral 400 g'],
+    ['pimentón rojo', 'Bandeja Pimentón Rojo 1 un'],
     ['carne molida 10% grasa 500 g', 'Carne molida vacuno 10% grasa 500 g'],
     ['agua mineral con gas 1500 ml', 'Agua mineral con gas 1,5 L'],
   ])('una sola presentación para %s', (input, name) => {
@@ -33,6 +34,8 @@ describe('compras domésticas por contenido y variante', () => {
   it.each([
     ['leche descremada 1 l', 'Leche descremada sin lactosa 1 L'],
     ['pimentón rojo', 'Semillas de Pimenton Rojo Brisol Huerto'],
+    ['pimentón rojo', 'Potholder & Hot Pad Ritz Terry, 100% algodón, pimentón rojo, paquete de 2'],
+    ['pimentón rojo', 'Guantes de cocina color pimentón rojo'],
     ['lechuga escarola', 'Lechuga escarola bandeja 2 un'],
     ['coliflor', 'Coliflor congelada 350 g'],
     ['queso gauda laminado 250 g', 'Queso gauda laminado sucedáneo 250 g'],

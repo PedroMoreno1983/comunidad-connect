@@ -353,6 +353,12 @@ export function productMatchScore(term: string, productName: string): number {
     if (FRESH_PRODUCE.has(firstTerm)
         && !produceIsProcessed(firstTerm, allTermWords)
         && produceIsProcessed(firstTerm, nameWords)) return -1;
+    // El color de un textil puede contener la frase completa «pimentón rojo».
+    // Para una hortaliza el nombre debe empezar por el producto o su envase.
+    if (firstTerm === 'pimenton' && firstPosition > 0
+        && !nameWords.slice(0, firstPosition).every(word => PACKAGE_PREFIXES.has(word))) return -1;
+    if (FRESH_PRODUCE.has(firstTerm)
+        && /\b(?:potholder|algodon|textil|mantel|estampado|silicona|plastico|ceramica|artificial|decorativ[oa])s?\b/.test(foldAccents(productName))) return -1;
     if (firstTerm === 'aji' && nameWords.some(word => ['aceituna', 'jalapeno', 'rellena'].includes(word))) return -1;
     if (termWords.length === 1) {
         const packagePrefixed = firstPosition > 0
