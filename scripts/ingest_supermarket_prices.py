@@ -53,12 +53,24 @@ def parse_terms(cli_terms: list[str]) -> list[str]:
     return terms[:20]
 
 
-def collect_snapshot(terms: list[str], limit: int) -> dict[str, Any]:
+def transient_error(detail: str | None) -> bool:
+    message = (detail or "").lower()
+    if any(code in message for code in ("403", "412", "429", "captcha")):
+        return False
+    return any(key in message for key in ("timed out", "timeout", "connection reset", "http error 502", "http error 503", "http error 504"))
+
+
+def collect_snapshot(terms: list[str], limit: int, category_fronts: bool = False) -> dict[str, Any]:
     started = time.time()
     products: list[dict[str, Any]] = []
     source_status: list[dict[str, Any]] = []
 
     lider_paused = False
+    # Unimarc cannot normalize search results. Scheduled runs use category pages.
+    scrapers = (scrape_santa_isabel, scrape_lider, scrape_acuenta, scrape_irurzun)
+    if not category_fronts:
+        scrapers += (scrape_unimarc,)
+    retry_budget = 8
     for query in terms:
         jumbo_payload = scrape_jumbo(query, limit)
         jumbo_products = jumbo_payload.get("products")
@@ -72,10 +84,14 @@ def collect_snapshot(terms: list[str], limit: int) -> dict[str, Any]:
             "count": len(normalized_jumbo),
         })
 
-        for scraper in (scrape_santa_isabel, scrape_lider, scrape_unimarc, scrape_acuenta, scrape_irurzun):
+        for scraper in scrapers:
             if scraper is scrape_lider and lider_paused:
                 continue
             scraped_products, status = scraper(query, limit)
+            if retry_budget and not scraped_products and status.status == "error" and transient_error(status.detail):
+                retry_budget -= 1
+                time.sleep(2)
+                scraped_products, status = scraper(query, limit)
             if scraper is scrape_lider and any(f"HTTP Error {code}" in (status.detail or "") for code in (403, 412, 429)):
                 lider_paused = True
             products.extend(asdict(product) for product in scraped_products)
@@ -87,6 +103,8 @@ def collect_snapshot(terms: list[str], limit: int) -> dict[str, Any]:
         "terms": terms,
         "products": products,
         "source_status": source_status,
+        "lider_paused": lider_paused,
+        "retries": 8 - retry_budget,
     }
 
 
@@ -142,10 +160,11 @@ def main() -> int:
     parser.add_argument("--limit", type=int, default=5, help="Maximum products per store and term.")
     parser.add_argument("--dry-run", action="store_true", help="Scrape without writing to Supabase.")
     parser.add_argument("--pretty", action="store_true")
+    parser.add_argument("--category-fronts", action="store_true", help="Unimarc and Tottus are refreshed separately.")
     args = parser.parse_args()
 
     terms = parse_terms(args.terms)
-    snapshot = collect_snapshot(terms, max(1, min(args.limit, 20)))
+    snapshot = collect_snapshot(terms, max(1, min(args.limit, 20)), args.category_fronts)
     ok_sources = sum(1 for source in snapshot["source_status"] if source.get("status") == "ok")
     summary: dict[str, Any] = {
         "fetched_at": snapshot["fetched_at"],
@@ -154,6 +173,12 @@ def main() -> int:
         "product_count": len(snapshot["products"]),
         "ok_sources": ok_sources,
         "source_count": len(snapshot["source_status"]),
+        "retries": snapshot["retries"],
+        "lider_paused": snapshot["lider_paused"],
+        "incomplete": [
+            {key: source.get(key) for key in ("store", "query", "status")}
+            for source in snapshot["source_status"] if source.get("status") != "ok"
+        ],
         "dry_run": args.dry_run,
     }
 
@@ -166,6 +191,9 @@ def main() -> int:
         summary["ingestion"] = persist_snapshot(snapshot)
 
     print(json.dumps(summary, ensure_ascii=False, indent=2 if args.pretty else None))
+    if not args.dry_run and (summary["incomplete"] or summary["ingestion"].get("status") != "completed"):
+        print("Incomplete price snapshot. Inspect incomplete sources and ingestion status.", file=sys.stderr)
+        return 2
     return 0
 
 

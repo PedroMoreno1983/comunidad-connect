@@ -11,6 +11,34 @@ import ingest_supermarket_prices as ingestion
 
 
 class LiderCurrentPricesTest(unittest.TestCase):
+    def test_retry_transient_error_not_access_denial(self):
+        def ok(query, limit):
+            return [], SourceStatus("Other", query, "ok")
+
+        with patch.object(ingestion, "scrape_jumbo", return_value={"status": "ok"}), patch.multiple(
+            ingestion, scrape_acuenta=ok, scrape_irurzun=ok, scrape_lider=ok
+        ), patch.object(ingestion, "scrape_unimarc") as unimarc, patch.object(ingestion.time, "sleep"), patch.object(
+            ingestion, "scrape_santa_isabel", side_effect=[
+                ([], SourceStatus("Santa Isabel", "arroz", "error", "HTTP Error 503")),
+                ([], SourceStatus("Santa Isabel", "arroz", "ok")),
+            ]
+        ) as santa:
+            result = ingestion.collect_snapshot(["arroz"], 5, category_fronts=True)
+        self.assertEqual(result["retries"], 1)
+        self.assertEqual(santa.call_count, 2)
+        unimarc.assert_not_called()
+        self.assertTrue(all(s["status"] == "ok" for s in result["source_status"]))
+        self.assertFalse(ingestion.transient_error("HTTP Error 429 timeout"))
+
+    def test_partial_snapshot_persists_valid_rows_but_signals_failure(self):
+        snapshot = {"terms": ["pera"], "products": [{}], "fetched_at": "2026-12-23T12:00:00Z",
+                    "source_status": [{"status": "ok"}], "elapsed_seconds": 1,
+                    "lider_paused": False, "retries": 0}
+        with patch.object(sys, "argv", ["ingest"]), patch.object(ingestion, "collect_snapshot", return_value=snapshot), \
+                patch.object(ingestion, "persist_snapshot", return_value={"status": "partial"}) as persist:
+            self.assertEqual(ingestion.main(), 2)
+            persist.assert_called_once_with(snapshot)
+
     def test_pauses_only_lider_after_rejection(self):
         def ok(query, limit):
             return [], SourceStatus("Other", query, "ok")

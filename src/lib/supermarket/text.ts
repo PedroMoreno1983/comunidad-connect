@@ -81,6 +81,14 @@ export function canonicalCatalogTerm(value: string): string {
     let normalized = normalizeBrandSpelling(foldAccents(value));
     if (/^cocas?$/.test(normalized)) return 'coca cola';
     normalized = normalized
+        .replace(/\btallarines\b/g, 'tallarin')
+        .replace(/\bleche\s+(?:sabor\s+(?:a\s+)?)?chocolatad[ao]\b/g, 'leche chocolate')
+        .replace(/\bchocolatad[ao]\b/g, 'chocolate')
+        .replace(/\bchoclos?\s+en\s+granos?\b/g, 'choclo')
+        .replace(/\batun\s+(?:en|al)\s+(?:agua|jugo natural)\b/g, 'atun agua')
+        .replace(/\b(?:frijoles|frejoles)\b/g, 'porotos')
+        .replace(/\b(?:fideos?\s+)?espirales\b/g, 'espiral')
+        .replace(/\btoallitas\s+humedas\b/g, 'toallas humedas')
         .replace(/^champanas?\b/, 'espumante')
         .replace(/\bdray\b/g, 'dry')
         .replace(/\byoghurts?\b/g, 'yogur')
@@ -188,7 +196,7 @@ const PACKAGE_PREFIXES = new Set([
 const FRESH_PRODUCE = new Set([
     'aji', 'ajo', 'apio', 'brocoli', 'cebolla', 'lechuga', 'limon', 'mandarina',
     'manzana', 'naranja', 'palta', 'papa', 'pepino', 'pera', 'pimenton', 'platano',
-    'repollo', 'tomate', 'zanahoria',
+    'repollo', 'tomate', 'zanahoria', 'coliflor', 'espinaca', 'zapallo',
 ]);
 
 const PROCESSED_PRODUCE_MARKERS = new Set([
@@ -196,7 +204,7 @@ const PROCESSED_PRODUCE_MARKERS = new Set([
     'congelado', 'conserva', 'crema', 'crispy', 'deshidratada', 'deshidratado',
     'duquesa', 'especia', 'frita', 'gajo', 'galleta', 'jugo', 'mermelada', 'paprika',
     'polvo', 'prefrita', 'pure', 'rellena', 'rodaja', 'sal', 'salsa', 'sabor',
-    'sazonador', 'snack', 'sopa', 'souffle', 'soufle', 'specia',
+    'sazonador', 'snack', 'sopa', 'souffle', 'soufle', 'specia', 'semilla', 'frito',
 ]);
 
 /** El páprika se vende como pimentón dulce, picante o ahumado, no como la verdura. */

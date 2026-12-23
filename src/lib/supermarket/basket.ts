@@ -1,4 +1,5 @@
 import { buildResilientPurchasePlan } from '@/lib/supermarket/purchasePlan';
+import { compatibleAttributes } from './attributes';
 import { productUrlForStore } from './productUrl';
 import { foldAccents, matchAnchor, productIntent, productMatchScore, significantWords } from '@/lib/supermarket/text';
 import type {
@@ -65,7 +66,7 @@ function inferredCountPackUnits(name: string, requestedTerm: string): number {
   // "12 huevos" means twelve units, not twelve trays. Keep this inference
   // narrow when the product name does not explicitly declare a pack, so
   // "2 arroz" still means two products, not units inside a package.
-  if (!/\b(?:huevos?|marraquetas?)\b/.test(normalizedTerm)) return 1;
+  if (!/\b(?:huevos?|marraquetas?|servilletas?|toall(?:as|itas) humedas|vienesas?|salchichas?)\b/.test(normalizedTerm)) return 1;
   if (/\bdocena\b/.test(normalizedName)) return 12;
   const match = normalizedName.match(/\b(\d{1,3})\s*(?:un\.?|unidades?|uds?)\b/);
   return match ? Math.max(1, Number(match[1])) : 1;
@@ -176,10 +177,11 @@ export function isProductSuitableForRequest(
   // 21-11-2026 (prueba de punta a punta): para "leche entera" elegía una sin
   // lactosa y para "papel higiénico 12 rollos" un paquete de 4. Una variante que
   // la lista no pidió es otro producto; un conteo explícito tiene que calzar.
-  if (!options.allowVariants && hasUnrequestedVariant(normalizedTerm, normalizedName)) return false;
-  const requestedCount = normalizedTerm.match(/\b(\d{1,3})\s*(?:rollos?|unidades|un|uds?)\b/);
+  if (!options.allowVariants && (hasUnrequestedVariant(normalizedTerm, normalizedName)
+    || !compatibleAttributes(normalizedTerm, normalizedName))) return false;
+  const requestedCount = normalizedTerm.match(/\b(\d{1,3})\s*(?:rollos?|unidades?|un|uds?|bolsitas?)\b/);
   if (requestedCount) {
-    const actualCount = normalizedName.match(/\b(\d{1,3})\s*(?:rollos?|unidades|un|uds?)\b/)
+    const actualCount = normalizedName.match(/\b(\d{1,3})\s*(?:rollos?|unidades?|un|uds?|bolsitas?)\b/)
       ?? normalizedName.match(/\bx\s*(\d{1,3})\b/);
     if (!actualCount || Number(actualCount[1]) !== Number(requestedCount[1])) return false;
   }
@@ -512,7 +514,8 @@ export function buildSupermarketCandidate(
   const listPrice = asNumber(row.list_price);
   const productUrl = productUrlForStore(row.store, row.product_url, row.sku);
   const imageUrl = asString(row.image_url);
-  const packUnits = Math.max(
+  // Si el término ya fija el contenido de la caja, la cantidad cuenta cajas.
+  const packUnits = /\b\d+\s*(?:unidades?|un|uds?|bolsitas?|rollos?)\b/i.test(requestedTerm) ? 1 : Math.max(
     1,
     Math.round(asNumber(row.pack_units) || 1),
     inferredCountPackUnits(asString(row.name), requestedTerm),

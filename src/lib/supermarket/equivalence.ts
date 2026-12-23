@@ -1,3 +1,4 @@
+import { compatibleAttributes } from './attributes';
 import { foldAccents, matchesMilkVariant, matchAnchor, matchesRequestedGrade, significantWords } from '@/lib/supermarket/text';
 import { parseGroupShoppingList } from '@/lib/supermarket/groupDomain';
 import { productMeasurementInBaseUnits } from './basket';
@@ -53,6 +54,7 @@ export function comparableProduct(
 ): 'same_brand' | 'equivalent' | null {
   if (!matchesRequestedGrade(source.name, candidate.name)) return null;
   if (!matchesMilkVariant(source.name, candidate.name)) return null;
+  if (!compatibleAttributes(source.name, candidate.name) || !compatibleAttributes(candidate.name, source.name)) return null;
   if (matchAnchor(comparisonTerm(source)) !== matchAnchor(comparisonTerm(candidate))) return null;
   const sourceMeasure = measurement(source.name);
   const candidateMeasure = measurement(candidate.name);

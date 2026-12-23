@@ -84,7 +84,8 @@ describe('fetchBatchSupermarketRows', () => {
     const terms = Array.from({ length: 100 }, (_, index) => `producto ${index + 1}`);
     const result = await fetchBatchSupermarketRows(terms, '2026-07-20T00:00:00Z');
 
-    expect(state.batches.map(batch => batch.length)).toEqual([25, 25, 25, 25]);
+    expect(state.batches.map(batch => batch.length)).toEqual(Array(10).fill(10));
+    expect(state.batches.flat().map(query => query.term)).toEqual(terms);
     expect(Object.keys(result || {})).toHaveLength(100);
     expect(result?.['producto 100'][0]).toMatchObject({
       requested_term: 'producto 100',

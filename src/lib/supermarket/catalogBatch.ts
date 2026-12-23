@@ -13,7 +13,8 @@ import {
 } from '@/lib/supermarket/text';
 import type { SupermarketMeasurementUnit } from '@/lib/types';
 
-const QUERY_CHUNK_SIZE = 25;
+// Evita que una lista larga agote el tiempo de una sola consulta agrupada.
+const QUERY_CHUNK_SIZE = 10;
 const CANDIDATES_PER_STORE = 12;
 
 function asRecord(value: unknown): Record<string, unknown> | null {

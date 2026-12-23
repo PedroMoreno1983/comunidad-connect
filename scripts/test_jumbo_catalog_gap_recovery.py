@@ -168,6 +168,22 @@ class JumboGapRecoveryTests(unittest.TestCase):
         self.assertEqual(len(products), 20)
         self.assertIn(full_catalog.JUMBO_GAP_RETRY_DELAYS_MS[0], page.waits)
 
+    def test_reads_late_render_before_discarding_two_pages(self) -> None:
+        site = FakeSite(last_page=5, total=20, script={2: [None], 3: [None]})
+        original = FakePage.wait_for_timeout
+
+        def render_late(page, delay):
+            original(page, delay)
+            if page.current_page in (2, 3) and delay == 1500:
+                page.html = render(page_products(page.current_page), 20, 5)
+
+        with patch.object(FakePage, "wait_for_timeout", render_late):
+            products, _, error = run(site)
+        self.assertIsNone(error)
+        self.assertEqual(len(products), 20)
+        self.assertEqual(site.loads[2], 1)
+        self.assertEqual(site.loads[3], 1)
+
     def test_permanently_empty_middle_page_still_raises_coverage_warning(self) -> None:
         site = FakeSite(last_page=5, total=20, script={3: [None]})
 

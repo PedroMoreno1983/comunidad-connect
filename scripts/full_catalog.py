@@ -1578,12 +1578,17 @@ def crawl_jumbo(max_pages: int | None = None) -> Iterator[Product]:
                     jumbo_category_page_url(category, page_number), category
                 )
                 signature = tuple(product_key(product) for product in products)
+                # Read late PLP responses before navigation clears the captured payloads.
+                if not products or (seen_signatures and signature in seen_signatures):
+                    page.wait_for_timeout(1_500 * (attempt + 1))
+                    products, total = current_catalog_page(category)
+                    signature = tuple(product_key(product) for product in products)
                 if products and (seen_signatures is None or signature not in seen_signatures):
                     if len(products) > len(best_products):
                         best_products, best_total = products, total
                     if page_size is None or len(products) >= page_size:
                         return products, total
-                if attempt < 2:
+                if products and attempt < 2 and (not seen_signatures or signature not in seen_signatures):
                     page.wait_for_timeout(1_500 * (attempt + 1))
             return (best_products, best_total) if best_products else (products, total)
 

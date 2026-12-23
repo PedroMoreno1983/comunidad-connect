@@ -157,6 +157,13 @@ export function parseGroupShoppingList(value: string, preservePackageSize = fals
       quantity = Math.round(quantity * (unit === 'kg' || unit === 'l' ? 1000 : 1));
       unit = unit === 'kg' ? 'g' : unit === 'l' ? 'ml' : unit;
     }
+    // El número de piezas describe el contenido. Una caja o paquete explícito
+    // conserva su propio multiplicador, aun si trae varias unidades.
+    if (!unit && !leadingPackage && quantity > 1
+      && /^(?:servilletas?|toall(?:as|itas)\s+h[uú]medas|vienesas?|salchichas?)$/i.test(rawTerm.trim())) {
+      rawTerm = rawTerm.trim() + ' ' + quantity + ' un';
+      quantity = 1;
+    }
     const term = normalizeTerm(rawTerm);
     const existing = consolidated.get(term);
     const effectiveUnit = existing?.unit ?? unit;

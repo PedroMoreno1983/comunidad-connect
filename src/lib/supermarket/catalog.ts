@@ -11,7 +11,6 @@ import { fetchBatchSupermarketRows } from '@/lib/supermarket/catalogBatch';
 import {
   FRESH_PRICE_AGE_MS,
   LIVE_GAP_STORES,
-  STALE_PRICE_AGE_MS,
   liveGapSearchPairs,
   mergeMissingStoreRows,
   storesWithHits,
@@ -188,7 +187,7 @@ async function fillLiveGaps(
       store as typeof LIVE_GAP_STORES[number],
       term,
       { pages: store === 'Jumbo' ? 2 : 1 },
-    );
+    ).catch(() => []);
     return {
       term,
       rows: scoreRows(
@@ -274,7 +273,6 @@ export async function comparePersistedSupermarkets(
   { freshOnly = false }: { freshOnly?: boolean } = {},
 ) {
   const freshCutoff = new Date(Date.now() - FRESH_PRICE_AGE_MS).toISOString();
-  const staleCutoff = new Date(Date.now() - STALE_PRICE_AGE_MS).toISOString();
   const supabaseAdmin = getSupabaseAdmin();
   const freshBatch = await fetchBatchSupermarketRows(terms, freshCutoff, requestedUnits);
   let rowsByTerm: Record<string, Record<string, unknown>[]> = freshBatch
@@ -287,17 +285,13 @@ export async function comparePersistedSupermarkets(
   // Usa solo la ventana reciente de la base y deja lo incompleto al comparador.
   const gapTerms = freshOnly ? [] : termsMissingAnyStore(rowsByTerm, terms);
   if (gapTerms.length > 0) {
-    const staleBatch = await fetchBatchSupermarketRows(gapTerms, staleCutoff, requestedUnits);
-    if (staleBatch) {
-      rowsByTerm = mergeMissingStoreRows(rowsByTerm, staleBatch);
-    }
-    const stillMissing = termsMissingAnyStore(rowsByTerm, gapTerms);
-    if (stillMissing.length > 0) {
-      const ilikeFills = Object.fromEntries(await Promise.all(stillMissing.map(async term => {
+    // El respaldo por nombre tampoco debe volver a cotizar precios vencidos.
+    for (let offset = 0; offset < gapTerms.length; offset += 5) {
+      const ilikeFills = Object.fromEntries(await Promise.all(gapTerms.slice(offset, offset + 5).map(async term => {
         const missingStores = SUPERMARKET_STORES.filter(
           store => !storesWithHits(rowsByTerm[term] || []).has(store),
         );
-        return [term, await ilikeTermRows(term, staleCutoff, requestedUnits[term], missingStores)] as const;
+        return [term, await ilikeTermRows(term, freshCutoff, requestedUnits[term], missingStores)] as const;
       })));
       rowsByTerm = mergeMissingStoreRows(rowsByTerm, ilikeFills);
     }
@@ -305,7 +299,7 @@ export async function comparePersistedSupermarkets(
 
   // Mismo GTIN en otras cadenas antes de salir a buscar en vivo: el nombre de
   // Lider o aCuenta no calza con el de Santa Isabel, pero el código sí.
-  rowsByTerm = await attachSameProductRows(rowsByTerm, terms, freshOnly ? freshCutoff : staleCutoff, PRODUCT_COLUMNS);
+  rowsByTerm = await attachSameProductRows(rowsByTerm, terms, freshCutoff, PRODUCT_COLUMNS);
   if (!freshOnly && termsMissingAnyStore(rowsByTerm, terms).length > 0) {
     rowsByTerm = await fillLiveGaps(rowsByTerm, terms, requestedUnits);
   }
