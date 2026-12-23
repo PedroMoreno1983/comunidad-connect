@@ -7,7 +7,7 @@ export function referenceOnly(item: SupermarketSearchCandidate) {
 }
 
 const date = new Intl.DateTimeFormat('es-CL', { timeZone: 'America/Santiago', dateStyle: 'short' });
-export function observedDate(item: SupermarketSearchCandidate) {
+export function observedDate(item: Pick<SupermarketSearchCandidate, 'fetchedAt'>) {
   const seen = Date.parse(item.fetchedAt || '');
   return Number.isFinite(seen) ? date.format(seen) : 'sin fecha';
 }

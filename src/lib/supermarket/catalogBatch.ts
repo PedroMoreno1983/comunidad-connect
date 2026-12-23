@@ -1,4 +1,5 @@
 import 'server-only';
+import { withCatalogFacts } from './catalogFacts';
 
 import { getSupabaseAdmin } from '@/lib/supabase/supabaseAdmin';
 import { isProductSuitableForRequest } from '@/lib/supermarket/basket';
@@ -109,6 +110,7 @@ export async function fetchBatchSupermarketRows(
     const queryTerm = catalogQueryTerm(term);
     const scored = collected
       .filter(row => row.requested_term === term || row.requested_term === queryTerm)
+      .map(withCatalogFacts)
       .map((row): Record<string, unknown> & { match_relevance: number } => ({
         ...row,
         match_relevance: productMatchScore(term, String(row.name || '')),

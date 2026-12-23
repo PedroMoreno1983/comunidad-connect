@@ -322,6 +322,7 @@ export interface SupermarketSearchResponse {
   foundCount: number;
   missingTerms: string[];
   alternativesByTerm?: Record<string, SupermarketSearchCandidate[]>;
+  referencesByTerm?: Record<string, ReturnType<typeof import('../supermarket/catalogFacts').catalogReferences>>;
   requestedItems?: SupermarketRequestedItem[];
   basketComparison?: SupermarketBasketSummary[];
   basketOptions?: SupermarketBasketCandidate[];

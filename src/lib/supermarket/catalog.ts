@@ -1,4 +1,5 @@
 import 'server-only';
+import { catalogReferences, referenceSkus, withCatalogFacts } from './catalogFacts';
 
 import {
   buildBasketComparison,
@@ -64,6 +65,7 @@ function scoreRows(
   requestedUnit: SupermarketMeasurementUnit | undefined,
 ): Record<string, unknown>[] {
   const scored = rows
+    .map(withCatalogFacts)
     .map((row): Record<string, unknown> & { match_relevance: number } => ({
       ...row,
       match_relevance: productMatchScore(term, String(row.name || '')),
@@ -176,6 +178,7 @@ async function fillLiveGaps(
   rowsByTerm: Record<string, Record<string, unknown>[]>,
   terms: string[],
   requestedUnits: Record<string, SupermarketMeasurementUnit | undefined>,
+  referenceRows: Record<string, unknown>[],
 ): Promise<Record<string, Record<string, unknown>[]>> {
   const pairs = liveGapSearchPairs(rowsByTerm, terms, LIVE_GAP_STORES, 12);
   if (pairs.length === 0) return rowsByTerm;
@@ -188,14 +191,9 @@ async function fillLiveGaps(
       term,
       { pages: store === 'Jumbo' ? 2 : 1 },
     ).catch(() => []);
-    return {
-      term,
-      rows: scoreRows(
-        items.filter(item => item.store === store).map(item => liveItemToRow({ ...item, query: term })),
-        term,
-        requestedUnits[term],
-      ),
-    };
+    const candidates = items.filter(item => item.store === store).map(item => liveItemToRow({ ...item, query: term }));
+    if (referenceSkus([term]).length) referenceRows.push(...candidates);
+    return { term, rows: scoreRows(candidates, term, requestedUnits[term]) };
   }));
   const extras: Record<string, Record<string, unknown>[]> = {};
   for (const hit of hits) {
@@ -300,8 +298,9 @@ export async function comparePersistedSupermarkets(
   // Mismo GTIN en otras cadenas antes de salir a buscar en vivo: el nombre de
   // Lider o aCuenta no calza con el de Santa Isabel, pero el código sí.
   rowsByTerm = await attachSameProductRows(rowsByTerm, terms, freshCutoff, PRODUCT_COLUMNS);
+  const liveReferences: Record<string, unknown>[] = [];
   if (!freshOnly && termsMissingAnyStore(rowsByTerm, terms).length > 0) {
-    rowsByTerm = await fillLiveGaps(rowsByTerm, terms, requestedUnits);
+    rowsByTerm = await fillLiveGaps(rowsByTerm, terms, requestedUnits, liveReferences);
   }
 
   const supplementalPackEntries = await Promise.all(terms
@@ -371,7 +370,18 @@ export async function comparePersistedSupermarkets(
     return [term, visibleAlternatives] as const;
   }));
 
-  return { ...comparison, alternativesByTerm };
+  const skus = freshOnly ? [] : referenceSkus(terms);
+  const referencesByTerm: Record<string, ReturnType<typeof catalogReferences>> = {};
+  if (skus.length) {
+    const { data } = await supabaseAdmin.from('supermarket_products')
+      .select('store,sku,name,price,in_stock,last_seen_at').in('sku', skus)
+      .eq('in_stock', true).gte('last_seen_at', freshCutoff);
+    const refs = [...liveReferences, ...normalizeRows(data)];
+    for (const term of terms) {
+      referencesByTerm[term] = catalogReferences(term, refs, requestedQuantities[term] || 1);
+    }
+  }
+  return { ...comparison, alternativesByTerm, referencesByTerm };
 }
 
 export async function searchPersistedSupermarkets(terms: string[]) {

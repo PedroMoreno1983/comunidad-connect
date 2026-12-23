@@ -151,6 +151,11 @@ export function parseGroupShoppingList(value: string, preservePackageSize = fals
     } else if (trailingQuantity && !/\bgrado\s+\d+$/i.test(entry)) {
       quantity = Number(trailingQuantity[2]);
       rawTerm = trailingQuantity[1];
+      if (preservePackageSize && /\d+\s*(?:unidades?|un|uds?)$/i.test(entry)
+        && /^(?:pilas?|pa[nñ]ales|bolsas|pan\b|tortillas|huevos|ajo\b|choclo\b|esponjas|pa[nñ]os|cepillos?|m[aá]quinas|f[oó]sforos|toallas|protectores|cotonitos|pa[nñ]uelos|empanadas|masa\b|barras|caf[eé]\b)/i.test(rawTerm)) {
+        rawTerm += ' ' + quantity + ' un';
+        quantity = 1;
+      }
     }
 
     if (unit && !Number.isInteger(quantity)) {

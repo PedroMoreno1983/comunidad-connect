@@ -182,6 +182,7 @@ export function isProductSuitableForRequest(
   const requestedCount = normalizedTerm.match(/\b(\d{1,3})\s*(?:rollos?|unidades?|un|uds?|bolsitas?)\b/);
   if (requestedCount) {
     const actualCount = normalizedName.match(/\b(\d{1,3})\s*(?:rollos?|unidades?|un|uds?|bolsitas?)\b/)
+      ?? (family === 'fosforo' ? normalizedName.match(/\b(\d{1,3})\s*cajas?\b/) : null)
       ?? normalizedName.match(/\bx\s*(\d{1,3})\b/);
     if (!actualCount || Number(actualCount[1]) !== Number(requestedCount[1])) return false;
   }

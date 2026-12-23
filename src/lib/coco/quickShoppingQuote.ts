@@ -82,7 +82,12 @@ export async function quoteLatestSavedShoppingList(
                 return '- ' + i.store + ' · ' + i.name + ' · ' + i.quantity + ' × ' + money(i.price)
                     + ' → ' + money(i.lineTotal) + promo + ' (' + when + ')' + manual
                     + (paper ? ' · ' + paper.note : '');
-            }), missing.length && 'Sin coincidencia confirmada en ' + missing.join(', ')].filter(Boolean).join('\n');
+            }), missing.length && 'Sin coincidencia confirmada en ' + missing.join(', '),
+            ...(comparison.referencesByTerm?.[term] ?? []).filter(r => missing.includes(r.store)).map(r =>
+                'Fuera del total · ' + r.store + ' · ' + r.name + ' (' + r.reason + ') · '
+                + (r.byWeight ? r.count + ' × ' + money(r.price) + ' = ' : 'precio del envase ')
+                + money(r.amount) + ' (' + observedDate(r) + ')'),
+            ].filter(Boolean).join('\n');
         });
         const totals = baskets.map(basket => {
             if (!basket.items.length) return '- ' + basket.store + ' · Sin productos confirmados';

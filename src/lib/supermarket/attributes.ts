@@ -51,6 +51,20 @@ function fat(value: string): number | undefined {
 export function compatibleAttributes(request: string, product: string, byWeight = false, brand = ''): boolean {
   const term = foldAccents(request);
   const name = foldAccents(product);
+  if (/^(?:pina|sandia|melon|mango|repollo|zapallo italiano|berenjena|acelga|frutilla|choclo|menta)\b/.test(term)
+    && !/\b(?:congelad\w*|grano|trozos?|rodajas?|picad\w*|ensalada|jugo|deshidratad\w*)\b/.test(term)
+    && /\b(?:agua|refresco|sabor|congelad\w*|minuto verde|frutos del maipo|ensalada|hamburguesa|asadas?|trozos?|trocitos|picad\w*|chocolate|mentas|jarabe|jugo)\b/.test(name)) return false;
+  if (/^(?:perejil|albahaca|romero|ciboulette)$/.test(term)
+    && /\b(?:sobre|deshidratad[oa]|gourmet|seco|seca|display|polvo|molido)\b/.test(name)) return false;
+  if (/^pilas?\b/.test(term) && /\baaa?\b/.test(term)
+    && term.match(/\baaa?\b/)?.[0] !== name.match(/\baaa?\b/)?.[0]) return false;
+  if (/^panal(?:es)?\b/.test(term)) {
+    const size = /\btalla\s+([a-z]{1,4})\b/.exec(term)?.[1];
+    if (size && size !== /\btalla\s+([a-z]{1,4})\b/.exec(name)?.[1]) return false;
+    if (/\badultos?\b/.test(term) !== /\badultos?\b/.test(name)) return false;
+  }
+  const metres = (s: string) => /\b(\d+(?:[.,]\d+)?)\s*(?:m|mts?|metros?)\b/.exec(s)?.[1]?.replace(',', '.');
+  if (metres(term) && Number(metres(name)) !== Number(metres(term))) return false;
   if (/\b(?:shampoo|champu|acondicionador)\b/.test(term)
     && !childHairCare(term) && childHairCare(name + ' ' + foldAccents(brand))) return false;
   if (/\b(?:molida|molido|carne|hamburguesas?)\b/.test(term)) {

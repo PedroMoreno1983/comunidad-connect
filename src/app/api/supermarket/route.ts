@@ -168,6 +168,7 @@ export async function POST(req: NextRequest) {
           missingTerms,
           requestedItems,
           alternativesByTerm: comparison.alternativesByTerm,
+          referencesByTerm: comparison.referencesByTerm,
           basketComparison: comparison.comparisons.map(basket => ({
             store: basket.store,
             subtotal: basket.subtotal,

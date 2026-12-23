@@ -47,6 +47,7 @@ import type {
   ShoppingTermSuggestion,
   SupermarketBasketCandidate,
   SupermarketHistoryResponse,
+  SupermarketSearchResponse,
   SupermarketComparisonSource,
   SupermarketRequestedItem,
   SupermarketSealAlternative,
@@ -142,6 +143,7 @@ export default function SupermarketPage() {
   const [requestedItems, setRequestedItems] = useState<SupermarketRequestedItem[]>([]);
   const [basketOptions, setBasketOptions] = useState<SupermarketBasketCandidate[]>([]);
   const [productOptions, setProductOptions] = useState<Record<string, SupermarketSearchCandidate[]>>({});
+  const [references, setReferences] = useState<SupermarketSearchResponse['referencesByTerm']>({});
   const [editingTerm, setEditingTerm] = useState<string | null>(null);
   const [editedTerm, setEditedTerm] = useState('');
   const [sources, setSources] = useState<SupermarketComparisonSource[]>([]);
@@ -172,6 +174,7 @@ export default function SupermarketPage() {
     setDecisionRefresh('idle');
     setBasketOptions([]);
     setProductOptions({});
+    setReferences({});
     setList([]);
     setCompared(false);
     setSelectedStore(null);
@@ -400,6 +403,7 @@ export default function SupermarketPage() {
       setRequestedItems(nextRequested);
       setBasketOptions(nextOptions);
       setProductOptions(data.alternativesByTerm ?? {});
+      setReferences(data.referencesByTerm ?? {});
       setSources(data.sources ?? []);
       setCompared(true);
       setSelectedStore(nextOptions.find(basket => basket.coveredCount > 0)?.store ?? null);
@@ -1022,6 +1026,11 @@ export default function SupermarketPage() {
                   </div>
                 ))}
                 {missing.length > 0 && <p className="mt-2 text-xs cc-text-secondary">Sin coincidencia confirmada en {missing.join(', ')}</p>}
+                {references?.[term]?.filter(r => missing.includes(r.store)).map(r => (
+                  <p key={r.store} className="mt-2 text-xs cc-text-secondary">
+                    Fuera del total · {r.store} · {r.name} ({r.reason}) · {r.byWeight ? r.count + ' × ' + money(r.price) + ' = ' : 'precio del envase '}{money(r.amount)} ({observedDate(r)})
+                  </p>
+                ))}
               </details>
             );
           })}
@@ -1048,6 +1057,7 @@ export default function SupermarketPage() {
               // canasta anterior. No toca ningún carro remoto ni confirma compras.
               setBasketOptions(baskets);
               setProductOptions(data.alternativesByTerm ?? {});
+              setReferences(data.referencesByTerm ?? {});
               setSources(data.sources);
               setSelectedStore(data.recommendedStore ?? baskets.find(option => option.coveredCount > 0)?.store ?? null);
               setList(data.items);
