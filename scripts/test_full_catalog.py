@@ -760,6 +760,73 @@ class FullCatalogParserTests(unittest.TestCase):
                 full_catalog.fetch_text(url)
             request.assert_called_once()
 
+    def test_lider_window_resumes_only_after_confirmation(self) -> None:
+        root = "https://super.lider.cl/browse/despensa/1"
+        def page(n):
+            return self._lider_browse_html([self._lider_item(f"{n:014d}")], max_page=2, aggregated=4)
+
+        with TemporaryDirectory() as temp, patch("full_catalog.time.sleep") as sleep:
+            path = Path(temp) / "queue.json"
+            original = json.dumps({root: {"seen": 100, "attempt": 1}})
+            path.write_text(original)
+            pending = Path(str(path) + ".next")
+            with patch("full_catalog.fetch_text", side_effect=[page(1), page(2)]) as fetch:
+                with self.assertRaisesRegex(CatalogCoverageWarning, "continuation"):
+                    list(full_catalog.crawl_lider_window(root, path, 7, 2))
+                self.assertEqual(fetch.call_count, 2)
+                sleep.assert_called_once_with(7)
+            self.assertEqual(path.read_text(), original)
+            pending.replace(path)
+            with patch("full_catalog.fetch_text", side_effect=[page(4), RuntimeError("HTTP 412")]) as fetch:
+                with self.assertRaisesRegex(CatalogCoverageWarning, "interrupted price_high page 2"):
+                    list(full_catalog.crawl_lider_window(root, path, 7, 23))
+                self.assertEqual(fetch.call_count, 2)
+                self.assertIn("price_high&page=1", fetch.call_args_list[0].args[0])
+            pending.replace(path)
+            with patch("full_catalog.fetch_text", return_value=page(3)) as fetch:
+                with self.assertRaisesRegex(CatalogCoverageWarning, "covered .*4/4"):
+                    list(full_catalog.crawl_lider_window(root, path, 7, 23))
+                fetch.assert_called_once_with(root + "?sort=price_high&page=2")
+                self.assertNotIn("cursor", json.loads(pending.read_text())[root])
+
+    def test_lider_window_caps_requests_and_preserves_empty_results(self) -> None:
+        root = "https://super.lider.cl/browse/despensa/1"
+        with TemporaryDirectory() as temp, patch("full_catalog.time.sleep"):
+            path = Path(temp) / "queue.json"
+            path.write_text(json.dumps({root: {"seen": 100, "attempt": 1}}))
+            pages = [self._lider_browse_html([self._lider_item(f"{n:014d}")], max_page=50, aggregated=90)
+                     for n in range(1, 24)]
+            with patch("full_catalog.fetch_text", side_effect=pages) as fetch:
+                with self.assertRaisesRegex(CatalogCoverageWarning, "continuation"):
+                    list(full_catalog.crawl_lider_window(root, path, 7, 99))
+                self.assertEqual(fetch.call_count, 23)
+            pending = Path(str(path) + ".next")
+            self.assertEqual(json.loads(pending.read_text())[root]["cursor"]["page"], 24)
+            with patch("full_catalog.fetch_text", return_value=self._lider_browse_html([])) as fetch:
+                with self.assertRaisesRegex(CatalogCoverageWarning, "interrupted .*empty"):
+                    list(full_catalog.crawl_lider_window(root, path, 7, 23))
+                fetch.assert_called_once()
+
+    def test_rotation_persists_only_confirmed_pages_without_reconciling(self) -> None:
+        root = "https://super.lider.cl/browse/despensa/1"
+        page = self._lider_browse_html([self._lider_item("00780000000001")], max_page=3, aggregated=3)
+        with TemporaryDirectory() as temp, patch("full_catalog.time.sleep"), patch(
+            "full_catalog.fetch_text", side_effect=[page, page]
+        ) as fetch, patch.object(ingest, "persist_batch", return_value={"product_count": 1}), patch.object(
+            ingest, "catalog_count", return_value=100
+        ):
+            path = Path(temp) / "queue.json"
+            path.write_text(json.dumps({root: {"seen": int(full_catalog.time.time()), "attempt": 0}}))
+            with patch.dict(full_catalog.os.environ, {
+                "LIDER_ROTATION_STATE": str(path), "LIDER_DEPARTMENTS_PER_RUN": "1", "LIDER_WINDOW_PAGES": "23",
+            }, clear=True):
+                result = ingest.crawl_store("lider", 50, None, False)
+            self.assertTrue(result["reconciliation_skipped"])
+            self.assertEqual(result["persisted_count"], 1)
+            self.assertIn("interrupted price_low page 2: repeated", result["warning"])
+            self.assertEqual(fetch.call_count, 2)
+            self.assertEqual(json.loads(Path(str(path) + ".next").read_text())[root]["cursor"]["page"], 2)
+
     def test_lider_smoke_reads_one_cached_department_without_changing_queue(self) -> None:
         roots = ["https://super.lider.cl/browse/d" + str(i) + "/" + str(i) for i in (1, 2)]
         page = self._lider_browse_html([self._lider_item("00780000000001")], max_page=1, aggregated=9)

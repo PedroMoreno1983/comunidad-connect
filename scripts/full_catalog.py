@@ -82,9 +82,8 @@ def lider_rotation_settings() -> tuple[int | None, float]:
     """Rotación de Lider (20-11-2026): departamentos por corrida y pausa entre páginas.
 
     Lider corta con HTTP 412 tras ~50 páginas seguidas. En vez de forzarlo, el
-    job de rotación recorre pocos departamentos por corrida, cada 6 horas, con
-    pausa larga: el catálogo completo se renueva en ~3 días y nunca se le pide
-    más de lo que acepta. Sin LIDER_DEPARTMENTS_PER_RUN se recorre todo.
+    job de rotación limita las páginas por turno y conserva el avance.
+    Sin LIDER_DEPARTMENTS_PER_RUN se recorre todo.
     """
     raw = os.environ.get("LIDER_DEPARTMENTS_PER_RUN", "").strip()
     per_run = int(raw) if raw.isdigit() and int(raw) > 0 else None
@@ -1891,12 +1890,82 @@ def lider_next_roots(state_path: Path | None, per_run: int | None) -> list[str]:
         return list(roots)
     if not state_path:
         return lider_rotation_slice(list(roots), per_run)
-    chosen = sorted(roots, key=lambda url: (roots[url]["attempt"], url))[:per_run]
+    # Una continuación normal tiene prioridad. Tras un rechazo o varios
+    # turnos seguidos, volver al orden de la cola para no bloquear otras áreas.
+    chosen = sorted(roots, key=lambda url: (
+        not roots[url].get("continue_once"), roots[url]["attempt"], url
+    ))[:per_run]
     for url in chosen:
         roots[url]["attempt"] = now
     state_path.write_text(json.dumps(roots), encoding="utf8")
     print(f"[lider] turno de {len(roots)} departamentos: {chosen}", file=sys.stderr)
     return chosen
+
+
+def crawl_lider_window(root: str, state_path: Path, delay: float, limit: int) -> Iterator[Product]:
+    """El workflow promueve .next sólo después de persistir todo el lote."""
+    state = json.loads(state_path.read_text(encoding="utf8"))
+    entry = state[root]
+    priority = entry.pop("continue_once", False)
+    cursor = entry.pop("cursor", {})
+    # Las posiciones antiguas dejan de ser fiables cuando cambia el catálogo.
+    started = int(time.time())
+    if started - cursor.get("start", 0) > 72 * 3600:
+        cursor = {}
+    sort_index = cursor.get("sort", 0)
+    number = cursor.get("page", 1)
+    last = cursor.get("last", LIDER_BROWSE_PAGE_CAP)
+    advertised = cursor.get("total", 0)
+    observed = set(cursor.get("skus", []))
+    emitted: set[str] = set()
+    signatures: set[tuple[str, ...]] = set()
+    refs: dict[str, dict[str, str]] = {}
+    refs_file = os.getenv("LIDER_CART_REFS")
+    reason = "continuation"
+    for index in range(min(23, max(1, limit))):
+        if index:
+            time.sleep(max(4.0, delay))
+        sort = LIDER_BROWSE_SORTS[sort_index]
+        try:
+            content = fetch_text(f"{root}?sort={sort}&page={number}")
+        except RuntimeError as exc:
+            reason = f"interrupted {sort} page {number}: {exc}"
+            break
+        products, maximum, total = parse_lider_browse_products(content, cart_refs=refs)
+        if not products:
+            reason = f"interrupted {sort} page {number}: empty"
+            break
+        signature = tuple(sorted(product.sku or "" for product in products))
+        if signature in signatures:
+            reason = f"interrupted {sort} page {number}: repeated"
+            break
+        signatures.add(signature)
+        if maximum:
+            last = min(maximum, LIDER_BROWSE_PAGE_CAP)
+        advertised = max(advertised, total)
+        promos = parse_lider_browse_promotions(content)
+        for product in products:
+            sku = product.sku or ""
+            observed.add(sku)
+            if sku not in emitted:
+                emitted.add(sku)
+                yield with_lider_promotion(product, promos)
+        number += 1
+        if number > last or (advertised and len(observed) >= advertised):
+            if sort_index == 0 and (not advertised or len(observed) < advertised):
+                sort_index, number, last = 1, 1, LIDER_BROWSE_PAGE_CAP
+                signatures.clear()
+            else:
+                reason = "covered" if advertised and len(observed) >= advertised * LIDER_DEPARTMENT_MIN_COVERAGE else "incomplete"
+                break
+    if refs_file and refs:
+        Path(refs_file).write_text(json.dumps(refs), encoding="utf8")
+    if reason == "continuation" or reason.startswith("interrupted"):
+        entry["cursor"] = {"sort": sort_index, "page": number, "last": last, "total": advertised,
+                           "start": cursor.get("start", started), "skus": sorted(observed)}
+        entry["continue_once"] = not priority and bool(emitted)
+    Path(str(state_path) + ".next").write_text(json.dumps(state), encoding="utf8")
+    raise CatalogCoverageWarning(f"Lider rotation: {root} {reason} ({len(observed)}/{advertised})")
 
 
 def crawl_lider(max_pages: int | None = None) -> Iterator[Product]:
@@ -1917,6 +1986,10 @@ def crawl_lider(max_pages: int | None = None) -> Iterator[Product]:
         print(f"[lider] muestra de un departamento: {roots}", file=sys.stderr)
     else:
         roots = lider_next_roots(Path(state_file) if state_file and per_run else None, per_run)
+    budget = os.getenv("LIDER_WINDOW_PAGES")
+    if budget and per_run == 1 and state_file and max_pages is None:
+        yield from crawl_lider_window(roots[0], Path(state_file), page_delay, int(budget))
+        return
     refs_file = os.getenv("LIDER_CART_REFS")
     cart_refs: dict[str, dict[str, str]] = {}
     page_cap = min(LIDER_BROWSE_PAGE_CAP, max_pages or LIDER_BROWSE_PAGE_CAP)

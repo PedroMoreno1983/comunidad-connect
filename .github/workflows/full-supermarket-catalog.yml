@@ -109,7 +109,7 @@ jobs:
         env:
           REQUESTED_STORE: ${{ inputs.store || 'all' }}
         run: |
-          # Líder se actualiza por rotación cada 4 h, un departamento a la vez.
+          # Líder se actualiza por rotación cada 2 h, hasta 23 páginas por turno.
           if [ "${{ github.event_name }}" = "schedule" ] && [ "${{ matrix.store }}" = "lider" ]; then
             echo "run=false" >> "$GITHUB_OUTPUT"
           elif [ "$REQUESTED_STORE" = "all" ] || [ "$REQUESTED_STORE" = "${{ matrix.store }}" ]; then
