@@ -146,8 +146,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: lider-queue.json
-          key: lider-departments-v1-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: lider-departments-v1-
+          key: ${{ github.run_id }}-sample
+          restore-keys: |
+            lider-departments-v1-
 
       - name: Crawl and persist full catalog
         if: steps.selection.outputs.run == 'true'

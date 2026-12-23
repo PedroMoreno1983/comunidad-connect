@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { compareProduct, observedDate, referenceOnly } from '@/lib/supermarket/productComparison';
+import { paperQuote } from '@/lib/supermarket/paper';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { compareBasketDecisions, parseBasketDecisionAmount } from '@/lib/supermarket/basketDecision';
 import { comparePersistedSupermarkets } from '@/lib/supermarket/catalog';
@@ -75,10 +76,12 @@ export async function quoteLatestSavedShoppingList(
             const { offers, missing } = compareProduct(term, baskets, comparison.alternativesByTerm?.[term]);
             return ['**' + term + ' · ' + quantity + (unit || '') + '**', ...offers.map(i => {
                 const when = observedDate(i);
+                const paper = paperQuote(i);
                 const manual = referenceOnly(i) ? ' · solo referencia, sin carro directo' : '';
                 const promo = i.lineTotal < i.quantity * i.price ? ' con promoción' : '';
                 return '- ' + i.store + ' · ' + i.name + ' · ' + i.quantity + ' × ' + money(i.price)
-                    + ' → ' + money(i.lineTotal) + promo + ' (' + when + ')' + manual;
+                    + ' → ' + money(i.lineTotal) + promo + ' (' + when + ')' + manual
+                    + (paper ? ' · ' + paper.note : '');
             }), missing.length && 'Sin coincidencia confirmada en ' + missing.join(', ')].filter(Boolean).join('\n');
         });
         const totals = baskets.map(basket => {

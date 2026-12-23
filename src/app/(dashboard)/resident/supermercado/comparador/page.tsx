@@ -25,6 +25,7 @@ import { useToast } from '@/components/ui/Toast';
 import { DisplayHeading } from '@/components/cc/Eyebrow';
 import { BasketDecisionCard } from '@/components/resident/supermarket/BasketDecisionCard';
 import { compareProduct, observedDate, referenceOnly } from '@/lib/supermarket/productComparison';
+import { paperQuote } from '@/lib/supermarket/paper';
 import { sameBasketDecisionRequests } from '@/lib/supermarket/basketDecision';
 import { RemoteCartButton } from '@/components/resident/supermarket/RemoteCartButton';
 import { SupermarketProductThumbnail } from '@/components/resident/supermarket/SupermarketProductThumbnail';
@@ -1014,6 +1015,7 @@ export default function SupermarketPage() {
                   <div key={item.store} className="mt-3 flex items-start justify-between gap-3">
                     <div>
                       <strong>{item.store}</strong> · {item.quantity} × {item.name}
+                      <p className="text-xs cc-text-secondary">{paperQuote(item)?.note}</p>
                       <p className="text-xs cc-text-secondary">{observedDate(item)}{referenceOnly(item) && ' · Solo referencia, sin carro directo'}</p>
                     </div>
                     <strong>{money(item.lineTotal)}</strong>

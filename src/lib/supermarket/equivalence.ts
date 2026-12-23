@@ -1,7 +1,8 @@
 import { compatibleAttributes } from './attributes';
 import { foldAccents, matchesMilkVariant, matchAnchor, matchesRequestedGrade, significantWords } from '@/lib/supermarket/text';
 import { parseGroupShoppingList } from '@/lib/supermarket/groupDomain';
-import { productMeasurementInBaseUnits } from './basket';
+import { presentationGroup, productMeasurementInBaseUnits } from './basket';
+import { paperFormat } from './paper';
 import type { SupermarketCatalogProduct, SupermarketSearchCandidate } from '@/lib/types';
 
 const OWN_BRANDS = new Set(['lider', 'jumbo', 'santa isabel', 'unimarc', 'acuenta']);
@@ -55,6 +56,13 @@ export function comparableProduct(
   if (!matchesRequestedGrade(source.name, candidate.name)) return null;
   if (!matchesMilkVariant(source.name, candidate.name)) return null;
   if (!compatibleAttributes(source.name, candidate.name) || !compatibleAttributes(candidate.name, source.name)) return null;
+  if (presentationGroup(source.name, source.name) !== presentationGroup(source.name, candidate.name)) return null;
+  const paper = paperFormat(source.name);
+  const other = paperFormat(candidate.name);
+  if (paper || other) {
+    if (!paper?.layers || !paper.metres || !paper.rolls || paper.layers !== other?.layers
+      || paper.metres !== other.metres || paper.rolls !== other.rolls) return null;
+  }
   if (matchAnchor(comparisonTerm(source)) !== matchAnchor(comparisonTerm(candidate))) return null;
   const sourceMeasure = measurement(source.name);
   const candidateMeasure = measurement(candidate.name);

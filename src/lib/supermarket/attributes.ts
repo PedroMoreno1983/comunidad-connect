@@ -14,9 +14,27 @@ const special: Array<[RegExp, RegExp]> = [
   [/\b(?:servilletas?|toallas? humedas?)\b/, /\b(?:saten|tela|poliester)\b/],
   [/\b(?:vienesas?|salchichas?|mayonesa)\b/, /\b(?:vegetal|vegan[oa]?|not ?mayo)\b/],
   [/\b(?:trutros?|pollo)\b/, /\bpavo\b/],
-  [/\bchampi[nñ]ones?\b/, /\bostra\b/],
   [/\b(?:lechuga|brocoli|coliflor)\b/, /\bfloretes?\b/],
-  [/\b(?:shampoo|champu|acondicionador|pasta dental)\b/, /\b(?:baby\w*|infantil|ninos?|kids)\b/],
+  [/\b(?:shampoo|champu|acondicionador|pasta dental)\b/, /\b(?:baby\w*|bebes?|infantil\w*|ninos?|kids|brillitos)\b/],
+  [/\bharina\b/, /\b(?:para pan|panader[oa]|panificable|pan rustico)\b/],
+  [/\bquin[ou]a\b/, /\bmediterrane[oa]\b/],
+  [/\byogh?ur\w*\b/, /\b1\s*(?:\+|mas|\s)\s*1\b/],
+  [/\bquesillos?\b/, /\b(?:sin sal|sin sodio|bajo en sodio)\b/],
+  [/\bpapas?\b/, /\b(?:baby|coctel)\b/],
+  [/\bbrocolis?\b/, /\b(?:purpura|morado)\b/],
+  [/\bcoliflor(?:es)?\b/, /\bromanesco\b/],
+  [/\bchampinon(?:es)?\b/, /\b(?:port[ao]bell[oa]s?|ostra)\b/],
+  [/\b(?:pulpa|cerdo)\b/, /\b(?:crioll[ao]|adobad[oa]|marinad[oa])\b/],
+  [/\bjugos?\b/, /\b(?:mix|mezcla|multifruta)\b/],
+  [/\bjugos?\b/, /\bvitaminas?\b/],
+  [/\bjugos?\b/, /\b(?:sin azucar|zero|light)\b/],
+  [/\bgalletas?\b/, /\b(?:baj[oa]s? en sodio|sin sal|reducid[oa]s? en sodio)\b/],
+  [/\bcereal(?:es)?\b/, /\bazucarad[oa]s?\b/],
+  [/\b(?:lavalozas?|cloro)\b/, /\bcon?centrad[oa]s?\b/],
+  [/\bcloro\b/, /\b(?:destructor de hongos|no toxico|gel)\b/],
+  [/\blimpiador(?:es)?\b/, /\b(?:piso|pisos|pavimento)\b/],
+  [/\bpasta(?:s)? dental(?:es)?\b/, /\b(?:blanqueador\w*|blanqueamiento|white\w*)\b/],
+  [/\bpasta(?:s)? dental(?:es)?\b/, /\b(?:sensibilidad|sensibles?|sensitive)\b/],
 ];
 
 function fat(value: string): number | undefined {
@@ -24,7 +42,7 @@ function fat(value: string): number | undefined {
   return found ? Number(found[1]) : undefined;
 }
 
-export function compatibleAttributes(request: string, product: string): boolean {
+export function compatibleAttributes(request: string, product: string, byWeight = false): boolean {
   const term = foldAccents(request);
   const name = foldAccents(product);
   if (/\b(?:molida|molido|carne|hamburguesas?)\b/.test(term)) {
@@ -45,6 +63,10 @@ export function compatibleAttributes(request: string, product: string): boolean 
   if (/\b(?:lechuga|brocoli|coliflor|pimenton|pepino)\b/.test(term)
     && !/\b\d+\s*(?:un|unidades|kg|g)\b/.test(term)
     && /\b(?:[2-9]|\d{2,})\s*(?:un|unidades|uds?)\b/.test(name)) return false;
+  // El valor por defecto pack_units=1 no acredita una pieza en la verdulería.
+  if (!byWeight && /\b(?:lechuga escarola|pepino ensalada|pimenton rojo|brocoli|coliflor)\b/.test(term)
+    && !/\b\d+(?:[.,]\d+)?\s*(?:kg|g|gr|un|unidades|uds?)\b/.test(term)
+    && !/\b(?:1\s*(?:un|unidad|ud)|por unidad|c\/u)\b/.test(name)) return false;
   if (/\bbolsas? (?:de )?basura\b/.test(term) && !/\bbolsas?\b/.test(name)) return false;
   if (/\borganic[oa]s?\b/.test(name) && !/\borganic[oa]s?\b/.test(term)) return false;
   return !special.some(([family, marker]) => family.test(term) && marker.test(name) && !marker.test(term));

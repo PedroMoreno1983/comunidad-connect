@@ -178,7 +178,7 @@ export function isProductSuitableForRequest(
   // lactosa y para "papel higiénico 12 rollos" un paquete de 4. Una variante que
   // la lista no pidió es otro producto; un conteo explícito tiene que calzar.
   if (!options.allowVariants && (hasUnrequestedVariant(normalizedTerm, normalizedName)
-    || !compatibleAttributes(normalizedTerm, normalizedName))) return false;
+    || !compatibleAttributes(normalizedTerm, normalizedName, Boolean(requestedUnit)))) return false;
   const requestedCount = normalizedTerm.match(/\b(\d{1,3})\s*(?:rollos?|unidades?|un|uds?|bolsitas?)\b/);
   if (requestedCount) {
     const actualCount = normalizedName.match(/\b(\d{1,3})\s*(?:rollos?|unidades?|un|uds?|bolsitas?)\b/)
@@ -461,10 +461,28 @@ function selectComparableRows(rows: Record<string, unknown>[]) {
   ];
 }
 
-function selectFormatRows(rows: Record<string, unknown>[]) {
+// Una cantidad idéntica no vuelve equivalente una pechuga con hueso a una
+// deshuesada. Tampoco se puede inferir el peso de un atado de cilantro.
+export function presentationGroup(term: string, name: string): string {
+  const request = foldAccents(term);
+  const label = foldAccents(name);
+  if (/\bcilantro\b/.test(request)) {
+    const size = productMeasurementInBaseUnits(name);
+    return size ? String(size.amount) + size.dimension : formatSignature(name) || 'sin medida';
+  }
+  if (!/\b(?:pechugas?|carne molida)\b/.test(request)) return '';
+  const condition = /\bcongelad[oa]s?\b/.test(label) ? 'congelado'
+    : /\b(?:fresc[oa]s?|refrigerad[oa]s?)\b/.test(label) ? 'refrigerado' : 'sin declarar';
+  if (!/\bpechugas?\b/.test(request)) return condition;
+  const cut = /\b(?:deshuesad[ao]s?|sin hueso)\b/.test(label) ? 'sin hueso'
+    : /\bcon hueso\b/.test(label) ? 'con hueso' : 'sin declarar';
+  return condition + '/' + cut;
+}
+
+function selectFormatRows(rows: Record<string, unknown>[], key = formatSignature) {
   const groups = new Map<string, Record<string, unknown>[]>();
   for (const row of rows) {
-    const signature = formatSignature(asString(row.name));
+    const signature = key(asString(row.name));
     const group = groups.get(signature) ?? [];
     group.push(row);
     groups.set(signature, group);
@@ -577,11 +595,14 @@ export function buildBasketComparison(
   )));
   const comparableByTerm = terms.map(term => {
     const requestedUnit = requestedUnits[term];
-    const rows = (rowsByTerm[term] ?? []).filter(row => isProductSuitableForRequest(
+    const suitable = (rowsByTerm[term] ?? []).filter(row => isProductSuitableForRequest(
       asString(row.name),
       term,
       requestedUnit,
     ));
+    const rows = suitable.length && presentationGroup(term, asString(suitable[0].name))
+      ? selectFormatRows(suitable, name => presentationGroup(term, name))
+      : suitable;
     return {
       term,
       rows,
