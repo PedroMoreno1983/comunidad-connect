@@ -161,7 +161,7 @@ export function isProductSuitableForRequest(
   requestedTerm: string,
   requestedUnit: SupermarketMeasurementUnit | undefined,
   /** Las alternativas "con menos sellos" ofrecen variantes a propósito (semidescremada por entera). */
-  options: { allowVariants?: boolean } = {},
+  options: { allowVariants?: boolean; brand?: string } = {},
 ): boolean {
   if (!isProductMeasurementCompatible(name, requestedUnit)) return false;
   if (!requestedUnit && productMeasurementInBaseUnits(requestedTerm) && !matchesRequestedPackageSize(name, requestedTerm)) return false;
@@ -178,7 +178,7 @@ export function isProductSuitableForRequest(
   // lactosa y para "papel higiénico 12 rollos" un paquete de 4. Una variante que
   // la lista no pidió es otro producto; un conteo explícito tiene que calzar.
   if (!options.allowVariants && (hasUnrequestedVariant(normalizedTerm, normalizedName)
-    || !compatibleAttributes(normalizedTerm, normalizedName, Boolean(requestedUnit)))) return false;
+    || !compatibleAttributes(normalizedTerm, normalizedName, Boolean(requestedUnit), options.brand))) return false;
   const requestedCount = normalizedTerm.match(/\b(\d{1,3})\s*(?:rollos?|unidades?|un|uds?|bolsitas?)\b/);
   if (requestedCount) {
     const actualCount = normalizedName.match(/\b(\d{1,3})\s*(?:rollos?|unidades?|un|uds?|bolsitas?)\b/)
@@ -599,6 +599,7 @@ export function buildBasketComparison(
       asString(row.name),
       term,
       requestedUnit,
+      { brand: asString(row.brand) },
     ));
     const rows = suitable.length && presentationGroup(term, asString(suitable[0].name))
       ? selectFormatRows(suitable, name => presentationGroup(term, name))

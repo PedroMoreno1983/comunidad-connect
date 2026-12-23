@@ -55,7 +55,8 @@ export function comparableProduct(
 ): 'same_brand' | 'equivalent' | null {
   if (!matchesRequestedGrade(source.name, candidate.name)) return null;
   if (!matchesMilkVariant(source.name, candidate.name)) return null;
-  if (!compatibleAttributes(source.name, candidate.name) || !compatibleAttributes(candidate.name, source.name)) return null;
+  if (!compatibleAttributes(source.name, candidate.name, false, candidate.brand)
+    || !compatibleAttributes(candidate.name, source.name, false, source.brand)) return null;
   if (presentationGroup(source.name, source.name) !== presentationGroup(source.name, candidate.name)) return null;
   const paper = paperFormat(source.name);
   const other = paperFormat(candidate.name);

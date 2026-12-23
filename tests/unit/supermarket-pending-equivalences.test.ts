@@ -75,7 +75,18 @@ describe('46 observaciones de la canasta de diciembre', () => {
     if (!layers) expect(quote?.note).toContain('solo referencia');
   });
 
+  it.each([
+    ['Shampoo Simond’s Neutro Sin Lágrimas 400 ml', 'Simonds'],
+    ['Shampoo Manzanilla 400 ml', 'Simonds'],
+    ['Acondicionador Hidratación Intensa 400 ml', "Johnson's"],
+    ['Acondicionador Gotas de Brillo 400 ml', ''],
+  ])('revisa también la línea infantil en %s', (name, brand) => {
+    const term = name.split(' ')[0].toLowerCase() + ' 400 ml';
+    expect(isProductSuitableForRequest(name, term, undefined, { brand })).toBe(false);
+  });
+
   it('admite variantes pedidas y evita inventar metrajes', () => {
+    expect(isProductSuitableForRequest('Shampoo Manzanilla 400 ml', 'shampoo 400 ml', undefined, { brand: 'Herbal Essences' })).toBe(true);
     expect(isProductSuitableForRequest('Quesillo sin sal 320 g', 'quesillo sin sal 320 g', undefined)).toBe(true);
     expect(paperQuote({ name: 'Papel higiénico doble hoja 4 un', quantity: 1, lineTotal: 990 })?.rate).toBeUndefined();
   });

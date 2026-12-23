@@ -15,7 +15,7 @@ const special: Array<[RegExp, RegExp]> = [
   [/\b(?:vienesas?|salchichas?|mayonesa)\b/, /\b(?:vegetal|vegan[oa]?|not ?mayo)\b/],
   [/\b(?:trutros?|pollo)\b/, /\bpavo\b/],
   [/\b(?:lechuga|brocoli|coliflor)\b/, /\bfloretes?\b/],
-  [/\b(?:shampoo|champu|acondicionador|pasta dental)\b/, /\b(?:baby\w*|bebes?|infantil\w*|ninos?|kids|brillitos)\b/],
+  [/\bpasta dental\b/, /\b(?:baby\w*|bebes?|infantil\w*|ninos?|kids)\b/],
   [/\bharina\b/, /\b(?:para pan|panader[oa]|panificable|pan rustico)\b/],
   [/\bquin[ou]a\b/, /\bmediterrane[oa]\b/],
   [/\byogh?ur\w*\b/, /\b1\s*(?:\+|mas|\s)\s*1\b/],
@@ -37,14 +37,22 @@ const special: Array<[RegExp, RegExp]> = [
   [/\bpasta(?:s)? dental(?:es)?\b/, /\b(?:sensibilidad|sensibles?|sensitive)\b/],
 ];
 
+// En ocasiones el catálogo sólo entrega la línea infantil en el campo marca.
+function childHairCare(label: string) {
+  return /\b(?:baby\w*|bebes?|infantil\w*|ninos?|kids|brillitos|sin lagrimas|gotas de brillo|fuerza y vitamina|johnson(?:['’´ ]?s)?)\b/.test(label)
+    || (/\bsimond(?:['’´ ]?s)?\b/.test(label) && /\b(?:neutro|manzanilla|camomilla)\b/.test(label));
+}
+
 function fat(value: string): number | undefined {
   const found = /\b(\d{1,2})(?:\s*%|\s+(?:de )?(?:grasa|mg)\b)/.exec(value);
   return found ? Number(found[1]) : undefined;
 }
 
-export function compatibleAttributes(request: string, product: string, byWeight = false): boolean {
+export function compatibleAttributes(request: string, product: string, byWeight = false, brand = ''): boolean {
   const term = foldAccents(request);
   const name = foldAccents(product);
+  if (/\b(?:shampoo|champu|acondicionador)\b/.test(term)
+    && !childHairCare(term) && childHairCare(name + ' ' + foldAccents(brand))) return false;
   if (/\b(?:molida|molido|carne|hamburguesas?)\b/.test(term)) {
     const requested = fat(term);
     if (requested !== undefined && requested !== fat(name)) return false;

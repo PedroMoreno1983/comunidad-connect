@@ -70,7 +70,7 @@ function scoreRows(
     }))
     .filter(row => (
       row.match_relevance >= 0
-      && isProductSuitableForRequest(String(row.name || ''), term, requestedUnit)
+      && isProductSuitableForRequest(String(row.name || ''), term, requestedUnit, { brand: String(row.brand || '') })
     ));
   const bestRelevanceByStore = new Map<string, number>();
   for (const row of scored) {
@@ -110,7 +110,7 @@ async function ilikeTermRows(
   if (error) throw error;
   const initialRows = normalizeRows(data);
   const presentStores = storesWithHits(
-    initialRows.filter(row => isProductSuitableForRequest(String(row.name || ''), term, requestedUnit)),
+    initialRows.filter(row => isProductSuitableForRequest(String(row.name || ''), term, requestedUnit, { brand: String(row.brand || '') })),
   );
   const storesToScan = (missingStores ?? SUPERMARKET_STORES).filter(store => !presentStores.has(store));
   const fallbackRows = (await Promise.all(storesToScan.map(async store => {
@@ -346,6 +346,7 @@ export async function comparePersistedSupermarkets(
         String(row.name || ''),
         term,
         requestedUnits[term],
+        { brand: String(row.brand || '') },
       ))
       .map(row => buildSupermarketCandidate(row, term, requestedQuantity, requestedUnits[term]))
       .filter(candidate => {
