@@ -792,6 +792,35 @@ def _json_ld_objects(page_html: str) -> Iterator[dict[str, Any]]:
                 pending.extend(value)
 
 
+def jumbo_unavailable_page(page_html: str, number: int, *, last: bool = False) -> set[str]:
+    """Sólo una lista explícita, ordenada y completa demuestra falta de stock.
+
+    Jumbo numera los resultados desde 1 en bloques de 40, incluso si ninguno
+    se vende. Si cambia el formato, conservar la detección normal de huecos.
+    """
+    lists = [doc for doc in _json_ld_objects(page_html) if doc.get("@type") == "ItemList"]
+    if len(lists) != 1:
+        return set()
+    entries = lists[0].get("itemListElement")
+    if not isinstance(entries, list) or not 1 <= len(entries) <= 40 or (not last and len(entries) != 40):
+        return set()
+    urls: set[str] = set()
+    for position, entry in enumerate(entries, start=40 * (number - 1) + 1):
+        if not isinstance(entry, dict) or entry.get("position") != position:
+            return set()
+        item = entry.get("item")
+        if not isinstance(item, dict) or item.get("@type") != "Product":
+            return set()
+        url = str(item.get("url") or "")
+        offer = item.get("offers")
+        if not re.fullmatch(r"https://www\.jumbo\.cl/[^/?#]+/p/?", url) or url in urls:
+            return set()
+        if not isinstance(offer, dict) or offer.get("availability") != "https://schema.org/OutOfStock":
+            return set()
+        urls.add(url)
+    return urls
+
+
 def parse_jumbo_html(page_html: str, query: str) -> tuple[list[Product], int]:
     products: list[Product] = []
     observed_at = utc_now()
@@ -1644,6 +1673,12 @@ def crawl_jumbo(
                 signatures: set[tuple[str, ...]] = set()
                 for number in pages:
                     products, _ = load_catalog_page(number, category, signatures)
+                    if not products:
+                        unavailable = jumbo_unavailable_page(page.content(), number, last=number == pages[-1])
+                        if unavailable and unavailable.isdisjoint(keys):
+                            keys.update(unavailable)
+                            print(f"[jumbo] {category} página {number}: {len(unavailable)} agotados verificados")
+                            continue
                     signature = tuple(product_key(product) for product in products)
                     new_keys = set(signature) - keys
                     print(f"[jumbo] {category} página {number}: {len(new_keys)} productos nuevos")
@@ -1651,6 +1686,7 @@ def crawl_jumbo(
                         raise CatalogCoverageWarning(f"{category}: empty or repeated page {number}")
                     signatures.add(signature)
                     keys.update(new_keys)
+                    keys.update(p.product_url for p in products if p.product_url)
                     yield from products
                 return
             for category in JUMBO_CATEGORIES:
@@ -1685,6 +1721,8 @@ def crawl_jumbo(
                 category_product_count = len(first_products)
                 repeated_page = False
                 first_empty_page: int | None = None
+                unavailable_pages: set[int] = set()
+                listed_urls = {p.product_url for p in first_products if p.product_url}
                 for page_number in range(2, final_page + 1):
                     try:
                         products, _ = load_catalog_page(
@@ -1697,6 +1735,12 @@ def crawl_jumbo(
                         break
                     signature = tuple(product_key(product) for product in products)
                     if not products:
+                        unavailable = jumbo_unavailable_page(page.content(), page_number)
+                        if unavailable and unavailable.isdisjoint(listed_urls):
+                            listed_urls.update(unavailable)
+                            unavailable_pages.add(page_number)
+                            print(f"[jumbo] {category} página {page_number}: {len(unavailable)} agotados verificados", file=sys.stderr)
+                            continue
                         if probes_until_repeat:
                             coverage_warnings.append(
                                 f"{category}: page {page_number} was empty without a published last page"
@@ -1723,12 +1767,15 @@ def crawl_jumbo(
                         products = recovered
                         signature = tuple(product_key(product) for product in products)
                     seen_pages.add(signature)
+                    listed_urls.update(p.product_url for p in products if p.product_url)
                     if first_empty_page is not None:
                         # Hueco confirmado: el catalogo sigue en esta pagina.
                         # Recuperar las paginas vacias en vez de saltarlas,
                         # porque saltarlas obliga a omitir la reconciliacion
                         # de stock y deja la corrida en rojo.
                         for gap_page in range(first_empty_page, page_number):
+                            if gap_page in unavailable_pages:
+                                continue
                             gap_products = recover_catalog_page(
                                 gap_page, category, seen_pages, page_size
                             )

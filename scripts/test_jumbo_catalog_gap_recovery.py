@@ -156,6 +156,40 @@ def product_pages(products: list) -> set[int]:
 
 
 class JumboGapRecoveryTests(unittest.TestCase):
+    def test_unavailable_is_not_a_gap_only_with_complete_explicit_evidence(self) -> None:
+        entries = [
+            {"position": 1641 + i, "item": {
+                "@type": "Product", "url": f"https://www.jumbo.cl/helado-{i}/p",
+                "offers": {"availability": "https://schema.org/OutOfStock"},
+            }} for i in range(40)
+        ]
+        def html():
+            return render(entries, 1760, 44)
+
+        self.assertEqual(len(full_catalog.jumbo_unavailable_page(html(), 42)), 40)
+        self.assertFalse(full_catalog.jumbo_unavailable_page(html(), 43))
+        tail = entries.pop()
+        self.assertFalse(full_catalog.jumbo_unavailable_page(html(), 42))
+        self.assertEqual(len(full_catalog.jumbo_unavailable_page(html(), 42, last=True)), 39)
+        entries.append(tail)
+        for state in ("https://schema.org/InStock", None):
+            entries[-1]["item"]["offers"]["availability"] = state
+            self.assertFalse(full_catalog.jumbo_unavailable_page(html(), 42))
+
+    def test_verified_unavailable_page_does_not_publish_prices_or_block_next_page(self) -> None:
+        site = FakeSite(last_page=5, total=20)
+        original = site.html_for
+        items = [
+            {"position": 81 + i, "item": {
+                "@type": "Product", "url": f"https://www.jumbo.cl/helado-{i}/p",
+                "offers": {"availability": "https://schema.org/OutOfStock", "price": 1000},
+            }} for i in range(40)
+        ]
+        site.html_for = lambda n: render(items, 20, 5) if n == 3 else original(n)
+        products, _, error = run(site)
+        self.assertIsNone(error)
+        self.assertEqual(product_pages(products), {1, 2, 4, 5})
+
     def test_interior_probe_checks_distinct_products_on_each_page(self) -> None:
         site = FakeSite(last_page=50, total=200)
         page = FakePage(site)
