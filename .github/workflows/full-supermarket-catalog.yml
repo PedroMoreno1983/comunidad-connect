@@ -109,7 +109,7 @@ jobs:
         env:
           REQUESTED_STORE: ${{ inputs.store || 'all' }}
         run: |
-          # Lider va por lider-catalog-rotation.yml (cada 6 h, 2 departamentos): de noche solo choca con su límite.
+          # Líder se actualiza por rotación cada 4 h, un departamento a la vez.
           if [ "${{ github.event_name }}" = "schedule" ] && [ "${{ matrix.store }}" = "lider" ]; then
             echo "run=false" >> "$GITHUB_OUTPUT"
           elif [ "$REQUESTED_STORE" = "all" ] || [ "$REQUESTED_STORE" = "${{ matrix.store }}" ]; then
@@ -141,6 +141,14 @@ jobs:
           python -m pip install --disable-pip-version-check playwright==1.58.0
           python -m playwright install --with-deps chromium
 
+      - name: Read Lider rotation queue for a bounded sample
+        if: github.event_name == 'push' && matrix.store == 'lider'
+        uses: actions/cache/restore@v4
+        with:
+          path: lider-queue.json
+          key: lider-departments-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: lider-departments-v1-
+
       - name: Crawl and persist full catalog
         if: steps.selection.outputs.run == 'true'
         id: crawl
@@ -162,6 +170,14 @@ jobs:
 
           set +e
           attempts=3
+          if [ "${{ matrix.store }}" = "lider" ]; then
+            # La capa HTTP gestiona fallos transitorios. No repetir todo tras un 412.
+            attempts=1
+            if [ "${{ github.event_name }}" = "push" ]; then
+              export LIDER_SAMPLE_QUEUE=lider-queue.json
+              export LIDER_PAGE_DELAY_SECONDS=4
+            fi
+          fi
           exit_code=1
           for attempt in $(seq 1 "$attempts"); do
             python scripts/ingest_full_supermarket_catalog.py "${args[@]}" | tee "full-catalog-${{ matrix.store }}.json"
@@ -187,6 +203,15 @@ jobs:
             echo "::error::${{ matrix.store }} refreshed only part of its catalog; inspect the uploaded report."
             exit 1
           fi
+
+      - name: Verify distinct Jumbo pages around the December gap without writing
+        if: matrix.store == 'jumbo' && github.event_name == 'push'
+        working-directory: scripts
+        run: |
+          python - <<'PY'
+          from full_catalog import crawl_jumbo
+          list(crawl_jumbo(probe=("lacteos-huevos-y-congelados", range(41, 45))))
+          PY
 
       - name: Set up Node.js for Lider offer IDs
         if: matrix.store == 'lider' && github.event_name != 'push' && steps.coverage.outcome == 'success' && !inputs.dry_run && !inputs.max_pages

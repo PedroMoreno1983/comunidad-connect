@@ -760,6 +760,21 @@ class FullCatalogParserTests(unittest.TestCase):
                 full_catalog.fetch_text(url)
             request.assert_called_once()
 
+    def test_lider_smoke_reads_one_cached_department_without_changing_queue(self) -> None:
+        roots = ["https://super.lider.cl/browse/d" + str(i) + "/" + str(i) for i in (1, 2)]
+        page = self._lider_browse_html([self._lider_item("00780000000001")], max_page=1, aggregated=9)
+        with TemporaryDirectory() as temp, patch("full_catalog.time.time", return_value=200000), patch(
+            "full_catalog.fetch_text", return_value=page
+        ) as fetch:
+            path = Path(temp) / "queue.json"
+            original = json.dumps({url: {"seen": 199999, "attempt": 0} for url in roots})
+            path.write_text(original)
+            with patch.dict(full_catalog.os.environ, {"LIDER_SAMPLE_QUEUE": str(path)}, clear=True):
+                self.assertEqual(len(list(crawl_lider(2))), 1)
+            fetch.assert_called_once()
+            self.assertTrue(fetch.call_args.args[0].startswith(roots[0] + "?"))
+            self.assertEqual(path.read_text(), original)
+
     def test_lider_rotation_keeps_queue_and_ignores_zero_id(self) -> None:
         bad = {"category": {"path": [{"url": "/content/bebidas-y-licores/0"}]}}
         self.assertEqual(lider_departments_from_search(self._lider_next_data_html({"items": [bad]})), [])

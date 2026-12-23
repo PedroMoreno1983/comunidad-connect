@@ -156,6 +156,15 @@ def product_pages(products: list) -> set[int]:
 
 
 class JumboGapRecoveryTests(unittest.TestCase):
+    def test_interior_probe_checks_distinct_products_on_each_page(self) -> None:
+        site = FakeSite(last_page=50, total=200)
+        page = FakePage(site)
+        with patch.object(full_catalog, "_require_playwright", return_value=lambda: FakePlaywright(page)):
+            self.assertEqual(product_pages(list(crawl_jumbo(probe=(CATEGORY, range(41, 45))))), {41, 42, 43, 44})
+            site.script[43] = [42]
+            with self.assertRaisesRegex(CatalogCoverageWarning, "repeated page 43"):
+                list(crawl_jumbo(probe=(CATEGORY, range(41, 45))))
+
     def test_transient_empty_middle_page_is_recovered_without_coverage_warning(self) -> None:
         # Pagina 3 llega vacia en las 3 cargas normales y en el primer reintento
         # profundo; en el segundo reintento profundo ya carga.

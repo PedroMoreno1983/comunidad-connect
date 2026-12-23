@@ -1515,7 +1515,9 @@ def crawl_unimarc(max_pages: int | None = None) -> Iterator[Product]:
             browser.close()
 
 
-def crawl_jumbo(max_pages: int | None = None) -> Iterator[Product]:
+def crawl_jumbo(
+    max_pages: int | None = None, *, probe: tuple[str, range] | None = None
+) -> Iterator[Product]:
     # Jumbo renders paginated catalog state client-side. Later pages do not
     # consistently publish JSON-LD, so capture the same JSON catalog responses
     # used by the browser and fall back to rendered JSON-LD for page one.
@@ -1579,17 +1581,21 @@ def crawl_jumbo(max_pages: int | None = None) -> Iterator[Product]:
                 )
                 signature = tuple(product_key(product) for product in products)
                 # Read late PLP responses before navigation clears the captured payloads.
-                if not products or (seen_signatures and signature in seen_signatures):
+                if not products or (seen_signatures and signature in seen_signatures) or (
+                    page_size and len(products) < page_size
+                ):
                     page.wait_for_timeout(1_500 * (attempt + 1))
-                    products, total = current_catalog_page(category)
-                    signature = tuple(product_key(product) for product in products)
+                    later, later_total = current_catalog_page(category)
+                    later_signature = tuple(product_key(product) for product in later)
+                    if later and not (seen_signatures and later_signature in seen_signatures) and (
+                        len(later) >= len(products) or (seen_signatures and signature in seen_signatures)
+                    ):
+                        products, total, signature = later, later_total, later_signature
                 if products and (seen_signatures is None or signature not in seen_signatures):
                     if len(products) > len(best_products):
                         best_products, best_total = products, total
                     if page_size is None or len(products) >= page_size:
                         return products, total
-                if products and attempt < 2 and (not seen_signatures or signature not in seen_signatures):
-                    page.wait_for_timeout(1_500 * (attempt + 1))
             return (best_products, best_total) if best_products else (products, total)
 
         def recover_catalog_page(
@@ -1631,6 +1637,22 @@ def crawl_jumbo(max_pages: int | None = None) -> Iterator[Product]:
         category_counts: dict[str, int] = {}
         category_totals: dict[str, int] = {}
         try:
+            # Diagnóstico de páginas interiores sin pasar por la ingesta ni conciliar stock.
+            if probe is not None:
+                category, pages = probe
+                keys: set[str] = set()
+                signatures: set[tuple[str, ...]] = set()
+                for number in pages:
+                    products, _ = load_catalog_page(number, category, signatures)
+                    signature = tuple(product_key(product) for product in products)
+                    new_keys = set(signature) - keys
+                    print(f"[jumbo] {category} página {number}: {len(new_keys)} productos nuevos")
+                    if not new_keys:
+                        raise CatalogCoverageWarning(f"{category}: empty or repeated page {number}")
+                    signatures.add(signature)
+                    keys.update(new_keys)
+                    yield from products
+                return
             for category in JUMBO_CATEGORIES:
                 try:
                     first_products, total = load_catalog_page(1, category)
@@ -1841,7 +1863,13 @@ def crawl_lider(max_pages: int | None = None) -> Iterator[Product]:
     """
     per_run, page_delay = lider_rotation_settings()
     state_file = os.getenv("LIDER_ROTATION_STATE")
-    roots = lider_next_roots(Path(state_file) if state_file and per_run else None, per_run)
+    sample = os.getenv("LIDER_SAMPLE_QUEUE") if max_pages and not per_run else None
+    if sample:
+        # Read the rotation's validated departments without advancing its cursor.
+        roots = lider_next_roots(Path(sample), None)[:1]
+        print(f"[lider] muestra de un departamento: {roots}", file=sys.stderr)
+    else:
+        roots = lider_next_roots(Path(state_file) if state_file and per_run else None, per_run)
     refs_file = os.getenv("LIDER_CART_REFS")
     cart_refs: dict[str, dict[str, str]] = {}
     page_cap = min(LIDER_BROWSE_PAGE_CAP, max_pages or LIDER_BROWSE_PAGE_CAP)
@@ -1851,7 +1879,7 @@ def crawl_lider(max_pages: int | None = None) -> Iterator[Product]:
         department = root_url.split("/browse/", 1)[-1]
         department_seen: set[str] = set()
         advertised = 0
-        for sort in LIDER_BROWSE_SORTS:
+        for sort in (LIDER_BROWSE_SORTS[:1] if sample else LIDER_BROWSE_SORTS):
             if advertised and len(department_seen) >= advertised:
                 break
             signatures: set[tuple[str, ...]] = set()
@@ -1866,6 +1894,7 @@ def crawl_lider(max_pages: int | None = None) -> Iterator[Product]:
                     print(f"[lider] {department} {sort} página {page_number} falló ({exc})", file=sys.stderr)
                     if lider_rejected(exc) or "HTTP 404" in str(exc):
                         raise CatalogCoverageWarning(f"Lider {department}: {exc}") from exc
+                    coverage_warnings.append(f"{department} {sort} page {page_number}: {exc}")
                     break
                 products, max_page, aggregated = parse_lider_browse_products(page_html, cart_refs=cart_refs)
                 if refs_file and cart_refs:
@@ -1888,6 +1917,8 @@ def crawl_lider(max_pages: int | None = None) -> Iterator[Product]:
                 page_number += 1
         if max_pages is None and advertised and len(department_seen) < advertised * LIDER_DEPARTMENT_MIN_COVERAGE:
             coverage_warnings.append(f"{department}: {len(department_seen)} of {advertised}")
+    if sample and not seen:
+        raise RuntimeError("Lider sample returned no products")
     if per_run:
         # Una parte del catálogo: se guarda lo leído y no se concilia stock
         # (los demás departamentos no se tocaron en esta corrida).
