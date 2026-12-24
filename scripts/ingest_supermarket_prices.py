@@ -66,10 +66,11 @@ def collect_snapshot(terms: list[str], limit: int, category_fronts: bool = False
     source_status: list[dict[str, Any]] = []
 
     lider_paused = False
-    # Unimarc cannot normalize search results. Scheduled runs use category pages.
-    scrapers = (scrape_santa_isabel, scrape_lider, scrape_acuenta, scrape_irurzun)
+    # The scheduled workflow reads Irurzun's first catalog page once, separately.
+    # Supabase computes the run status from every source sent in the same RPC.
+    scrapers = (scrape_santa_isabel, scrape_lider, scrape_acuenta)
     if not category_fronts:
-        scrapers += (scrape_unimarc,)
+        scrapers += (scrape_irurzun, scrape_unimarc)
     retry_budget = 8
     for query in terms:
         jumbo_payload = scrape_jumbo(query, limit)
@@ -160,7 +161,7 @@ def main() -> int:
     parser.add_argument("--limit", type=int, default=5, help="Maximum products per store and term.")
     parser.add_argument("--dry-run", action="store_true", help="Scrape without writing to Supabase.")
     parser.add_argument("--pretty", action="store_true")
-    parser.add_argument("--category-fronts", action="store_true", help="Unimarc and Tottus are refreshed separately.")
+    parser.add_argument("--category-fronts", action="store_true", help="Unimarc, Tottus and Irurzun are refreshed separately.")
     args = parser.parse_args()
 
     terms = parse_terms(args.terms)

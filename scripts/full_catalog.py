@@ -212,6 +212,8 @@ def fetch_text(
             if isinstance(error, HTTPError) and error.code in missing_statuses:
                 return ""
             last_error = error
+            if url.startswith(IRURZUN_PRODUCTS_URL) and isinstance(error, HTTPError) and error.code == 429:
+                break
             if (url.startswith(LIDER_BROWSE_BASE + "/") and isinstance(error, HTTPError)
                     and error.code in (403, 404, 412, 429)):
                 break

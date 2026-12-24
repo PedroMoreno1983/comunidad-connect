@@ -1087,6 +1087,13 @@ class FullCatalogParserTests(unittest.TestCase):
         self.assertEqual(products[0].name, "Aceite Vegetal Botella 900 ml Acuenta")
         self.assertEqual(products[0].price, 1520)
 
+    def test_irurzun_rate_limit_stops_immediately(self) -> None:
+        url = full_catalog.IRURZUN_PRODUCTS_URL + "&page=1"
+        with patch("full_catalog.urlopen", side_effect=HTTPError(url, 429, "Too Many Requests", {}, None)) as request:
+            with self.assertRaisesRegex(RuntimeError, "HTTP 429"):
+                list(full_catalog.crawl_irurzun(1))
+            request.assert_called_once()
+
     def test_irurzun_only_accepts_available_positive_prices(self) -> None:
         payload = json.dumps(
             {

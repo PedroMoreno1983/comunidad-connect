@@ -76,11 +76,13 @@ jobs:
           python-version: "3.12"
 
       - name: Run catalog ingestion tests
-        run: python -m unittest scripts/test_full_catalog.py scripts/test_supermarket_gtin.py scripts/test_jumbo_catalog_gap_recovery.py scripts/test_ingest_full_supermarket_catalog.py -v
+        run: python -m unittest scripts/test_full_catalog.py scripts/test_supermarket_gtin.py scripts/test_jumbo_catalog_gap_recovery.py scripts/test_ingest_full_supermarket_catalog.py scripts/test_lider_current_prices.py -v
 
   crawl:
     if: github.event_name != 'pull_request'
     needs: parser-tests
+    # Keep explicit Irurzun diagnostics strict, but isolate the hidden store in group runs.
+    continue-on-error: ${{ matrix.store == 'irurzun' && inputs.store != 'irurzun' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     strategy:
@@ -171,6 +173,9 @@ jobs:
 
           set +e
           attempts=3
+          if [ "${{ matrix.store }}" = "irurzun" ]; then
+            attempts=1
+          fi
           if [ "${{ matrix.store }}" = "lider" ]; then
             # La capa HTTP gestiona fallos transitorios. No repetir todo tras un 412.
             attempts=1
@@ -239,3 +244,9 @@ jobs:
           path: full-catalog-${{ matrix.store }}.json
           if-no-files-found: warn
           retention-days: 30
+
+      - name: Report incomplete Irurzun catalog
+        if: failure() && matrix.store == 'irurzun'
+        run: |
+          echo "::warning::Falló el catálogo de Irurzun. Revisa el informe de esta tienda."
+          echo "Irurzun quedó incompleto. Las demás cadenas conservan sus resultados independientes." >> "$GITHUB_STEP_SUMMARY"

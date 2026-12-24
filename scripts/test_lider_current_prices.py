@@ -11,6 +11,34 @@ import ingest_supermarket_prices as ingestion
 
 
 class LiderCurrentPricesTest(unittest.TestCase):
+    def test_scheduled_snapshot_excludes_optional_store_before_persistence(self):
+        terms = [f"producto {i}" for i in range(14)]
+        def source(store):
+            return lambda q, limit: ([], SourceStatus(store, q, "ok"))
+
+        with patch.object(sys, "argv", ["ingest", "--category-fronts", *terms]), patch.multiple(
+            ingestion, scrape_santa_isabel=source("Santa Isabel"), scrape_lider=source("Lider"),
+            scrape_acuenta=source("aCuenta")
+        ), patch.object(ingestion, "scrape_jumbo", return_value={"products": [{}], "status": "ok"}), patch.object(
+            ingestion, "scrape_irurzun", side_effect=AssertionError("Irurzun must run separately")
+        ), patch.object(ingestion, "persist_snapshot", return_value={"status": "completed"}) as persist:
+            self.assertEqual(ingestion.main(), 0)
+        sources = persist.call_args.args[0]["source_status"]
+        self.assertEqual(len(sources), 56)
+        self.assertEqual({s["store"] for s in sources}, {"Jumbo", "Santa Isabel", "Lider", "aCuenta"})
+
+    def test_scheduled_snapshot_still_fails_on_required_source(self):
+        def ok(query, limit):
+            return [], SourceStatus("Other", query, "ok")
+
+        with patch.object(sys, "argv", ["ingest", "--category-fronts", "arroz"]), patch.multiple(
+            ingestion, scrape_santa_isabel=ok, scrape_acuenta=ok
+        ), patch.object(ingestion, "scrape_jumbo", return_value={"products": [{}], "status": "ok"}), patch.object(
+            ingestion, "scrape_lider", return_value=([], SourceStatus("Lider", "arroz", "error", "HTTP Error 412"))
+        ), patch.object(ingestion, "persist_snapshot", return_value={"status": "completed"}) as persist:
+            self.assertEqual(ingestion.main(), 2)
+            self.assertTrue(persist.call_args.args[0]["lider_paused"])
+
     def test_retry_transient_error_not_access_denial(self):
         def ok(query, limit):
             return [], SourceStatus("Other", query, "ok")

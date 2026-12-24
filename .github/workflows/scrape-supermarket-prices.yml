@@ -52,3 +52,21 @@ jobs:
       - name: Scrape and persist current prices
         if: always() && !cancelled() && steps.unimarc.outcome != 'skipped'
         run: python scripts/ingest_supermarket_prices.py --limit 5 --pretty --category-fronts
+
+      # Shopify exposes the same first page for every search term. Keep this
+      # hidden wholesaler out of the resident stores' transactional snapshot.
+      - name: Refresh Irurzun separately
+        id: irurzun
+        if: always() && !cancelled() && steps.unimarc.outcome != 'skipped'
+        continue-on-error: true
+        timeout-minutes: 4
+        run: |
+          python scripts/ingest_full_supermarket_catalog.py --store irurzun --max-pages 1 --pretty | tee irurzun.json
+          jq -e '.completed == 1 and .total_persisted > 0 and .total_persisted == .total_scraped' irurzun.json
+        shell: bash
+
+      - name: Report incomplete Irurzun refresh
+        if: always() && steps.irurzun.outcome == 'failure'
+        run: |
+          echo "::warning::Actualización incompleta de Irurzun. Revisa el paso independiente del mayorista."
+          echo "Irurzun no completó la actualización. Su resultado queda separado de las seis cadenas visibles." >> "$GITHUB_STEP_SUMMARY"
