@@ -1,4 +1,5 @@
 import 'server-only';
+import { quoteQuality } from './quoteQuality';
 import { catalogReferences, referenceSkus, withCatalogFacts } from './catalogFacts';
 
 import {
@@ -324,7 +325,10 @@ export async function comparePersistedSupermarkets(
   const supplementalPackRows = Object.fromEntries(supplementalPackEntries);
   const enrichedEntries = terms.map(term => [
     term,
-    deduplicateRows([...(rowsByTerm[term] || []), ...(supplementalPackRows[term] || [])]),
+    quoteQuality(
+      deduplicateRows([...(rowsByTerm[term] || []), ...(supplementalPackRows[term] || [])]),
+      Date.now(), !requestedUnits[term] && (requestedQuantities[term] || 1) === 1 ? term : '',
+    ).accepted,
   ] as [string, Record<string, unknown>[]]);
 
   const [pricedRows, storePolicies] = await Promise.all([
@@ -376,7 +380,7 @@ export async function comparePersistedSupermarkets(
     const { data } = await supabaseAdmin.from('supermarket_products')
       .select('store,sku,name,price,in_stock,last_seen_at').in('sku', skus)
       .eq('in_stock', true).gte('last_seen_at', freshCutoff);
-    const refs = [...liveReferences, ...normalizeRows(data)];
+    const refs = quoteQuality([...liveReferences, ...normalizeRows(data)]).accepted;
     for (const term of terms) {
       referencesByTerm[term] = catalogReferences(term, refs, requestedQuantities[term] || 1);
     }

@@ -43,7 +43,7 @@ function asNumber(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0;
 }
 
-function inferredCountPackUnits(name: string, requestedTerm: string): number {
+export function inferredCountPackUnits(name: string, requestedTerm: string): number {
   const normalizedName = name
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -54,6 +54,10 @@ function inferredCountPackUnits(name: string, requestedTerm: string): number {
     .toLowerCase();
 
   const explicitPack = normalizedName.match(
+    /\b(\d{1,3})\s*(?:[x×]|(?:unidades?|un|u|uds?)\.?\s+de)\s*\d+(?:[.,]\d+)?\s*(?:ml|cc|g|gr|kg|l|lt)\b/,
+  ) ?? normalizedName.match(
+    /\bpack\b.{0,85}?\b(\d{1,3})\s*(?:u|un|uds?|unidades?)\b/,
+  ) ?? normalizedName.match(
     /\bpack(?:\s+de)?(?:\s+(?:latas?|botellas?|unidades?|un))?\s+(\d{1,3})\b(?!\s*(?:ml|cc|g|gr|kg|l|lt)\b)/,
   ) ?? normalizedName.match(
     /\bpack\b(?:\s+[a-z]+){0,6}\s+(\d{1,3})\s*(?:un\.?|unidades?|uds?)\b/,
@@ -61,6 +65,10 @@ function inferredCountPackUnits(name: string, requestedTerm: string): number {
     /\bpack\b[^0-9]{0,80}\b(\d{1,3})\s*x\s*\d+(?:[.,]\d+)?\s*(?:ml|cc|g|gr|kg|l|lt)\b/,
   );
   if (explicitPack) return Math.max(1, Number(explicitPack[1]));
+  if (/\bjabon\b/.test(normalizedName)) {
+    const bars = normalizedName.match(/\b(\d{1,2})\s*(?:un|unidades?|barras?)\b/);
+    if (bars) return Math.max(1, Number(bars[1]));
+  }
   if (/\b(?:six pack|sixpack)\b/.test(normalizedName)) return 6;
 
   // "12 huevos" means twelve units, not twelve trays. Keep this inference

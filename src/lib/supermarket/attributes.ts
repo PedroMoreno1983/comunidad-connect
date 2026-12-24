@@ -51,6 +51,24 @@ function fat(value: string): number | undefined {
 export function compatibleAttributes(request: string, product: string, byWeight = false, brand = ''): boolean {
   const term = foldAccents(request);
   const name = foldAccents(product);
+  // Una restricción explícita necesita evidencia en la ficha. No basta
+  // con que falte la afirmación contraria.
+  for (const marker of [
+    /\b(?:sin gluten|libre de gluten|sin tacc)\b/,
+    /\b(?:sin lactosa|deslactosad[oa]|libre de lactosa)\b/,
+    /\b(?:sin sal|sin sodio)\b/,
+    /\b(?:sin azucar(?:es)?|libre de azucar(?:es)?)\b(?!\s+(?:anadid|agregad))/,
+    /\b(?:sin azucar(?:es)? (?:anadid|agregad)\w*)\b/,
+    /\borganic[oa]s?\b/,
+  ]) {
+    if (marker.test(term) && !marker.test(name)) return false;
+  }
+  if (/\b(?:perros?|gatos?)\b/.test(term) && /\b(?:alimento|comida|snack|croquetas?)\b/.test(term)) {
+    for (const variant of [/\b(?:perros?|canin[oa]s?)\b/, /\b(?:gatos?|felin[oa]s?)\b/,
+      /\b(?:cachorros?|puppy)\b/, /\b(?:gatitos?|kitten)\b/, /\badult[oa]s?\b/, /\bsenior\b/]) {
+      if (variant.test(term) && !variant.test(name)) return false;
+    }
+  }
   if (/^(?:pina|sandia|melon|mango|repollo|zapallo italiano|berenjena|acelga|frutilla|choclo|menta)\b/.test(term)
     && !/\b(?:congelad\w*|grano|trozos?|rodajas?|picad\w*|ensalada|jugo|deshidratad\w*)\b/.test(term)
     && /\b(?:agua|refresco|sabor|congelad\w*|minuto verde|frutos del maipo|ensalada|hamburguesa|asadas?|trozos?|trocitos|picad\w*|chocolate|mentas|jarabe|jugo)\b/.test(name)) return false;
