@@ -212,6 +212,10 @@ def fetch_text(
             if isinstance(error, HTTPError) and error.code in missing_statuses:
                 return ""
             last_error = error
+            # A rotation has a fixed request budget. Resume transient errors
+            # on the next turn instead of issuing extra requests inside a page.
+            if url.startswith(LIDER_BROWSE_BASE + "/browse/") and os.getenv("LIDER_WINDOW_PAGES"):
+                break
             if url.startswith(IRURZUN_PRODUCTS_URL) and isinstance(error, HTTPError) and error.code == 429:
                 break
             if (url.startswith(LIDER_BROWSE_BASE + "/") and isinstance(error, HTTPError)
@@ -1870,6 +1874,38 @@ def with_lider_promotion(
     )
 
 
+def lider_branch_url(root: str, url: str) -> bool:
+    """Only browse paths under this department, including restored queue entries."""
+    prefix, department = root.rsplit("/", 1)
+    return bool(re.fullmatch(re.escape(prefix) + r"/[a-z0-9-]+/" + re.escape(department)
+                             + r"(?:_[1-9]\d*){1,4}", url))
+
+
+def lider_subcategories(content: str, root: str, parent: str) -> list[str]:
+    """Use the department filter already present on the first results page."""
+    match = LIDER_NEXT_DATA_RE.search(content)
+    if not match:
+        return []
+    parent_id = parent.rsplit("/", 1)[1]
+    children: dict[str, str] = {}
+    try:
+        data = json.loads(match.group(1))["props"]["pageProps"]["initialData"]
+        for module in data["contentLayout"]["modules"]:
+            for facet in (module.get("configs") or {}).get("allSortAndFilterFacets") or []:
+                if facet.get("type") != "cat_id":
+                    continue
+                for value in facet.get("values") or []:
+                    child_id = str(value.get("id") or "")
+                    path = str(value.get("baseSeoURL") or "")
+                    url = LIDER_BROWSE_BASE + path
+                    if (re.fullmatch(re.escape(parent_id) + r"_[1-9]\d*", child_id)
+                            and path.endswith("/" + child_id) and lider_branch_url(root, url)):
+                        children.setdefault(child_id, url)
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return []
+    return list(children.values())
+
+
 def lider_next_roots(state_path: Path | None, per_run: int | None) -> list[str]:
     """Conservar la cola entre ejecuciones aunque falten categorías en una búsqueda."""
     now = int(time.time())
@@ -1895,10 +1931,14 @@ def lider_next_roots(state_path: Path | None, per_run: int | None) -> list[str]:
     # Una continuación normal tiene prioridad. Tras un rechazo o varios
     # turnos seguidos, volver al orden de la cola para no bloquear otras áreas.
     chosen = sorted(roots, key=lambda url: (
-        not roots[url].get("continue_once"), roots[url]["attempt"], url
+        not roots[url].get("continue_once"),
+        not ("/mascotas/" in url and not roots[url].get("branches_started")),
+        roots[url]["attempt"], url
     ))[:per_run]
     for url in chosen:
         roots[url]["attempt"] = now
+        if "/mascotas/" in url:
+            roots[url]["branches_started"] = True
     state_path.write_text(json.dumps(roots), encoding="utf8")
     print(f"[lider] turno de {len(roots)} departamentos: {chosen}", file=sys.stderr)
     return chosen
@@ -1910,64 +1950,105 @@ def crawl_lider_window(root: str, state_path: Path, delay: float, limit: int) ->
     entry = state[root]
     priority = entry.pop("continue_once", False)
     cursor = entry.pop("cursor", {})
-    # Las posiciones antiguas dejan de ser fiables cuando cambia el catálogo.
+    # Caduca tras 72 horas de inactividad. Una categoría grande puede necesitar
+    # más de tres días de turnos intercalados para recorrer todas sus ramas.
     started = int(time.time())
-    if started - cursor.get("start", 0) > 72 * 3600:
+    if started - cursor.get("updated", cursor.get("start", 0)) > 72 * 3600:
         cursor = {}
-    sort_index = cursor.get("sort", 0)
-    number = cursor.get("page", 1)
-    last = cursor.get("last", LIDER_BROWSE_PAGE_CAP)
     advertised = cursor.get("total", 0)
     observed = set(cursor.get("skus", []))
+    previous_count = len(observed)
+    # Old queues have a single department cursor. Keep it until it finishes.
+    tasks = cursor.get("tasks") or [{
+        "url": root, "page": cursor.get("page", 1), "sort": cursor.get("sort", 0),
+        "last": cursor.get("last", LIDER_BROWSE_PAGE_CAP),
+    }]
+    if any(t["url"] != root and not lider_branch_url(root, t["url"]) for t in tasks):
+        raise RuntimeError("Invalid Lider subcategory in rotation queue")
     emitted: set[str] = set()
-    signatures: set[tuple[str, ...]] = set()
+    signatures: set[tuple[str, int, tuple[str, ...]]] = set()
     refs: dict[str, dict[str, str]] = {}
     refs_file = os.getenv("LIDER_CART_REFS")
     reason = "continuation"
     for index in range(min(23, max(1, limit))):
         if index:
-            time.sleep(max(4.0, delay))
+            time.sleep(max(7.0, delay))
+        task = tasks[0]
+        branch = task["url"]
+        sort_index = task.get("sort", 0)
+        number = task.get("page", 1)
+        last = task.get("last", LIDER_BROWSE_PAGE_CAP)
         sort = LIDER_BROWSE_SORTS[sort_index]
         try:
-            content = fetch_text(f"{root}?sort={sort}&page={number}")
+            content = fetch_text(f"{branch}?sort={sort}&page={number}")
         except RuntimeError as exc:
             reason = f"interrupted {sort} page {number}: {exc}"
             break
+        result = _lider_search_result(content)
+        actual = (result.get("catInfo") or {}).get("catId")
+        if (actual or branch != root) and str(actual) != branch.rsplit("/", 1)[1]:
+            reason = f"interrupted {sort} page {number}: unexpected category {branch}"
+            break
         products, maximum, total = parse_lider_browse_products(content, cart_refs=refs)
         if not products:
-            reason = f"interrupted {sort} page {number}: empty"
+            reason = f"interrupted {sort} page {number}: empty {branch}"
             break
-        signature = tuple(sorted(product.sku or "" for product in products))
+        signature = (branch, sort_index, tuple(sorted(product.sku or "" for product in products)))
         if signature in signatures:
-            reason = f"interrupted {sort} page {number}: repeated"
+            reason = f"interrupted {sort} page {number}: repeated {branch}"
             break
         signatures.add(signature)
         if maximum:
             last = min(maximum, LIDER_BROWSE_PAGE_CAP)
-        advertised = max(advertised, total)
+        if branch == root:
+            advertised = max(advertised, total)
+        # The same SKU can appear in the parent and several siblings.
+        branch_seen = observed if branch == root else set(task.get("skus", []))
+        branch_total = advertised if branch == root else max(total, task.get("total", 0))
         promos = parse_lider_browse_promotions(content)
         for product in products:
             sku = product.sku or ""
             observed.add(sku)
+            branch_seen.add(sku)
             if sku not in emitted:
                 emitted.add(sku)
                 yield with_lider_promotion(product, promos)
+        tasks.pop(0)
+        # Split only when even two disjoint price orders cannot cover 90%.
+        # Every child shares the original request budget, including deeper levels.
+        capacity = last * max(len(products), parse_price(result.get("gridItemsCount")))
+        if (number == 1 and sort_index == 0 and maximum
+                and branch_total * LIDER_DEPARTMENT_MIN_COVERAGE > 2 * capacity):
+            children = lider_subcategories(content, root, branch)
+            if children:
+                print(f"[lider] {branch}: {len(children)} subcategorías", file=sys.stderr)
+                tasks.extend({"url": child} for child in children)
+                continue
         number += 1
-        if number > last or (advertised and len(observed) >= advertised):
-            if sort_index == 0 and (not advertised or len(observed) < advertised):
+        if number > last or (branch_total and len(branch_seen) >= branch_total):
+            if sort_index == 0 and (not branch_total or len(branch_seen) < branch_total):
                 sort_index, number, last = 1, 1, LIDER_BROWSE_PAGE_CAP
-                signatures.clear()
-            else:
-                reason = "covered" if advertised and len(observed) >= advertised * LIDER_DEPARTMENT_MIN_COVERAGE else "incomplete"
+            elif not tasks:
+                enough = advertised and len(observed) >= advertised * LIDER_DEPARTMENT_MIN_COVERAGE
+                reason = "covered" if enough else "incomplete"
                 break
+            else:
+                continue
+        task.update(sort=sort_index, page=number, last=last)
+        if branch != root:
+            task.update(total=branch_total, skus=sorted(branch_seen))
+        tasks.append(task)
     if refs_file and refs:
         Path(refs_file).write_text(json.dumps(refs), encoding="utf8")
     if reason == "continuation" or reason.startswith("interrupted"):
-        entry["cursor"] = {"sort": sort_index, "page": number, "last": last, "total": advertised,
-                           "start": cursor.get("start", started), "skus": sorted(observed)}
+        entry["cursor"] = {"tasks": tasks, "page": tasks[0].get("page", 1), "total": advertised,
+                           "start": cursor.get("start", started), "updated": started, "skus": sorted(observed)}
         entry["continue_once"] = not priority and bool(emitted)
     Path(str(state_path) + ".next").write_text(json.dumps(state), encoding="utf8")
-    raise CatalogCoverageWarning(f"Lider rotation: {root} {reason} ({len(observed)}/{advertised})")
+    raise CatalogCoverageWarning(
+        f"Lider rotation: {root} {reason} ({len(observed)}/{advertised})"
+        f" | pages={index + 1} new_skus={len(observed) - previous_count} pending={len(tasks)}"
+    )
 
 
 def crawl_lider(max_pages: int | None = None) -> Iterator[Product]:
