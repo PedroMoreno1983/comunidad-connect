@@ -50,3 +50,7 @@ avisa a residentes ni aprueba reservas. Si el curl se repite dentro de los
 mismos 15 minutos, la segunda llamada responde sin volver a trabajar.
 
 Las propuestas se confirman o se descartan en `/admin/coco-actividad`.
+
+### Reintento de rutinas
+
+Un fallo al leer asambleas o reservas no se interpreta como cero. El scheduler deja el turno pendiente y lo cuenta en `routines.pendingRetry`. La migración `20261207033500_coco_routine_delivery.sql` confirma el aviso en la app junto con el próximo horario; si la inserción falla se reintenta desde el mismo turno y, si ya se confirmó, no duplica el aviso. Aplicar la migración antes de activar el nuevo servicio.
