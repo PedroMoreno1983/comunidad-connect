@@ -1879,6 +1879,19 @@ def with_lider_promotion(
     )
 
 
+# The first pages of these branches had 80–98% missing SKUs in the December
+# audit. Only promote links returned by the live parent, never invent URLs.
+LIDER_PET_PRIORITY = (
+    "92129034_73368248_10578043",  # Camas
+    "92129034_73368248_97794972",  # Jaulas y transportadores
+    "92129034_73368248_65734528",  # Casas
+    "92129034_70005573_36354259",  # Rascadores
+    "92129034_70005573_2648803",   # Ropa gatos
+)
+LIDER_PETS = LIDER_BROWSE_BASE + "/browse/mascotas/92129034"
+LIDER_PET_ACCESSORIES = LIDER_BROWSE_BASE + "/browse/mascotas/accesorios-mascotas/92129034_73368248"
+
+
 def lider_branch_url(root: str, url: str) -> bool:
     """Only browse paths under this department, including restored queue entries."""
     prefix, department = root.rsplit("/", 1)
@@ -2076,7 +2089,15 @@ def crawl_lider_window(root: str, state_path: Path, delay: float, limit: int) ->
             children = lider_subcategories(content, root, branch)
             if children:
                 print(f"[lider] {branch}: {len(children)} subcategorías", file=sys.stderr)
-                tasks.extend({"url": child} for child in children)
+                # Only the first page moves forward. Page two goes to the
+                # back of the same queue, keeping all siblings in rotation.
+                urls = {child.rsplit("/", 1)[1]: child for child in children}
+                tasks[:0] = [{"url": urls.pop(key)} for key in LIDER_PET_PRIORITY if key in urls]
+                # Newly discovered siblings precede repeat pages of earlier
+                # branches, so a short turn still reaches more distinct leaves.
+                next_page = next((i for i, t in enumerate(tasks)
+                                  if t.get("page", 1) > 1 or t.get("sort", 0)), len(tasks))
+                tasks[next_page:next_page] = [{"url": child} for child in urls.values()]
                 continue
         number += 1
         if number > last or (branch_total and len(branch_seen) >= branch_total):
@@ -2147,13 +2168,15 @@ def crawl_lider(max_pages: int | None = None) -> Iterator[Product]:
         # Use the two existing smoke requests for a real split. No discovery
         # searches and no writes to the scheduled queue or to the catalog.
         cached = json.loads(Path(sample).read_text(encoding="utf8")) if Path(sample).exists() else {}
-        pets = LIDER_BROWSE_BASE + "/browse/mascotas/92129034"
+        pets = LIDER_PETS
         if pets in cached or not cached:
             if cached.get(pets, {}).get("retry_after", 0) > time.time():
                 raise CatalogCoverageWarning("Lider sample paused: Mascotas cooldown")
             with TemporaryDirectory() as directory:
                 scratch = Path(directory) / "sample.json"
-                scratch.write_text(json.dumps({pets: {}}), encoding="utf8")
+                # Exercise the actual parent -> leaf transition within two reads.
+                cursor = {"start": int(time.time()), "tasks": [{"url": LIDER_PET_ACCESSORIES}]}
+                scratch.write_text(json.dumps({pets: {"cursor": cursor}}), encoding="utf8")
                 try:
                     yield from crawl_lider_window(pets, scratch, page_delay, min(2, max_pages or 1))
                 except CatalogCoverageWarning as warning:
