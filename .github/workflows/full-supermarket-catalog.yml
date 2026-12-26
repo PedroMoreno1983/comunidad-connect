@@ -181,7 +181,7 @@ jobs:
             attempts=1
             if [ "${{ github.event_name }}" = "push" ]; then
               export LIDER_SAMPLE_QUEUE=lider-queue.json
-              export LIDER_PAGE_DELAY_SECONDS=4
+              export LIDER_PAGE_DELAY_SECONDS=7
             fi
           fi
           exit_code=1

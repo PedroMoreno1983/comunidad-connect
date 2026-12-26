@@ -858,6 +858,120 @@ class FullCatalogParserTests(unittest.TestCase):
                 self.assertEqual(fetch.call_count, 4)
                 self.assertEqual([c.args for c in sleep.call_args_list], [(7,)] * 3)
 
+    def test_lider_412_cools_department_without_losing_unconfirmed_cursor(self):
+        root = "https://super.lider.cl/browse/mascotas/1"
+        other = "https://super.lider.cl/browse/bebe/2"
+        with TemporaryDirectory() as temp, patch("full_catalog.time.time", return_value=100000), patch(
+            "full_catalog.fetch_text", side_effect=RuntimeError("HTTP 412")
+        ) as fetch, patch.object(ingest, "catalog_count") as count:
+            path = Path(temp) / "queue.json"
+            cursor = {"start": 99000, "page": 4, "skus": ["123"]}
+            path.write_text(json.dumps({root: {"attempt": 1, "seen": 99999, "cursor": cursor},
+                                        other: {"attempt": 2, "seen": 99999}}))
+            with patch.dict(full_catalog.os.environ, {
+                "LIDER_ROTATION_STATE": str(path), "LIDER_DEPARTMENTS_PER_RUN": "1", "LIDER_WINDOW_PAGES": "23",
+            }, clear=True):
+                result = ingest.crawl_store("lider", 50, None, False)
+            self.assertIn("HTTP 412", result["warning"])
+            self.assertEqual(result["persisted_count"], 0)
+            count.assert_not_called()
+            fetch.assert_called_once_with(root + "?sort=price_low&page=4")
+            entry = json.loads(path.read_text())[root]
+            self.assertEqual(entry["cursor"], cursor)
+            self.assertEqual(entry["retry_after"], 100000 + 4 * 3600)
+            self.assertEqual(full_catalog.lider_next_roots(path, 1), [other])
+
+    def test_lider_category_variants_need_confirmed_ancestry(self):
+        branch = "https://super.lider.cl/browse/bebidas-y-licores/licores-y-destilados/3294424_18800914"
+        def matches(actual, paged, last):
+            return full_catalog.lider_category_matches({
+                "catInfo": {"catId": actual}, "breadCrumb": [{"id": last}],
+                "paginationV2": {"pageProperties": {"cat_id": paged}},
+            }, branch)
+        expected = "3294424_18800914"
+        self.assertTrue(matches("18800914", expected, expected))
+        self.assertTrue(matches(None, expected, "18800914"))
+        self.assertTrue(matches("3294424_42_18800914", expected, expected))
+        self.assertFalse(matches("18800914", "", ""))
+        self.assertFalse(matches(expected, "3294424_2", expected))
+        self.assertFalse(matches("77_18800914", expected, expected))
+
+    def test_lider_no_discovery_during_cooldown_and_retry_resumes_same_page(self):
+        root = "https://super.lider.cl/browse/mascotas/1"
+        with TemporaryDirectory() as temp, patch("full_catalog.fetch_text") as fetch:
+            path = Path(temp) / "queue.json"
+            path.write_text(json.dumps({root: {"attempt": 1, "seen": 90000, "retry_after": 210000,
+                                              "cursor": {"start": 180000, "page": 4}}}))
+            with patch("full_catalog.time.time", return_value=200000), self.assertRaisesRegex(
+                CatalogCoverageWarning, "cooling down"
+            ):
+                full_catalog.lider_next_roots(path, 1)
+            fetch.assert_not_called()
+            fetch.return_value = self._branch_page("1", ["1"], 8, pages=8)
+            with patch("full_catalog.time.time", return_value=210001), patch(
+                "full_catalog.lider_department_browse_urls", return_value=[root]
+            ):
+                self.assertEqual(full_catalog.lider_next_roots(path, 1), [root])
+                with self.assertRaisesRegex(CatalogCoverageWarning, "continuation"):
+                    list(full_catalog.crawl_lider_window(root, path, 7, 1))
+                self.assertEqual(fetch.call_args.args[0], root + "?sort=price_low&page=4")
+                self.assertNotIn("retry_after", json.loads(Path(str(path) + ".next").read_text())[root])
+
+    def test_lider_different_category_does_not_block_sibling_or_skip_failed_page(self):
+        root = "https://super.lider.cl/browse/bebidas/1"
+        wrong, valid = [f"{root[:-1]}rama/{name}" for name in ("1_2", "1_3")]
+        tasks = [{"url": wrong, "page": 4}, {"url": valid}]
+        with TemporaryDirectory() as temp, patch("full_catalog.time.sleep") as sleep, patch(
+            "full_catalog.fetch_text", side_effect=[
+                self._branch_page("1_9", ["999"], 1), self._branch_page("1_3", ["123"], 1)
+            ]
+        ) as fetch:
+            path = Path(temp) / "queue.json"
+            path.write_text(json.dumps({root: {"cursor": {"start": int(full_catalog.time.time()),
+                                                           "tasks": tasks, "total": 50}}}))
+            items = []
+            with self.assertRaisesRegex(CatalogCoverageWarning, "continuation .*deferred=1"):
+                for product in full_catalog.crawl_lider_window(root, path, 7, 23):
+                    items.append(product.sku)
+            self.assertEqual(items, ["123"])
+            self.assertEqual(fetch.call_count, 2)
+            sleep.assert_called_once_with(7)
+            pending = json.loads(Path(str(path) + ".next").read_text())[root]["cursor"]
+            self.assertEqual(pending["tasks"], tasks[:1])
+            self.assertEqual(pending["skus"], ["123"])
+
+    def test_lider_taxonomy_is_charged_to_the_same_window(self):
+        root = "https://super.lider.cl/browse/mascotas/1"
+        with TemporaryDirectory() as temp, patch("full_catalog.time.sleep") as sleep, patch(
+            "full_catalog.fetch_text", side_effect=["taxonomy", self._branch_page("1", ["11"], 5, pages=3)]
+        ) as fetch, patch("full_catalog.lider_department_browse_urls", return_value=[root]):
+            with patch.dict(full_catalog.os.environ, {
+                "LIDER_ROTATION_STATE": str(Path(temp) / "queue.json"),
+                "LIDER_DEPARTMENTS_PER_RUN": "1", "LIDER_WINDOW_PAGES": "2",
+            }, clear=True), self.assertRaisesRegex(CatalogCoverageWarning, "continuation"):
+                list(crawl_lider())
+            self.assertEqual(fetch.call_count, 2)
+            sleep.assert_called_once_with(7)
+
+    def test_lider_smoke_samples_a_real_branch_without_saving_cursor(self):
+        root = "https://super.lider.cl/browse/mascotas/92129034"
+        child = "/browse/mascotas/gatos/92129034_2"
+        pages = [self._branch_page("92129034", ["1"], 100, [child]),
+                 self._branch_page("92129034_2", ["2"], 1)]
+        with TemporaryDirectory() as temp, patch("full_catalog.time.sleep") as sleep, patch(
+            "full_catalog.fetch_text", side_effect=pages
+        ) as fetch:
+            path = Path(temp) / "queue.json"
+            original = json.dumps({root: {"seen": 1, "attempt": 1}})
+            path.write_text(original)
+            with patch.dict(full_catalog.os.environ, {"LIDER_SAMPLE_QUEUE": str(path)}, clear=True):
+                with self.assertRaisesRegex(CatalogCoverageWarning, "incomplete"):
+                    list(crawl_lider(2))
+            self.assertEqual(path.read_text(), original)
+            self.assertEqual(fetch.call_count, 2)
+            self.assertIn(child, fetch.call_args_list[1].args[0])
+            sleep.assert_called_once_with(7)
+
     def test_lider_mascotas_has_priority_only_once(self):
         root = "https://super.lider.cl/browse/mascotas/1"
         other = "https://super.lider.cl/browse/aceite/2"

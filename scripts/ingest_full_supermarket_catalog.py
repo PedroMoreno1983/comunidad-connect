@@ -280,6 +280,12 @@ def crawl_store(
     except CatalogCoverageWarning as warning:
         flush()
         inherited = inherit_jumbo_gtins() if store == "jumbo" and not dry_run else None
+        database_count = None
+        if not dry_run and scraped_count:
+            try:
+                database_count = catalog_count(display_store)
+            except (OSError, RuntimeError, ValueError) as exc:
+                print(f"Catalog count unavailable for {display_store}: {type(exc).__name__}", file=sys.stderr)
         return {
             "store": display_store,
             "status": "refreshed" if scraped_count else "empty",
@@ -288,7 +294,7 @@ def crawl_store(
             "inherited_gtin_count": inherited,
             "scraped_count": scraped_count,
             "persisted_count": persisted_count,
-            "database_count": None if dry_run else catalog_count(display_store),
+            "database_count": database_count,
             "batch_count": len(batch_results),
             "elapsed_seconds": round(time.time() - started, 2),
             "dry_run": dry_run,

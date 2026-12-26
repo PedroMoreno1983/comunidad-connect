@@ -15,6 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, replace
 from http.client import IncompleteRead
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode, urljoin
@@ -214,7 +215,9 @@ def fetch_text(
             last_error = error
             # A rotation has a fixed request budget. Resume transient errors
             # on the next turn instead of issuing extra requests inside a page.
-            if url.startswith(LIDER_BROWSE_BASE + "/browse/") and os.getenv("LIDER_WINDOW_PAGES"):
+            if url.startswith(LIDER_BROWSE_BASE + "/") and (
+                os.getenv("LIDER_WINDOW_PAGES") or os.getenv("LIDER_SAMPLE_QUEUE")
+            ):
                 break
             if url.startswith(IRURZUN_PRODUCTS_URL) and isinstance(error, HTTPError) and error.code == 429:
                 break
@@ -1170,13 +1173,15 @@ def lider_rejected(error: Exception) -> bool:
     return bool(re.search(r"HTTP (403|412|429)\b", str(error)))
 
 
-def discover_lider_departments(first_page: str = "") -> list[str]:
+def discover_lider_departments(first_page: str = "", *, read: Callable[[str], str] | None = None) -> list[str]:
     roots: list[str] = []
     for index, query in enumerate(LIDER_DEPARTMENT_SEED_QUERIES):
-        if index:
+        if index and read is None:
             time.sleep(lider_rotation_settings()[1])
         try:
-            page_html = first_page if not index and first_page else fetch_text(f"{LIDER_BROWSE_BASE}/search?q={quote(query)}")
+            page_html = first_page if not index and first_page else (read or fetch_text)(
+                f"{LIDER_BROWSE_BASE}/search?q={quote(query)}"
+            )
         except RuntimeError as exc:
             if lider_rejected(exc):
                 raise
@@ -1906,7 +1911,35 @@ def lider_subcategories(content: str, root: str, parent: str) -> list[str]:
     return list(children.values())
 
 
-def lider_next_roots(state_path: Path | None, per_run: int | None) -> list[str]:
+def lider_category_matches(result: Mapping[str, Any], branch: str) -> bool:
+    """Accept a short leaf ID only with independent evidence of its ancestry."""
+    expected = branch.rsplit("/", 1)[1]
+    actual = str((result.get("catInfo") or {}).get("catId") or "")
+    properties = (result.get("paginationV2") or {}).get("pageProperties") or {}
+    paged = str(properties.get("cat_id") or "")
+    crumbs = result.get("breadCrumb") or []
+    last = str(crumbs[-1].get("id") or "") if crumbs and isinstance(crumbs[-1], dict) else ""
+    parts = expected.split("_")
+    # Lider can expand a path with a hidden intermediate level. Accept that
+    # only if both the requested ancestry and the final leaf are preserved.
+    def compatible(value: str) -> bool:
+        if value in ("", expected, parts[-1]):
+            return True
+        return len(parts) > 1 and bool(re.fullmatch(
+            re.escape("_".join(parts[:-1])) + r"(?:_[1-9]\d*)+_" + re.escape(parts[-1]), value
+        ))
+
+    if not all(compatible(v) for v in (actual, paged, last)):
+        return False
+    if expected in (actual, paged, last) or ("_" in actual and actual in (paged, last)):
+        return True
+    if "_" not in expected:
+        return not (actual or paged or last)
+    return [str(c.get("id")) for c in crumbs if isinstance(c, dict)] == parts
+
+
+def lider_next_roots(state_path: Path | None, per_run: int | None, *,
+                     read: Callable[[str], str] | None = None) -> list[str]:
     """Conservar la cola entre ejecuciones aunque falten categorías en una búsqueda."""
     now = int(time.time())
     state = {}
@@ -1917,9 +1950,11 @@ def lider_next_roots(state_path: Path | None, per_run: int | None) -> list[str]:
         if re.fullmatch(r"https://super\.lider\.cl/browse/[a-z0-9-]+/[1-9]\d*", url)
         and entry["seen"] > now - 7 * 86400
     }
+    if per_run and roots and all(entry.get("retry_after", 0) > now for entry in roots.values()):
+        raise CatalogCoverageWarning("Lider rotation paused: all departments are cooling down")
     if not roots or max(entry["seen"] for entry in roots.values()) <= now - 86400:
-        page = fetch_text(LIDER_TAXONOMY_URL)
-        discovered = lider_department_browse_urls(page) or discover_lider_departments(page)
+        page = (read or fetch_text)(LIDER_TAXONOMY_URL)
+        discovered = lider_department_browse_urls(page) or discover_lider_departments(page, read=read)
         for url in discovered:
             roots.setdefault(url, {"attempt": 0})["seen"] = now
         if not roots:
@@ -1930,15 +1965,16 @@ def lider_next_roots(state_path: Path | None, per_run: int | None) -> list[str]:
         return lider_rotation_slice(list(roots), per_run)
     # Una continuación normal tiene prioridad. Tras un rechazo o varios
     # turnos seguidos, volver al orden de la cola para no bloquear otras áreas.
-    chosen = sorted(roots, key=lambda url: (
+    ready = [url for url in roots if roots[url].get("retry_after", 0) <= now]
+    chosen = sorted(ready, key=lambda url: (
         not roots[url].get("continue_once"),
-        not ("/mascotas/" in url and not roots[url].get("branches_started")),
+        not ("/mascotas/" in url and not roots[url].get("recovery_attempted")),
         roots[url]["attempt"], url
     ))[:per_run]
     for url in chosen:
         roots[url]["attempt"] = now
         if "/mascotas/" in url:
-            roots[url]["branches_started"] = True
+            roots[url]["recovery_attempted"] = True
     state_path.write_text(json.dumps(roots), encoding="utf8")
     print(f"[lider] turno de {len(roots)} departamentos: {chosen}", file=sys.stderr)
     return chosen
@@ -1970,6 +2006,7 @@ def crawl_lider_window(root: str, state_path: Path, delay: float, limit: int) ->
     refs: dict[str, dict[str, str]] = {}
     refs_file = os.getenv("LIDER_CART_REFS")
     reason = "continuation"
+    deferred: list[dict[str, Any]] = []
     for index in range(min(23, max(1, limit))):
         if index:
             time.sleep(max(7.0, delay))
@@ -1983,16 +2020,33 @@ def crawl_lider_window(root: str, state_path: Path, delay: float, limit: int) ->
             content = fetch_text(f"{branch}?sort={sort}&page={number}")
         except RuntimeError as exc:
             reason = f"interrupted {sort} page {number}: {exc}"
+            if lider_rejected(exc):
+                # Back off across scheduled runs even when nothing was saved.
+                # Only update the cooldown, never promote unconfirmed pages.
+                committed = json.loads(state_path.read_text(encoding="utf8"))
+                failures = min(4, committed[root].get("rejections", 0) + 1)
+                until = int(time.time()) + min(24, 2 ** (failures + 1)) * 3600
+                for target in (committed[root], entry):
+                    target.update(rejections=failures, retry_after=until, continue_once=False)
+                state_path.write_text(json.dumps(committed), encoding="utf8")
+                print(f"[lider] {branch} page={number} {exc} retry_after={until}", file=sys.stderr)
             break
         result = _lider_search_result(content)
-        actual = (result.get("catInfo") or {}).get("catId")
-        if (actual or branch != root) and str(actual) != branch.rsplit("/", 1)[1]:
+        if not lider_category_matches(result, branch):
+            print(f"[lider] unexpected category {branch} {sort} page {number}, "
+                  f"received={(result.get('catInfo') or {}).get('catId')}", file=sys.stderr)
+            if len(tasks) > 1:
+                deferred.append(tasks.pop(0))
+                continue
             reason = f"interrupted {sort} page {number}: unexpected category {branch}"
             break
         products, maximum, total = parse_lider_browse_products(content, cart_refs=refs)
         if not products:
             reason = f"interrupted {sort} page {number}: empty {branch}"
             break
+        if os.getenv("LIDER_SAMPLE_QUEUE") and not os.getenv("LIDER_ROTATION_STATE"):
+            available = sorted({p.sku for p in products if p.in_stock and p.sku and p.sku.isdigit()})
+            print(f"[lider] sample codes {branch} {','.join(available)}", file=sys.stderr)
         signature = (branch, sort_index, tuple(sorted(product.sku or "" for product in products)))
         if signature in signatures:
             reason = f"interrupted {sort} page {number}: repeated {branch}"
@@ -2028,6 +2082,8 @@ def crawl_lider_window(root: str, state_path: Path, delay: float, limit: int) ->
         if number > last or (branch_total and len(branch_seen) >= branch_total):
             if sort_index == 0 and (not branch_total or len(branch_seen) < branch_total):
                 sort_index, number, last = 1, 1, LIDER_BROWSE_PAGE_CAP
+            elif not tasks and deferred:
+                break
             elif not tasks:
                 enough = advertised and len(observed) >= advertised * LIDER_DEPARTMENT_MIN_COVERAGE
                 reason = "covered" if enough else "incomplete"
@@ -2038,16 +2094,20 @@ def crawl_lider_window(root: str, state_path: Path, delay: float, limit: int) ->
         if branch != root:
             task.update(total=branch_total, skus=sorted(branch_seen))
         tasks.append(task)
+    tasks.extend(deferred)
+    if emitted and not reason.startswith("interrupted"):
+        entry.pop("retry_after", None)
+        entry.pop("rejections", None)
     if refs_file and refs:
         Path(refs_file).write_text(json.dumps(refs), encoding="utf8")
     if reason == "continuation" or reason.startswith("interrupted"):
         entry["cursor"] = {"tasks": tasks, "page": tasks[0].get("page", 1), "total": advertised,
                            "start": cursor.get("start", started), "updated": started, "skus": sorted(observed)}
-        entry["continue_once"] = not priority and bool(emitted)
+        entry["continue_once"] = reason == "continuation" and not priority and bool(emitted)
     Path(str(state_path) + ".next").write_text(json.dumps(state), encoding="utf8")
     raise CatalogCoverageWarning(
         f"Lider rotation: {root} {reason} ({len(observed)}/{advertised})"
-        f" | pages={index + 1} new_skus={len(observed) - previous_count} pending={len(tasks)}"
+        f" | pages={index + 1} new_skus={len(observed) - previous_count} pending={len(tasks)} deferred={len(deferred)}"
     )
 
 
@@ -2063,16 +2123,53 @@ def crawl_lider(max_pages: int | None = None) -> Iterator[Product]:
     per_run, page_delay = lider_rotation_settings()
     state_file = os.getenv("LIDER_ROTATION_STATE")
     sample = os.getenv("LIDER_SAMPLE_QUEUE") if max_pages and not per_run else None
+    budget = os.getenv("LIDER_WINDOW_PAGES")
+    if budget and per_run == 1 and state_file and max_pages is None:
+        allowance = min(23, max(1, int(budget)))
+        remaining = allowance
+        pause = max(7.0, page_delay)
+
+        def read_taxonomy(url: str) -> str:
+            nonlocal remaining
+            if remaining <= 1:
+                raise ValueError("Lider rotation paused: taxonomy budget exhausted")
+            if remaining < allowance:
+                time.sleep(pause)
+            remaining -= 1
+            return fetch_text(url)
+
+        roots = lider_next_roots(Path(state_file), per_run, read=read_taxonomy)
+        if remaining < allowance:
+            time.sleep(pause)
+        yield from crawl_lider_window(roots[0], Path(state_file), pause, remaining)
+        return
     if sample:
-        # Read the rotation's validated departments without advancing its cursor.
-        roots = lider_next_roots(Path(sample), None)[:1]
+        # Use the two existing smoke requests for a real split. No discovery
+        # searches and no writes to the scheduled queue or to the catalog.
+        cached = json.loads(Path(sample).read_text(encoding="utf8")) if Path(sample).exists() else {}
+        pets = LIDER_BROWSE_BASE + "/browse/mascotas/92129034"
+        if pets in cached or not cached:
+            if cached.get(pets, {}).get("retry_after", 0) > time.time():
+                raise CatalogCoverageWarning("Lider sample paused: Mascotas cooldown")
+            with TemporaryDirectory() as directory:
+                scratch = Path(directory) / "sample.json"
+                scratch.write_text(json.dumps({pets: {}}), encoding="utf8")
+                try:
+                    yield from crawl_lider_window(pets, scratch, page_delay, min(2, max_pages or 1))
+                except CatalogCoverageWarning as warning:
+                    if not str(warning).startswith((f"Lider rotation: {pets} continuation (",
+                                                    f"Lider rotation: {pets} covered (")):
+                        raise
+                    print(f"[lider] sample {warning}", file=sys.stderr)
+            return
+        roots = [url for url, entry in cached.items()
+                 if re.fullmatch(r"https://super\.lider\.cl/browse/[a-z0-9-]+/[1-9]\d*", url)
+                 and entry.get("retry_after", 0) <= time.time()][:1]
+        if not roots:
+            raise CatalogCoverageWarning("Lider sample: no eligible departments")
         print(f"[lider] muestra de un departamento: {roots}", file=sys.stderr)
     else:
         roots = lider_next_roots(Path(state_file) if state_file and per_run else None, per_run)
-    budget = os.getenv("LIDER_WINDOW_PAGES")
-    if budget and per_run == 1 and state_file and max_pages is None:
-        yield from crawl_lider_window(roots[0], Path(state_file), page_delay, int(budget))
-        return
     refs_file = os.getenv("LIDER_CART_REFS")
     cart_refs: dict[str, dict[str, str]] = {}
     page_cap = min(LIDER_BROWSE_PAGE_CAP, max_pages or LIDER_BROWSE_PAGE_CAP)

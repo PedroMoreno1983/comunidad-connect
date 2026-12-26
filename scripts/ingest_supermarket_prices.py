@@ -177,7 +177,9 @@ def main() -> int:
         "retries": snapshot["retries"],
         "lider_paused": snapshot["lider_paused"],
         "incomplete": [
-            {key: source.get(key) for key in ("store", "query", "status")}
+            {**{key: source.get(key) for key in ("store", "query", "status")},
+             "http_status": next((code for code in (403, 412, 429)
+                                  if f"HTTP Error {code}" in (source.get("detail") or "")), None)}
             for source in snapshot["source_status"] if source.get("status") != "ok"
         ],
         "dry_run": args.dry_run,
