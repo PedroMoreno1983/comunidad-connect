@@ -7,6 +7,11 @@ on:
   schedule:
     - cron: "41 */2 * * *"
   workflow_dispatch:
+    inputs:
+      ticket:
+        description: "Reserva de Supabase Cron. Dejar vacío para un turno manual."
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -17,6 +22,7 @@ concurrency:
 
 jobs:
   rotate:
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
@@ -48,7 +54,14 @@ jobs:
           cat "$(python -m certifi)" .github/certificates/globalsign-rsa-ov-ssl-ca-2018.pem > "$RUNNER_TEMP/supermarket-ca-bundle.pem"
           echo "SSL_CERT_FILE=$RUNNER_TEMP/supermarket-ca-bundle.pem" >> "$GITHUB_ENV"
 
+      - name: Claim shared rotation slot
+        id: slot
+        env:
+          ROTATION_TICKET: ${{ inputs.ticket }}
+        run: node scripts/claim-lider-rotation.mjs
+
       - name: Crawl one Lider department
+        if: steps.slot.outputs.allowed == 'true'
         id: crawl
         shell: bash
         run: |
@@ -67,19 +80,19 @@ jobs:
           jq -r '.stores[0].warning, "Productos guardados: \(.total_persisted)"' lider-rotation.json >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/cache/save@v4
-        if: always() && hashFiles('lider-queue.json') != ''
+        if: always() && steps.slot.outputs.allowed == 'true' && hashFiles('lider-queue.json') != ''
         with:
           path: lider-queue.json
           key: lider-departments-v1-${{ github.run_id }}-${{ github.run_attempt }}
 
       - uses: actions/setup-node@v5
-        if: hashFiles('lider-cart-refs.json') != ''
+        if: steps.slot.outputs.allowed == 'true' && hashFiles('lider-cart-refs.json') != ''
         with:
           node-version: '24'
           cache: npm
 
       - name: Complete Lider cart identifiers
-        if: hashFiles('lider-cart-refs.json') != ''
+        if: steps.slot.outputs.allowed == 'true' && hashFiles('lider-cart-refs.json') != ''
         env:
           LIDER_CATALOG_ONLY: "true"
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -88,6 +101,7 @@ jobs:
           node scripts/backfill-lider-offer-id.js --apply --limit 10
 
       - name: Report rejected or incomplete department
+        if: steps.slot.outputs.allowed == 'true'
         run: |
           if ! jq -e '.stores[0].warning | test(" (continuation|covered) \\(")' lider-rotation.json > /dev/null; then
             echo "::error::Lectura parcial de Líder. Se conservan los datos del lote y el avance confirmado."
@@ -95,7 +109,7 @@ jobs:
           fi
 
       - name: Upload rotation report
-        if: always()
+        if: always() && steps.slot.outputs.allowed == 'true'
         uses: actions/upload-artifact@v6
         with:
           name: lider-rotation-${{ github.run_id }}

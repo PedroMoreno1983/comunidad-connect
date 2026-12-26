@@ -58,6 +58,9 @@ jobs:
       - name: Supermarket price comparison regression
         run: npm run qa:supermarket-price-comparison
 
+      - name: Lider scheduler regression (offline)
+        run: node scripts/test-lider-watchdog.mjs
+
       # QA estáticos y deterministas: leen el código o usan PGlite en memoria; sin red ni secretos.
       - name: Integrity regressions
         run: |
