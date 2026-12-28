@@ -838,6 +838,18 @@ export async function POST(req: NextRequest) {
                 conversation: [...baseConversation, userTurn, { role: 'assistant', content: `⚠️ ${reply}` }],
                 user_context: pendingContext,
             }, false);
+            if (safeRole === 'admin' && communityId && !rawImages.length && !rawDocuments.length
+                && !attachmentNames.length && !attachmentFailures.length && !quickQuote) {
+                const { answerAdminQuery } = await import('@/lib/coco/adminRead');
+                const reply = await answerAdminQuery(communityId, message);
+                if (reply) {
+                    await saveDeliveredTurn(selectedThreadKey, {
+                        conversation: [...baseConversation, userTurn, { role: 'assistant', content: reply }],
+                        user_context: pendingContext,
+                    }, false);
+                    return NextResponse.json({ reply } satisfies CoCoApiResponse);
+                }
+            }
         }
 
         if (!resolutions && storedMessage && safeRole === 'resident' && !pending.length

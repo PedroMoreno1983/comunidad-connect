@@ -43,7 +43,8 @@ export const FINANCE_TOOL_DEFINITIONS = [
             type: 'object' as const,
             properties: {
                 community_id: { type: 'string' },
-                month: { type: 'string', description: 'Formato YYYY-MM. Si omites, devuelve todos los impagos activos.' },
+                solo_totales: { type: 'boolean', description: 'Usa true para cifras agregadas, sin identificar unidades.' },
+                month: { type: 'string', description: 'YYYY-MM para cuotas del mes. Omite para deuda vigente total y vencida.' },
             },
             required: ['community_id'],
         },
@@ -181,7 +182,7 @@ export const FINANCE_TOOL_DEFINITIONS = [
     },
     {
         name: 'get_monthly_finance_report',
-        description: 'Obtiene la rendición mensual real de la comunidad: egresos, cobros, recaudación y fondo de reserva. SOLO administradores. No crea un documento descargable.',
+        description: 'Obtiene la rendición mensual real de la comunidad: egresos, cobros, recaudación y fondo de reserva. SOLO administradores. El PDF privado está en /api/admin/finance-report/pdf?month=AAAA-MM para el período consultado.',
         input_schema: {
             type: 'object' as const,
             properties: { month: { type: 'string', description: 'Mes AAAA-MM.' } },

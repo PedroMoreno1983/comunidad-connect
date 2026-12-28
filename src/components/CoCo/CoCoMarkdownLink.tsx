@@ -17,6 +17,10 @@ export function CoCoMarkdownLink({ href, children, className }: { href?: string;
     const router = useRouter();
     const { user } = useAuth();
 
+    if (user?.role === "admin" && href && /^\/api\/admin\/finance-report\/pdf\?month=20\d\d-(0[1-9]|1[0-2])$/.test(href)) {
+        return <a href={href} download className={className}>{children}</a>;
+    }
+
     if (href?.startsWith("/") && !href.startsWith("//")) {
         const path = href.split(/[?#]/)[0];
         const safe = getCoCoNavigationForRole(path, user?.role);

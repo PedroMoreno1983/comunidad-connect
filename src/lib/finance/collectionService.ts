@@ -456,21 +456,25 @@ export async function getUnitStatement(
 }
 
 /** Resumen de saldos de todas las unidades: la vista de cobranza del admin. */
-export async function getCommunityBalances(communityId: string) {
+export async function getCommunityBalances(communityId: string, expenseMonth?: string) {
     const admin = getSupabaseAdmin();
-    const { data: units, error } = await admin
+    const { data: units, error, count } = await admin
         .from('units')
-        .select('id, number, tower, owner_id')
+        .select('id, number, tower, owner_id', { count: 'exact' })
         .eq('community_id', communityId)
         .order('number', { ascending: true });
     if (error) throw error;
 
+    if (count != null && count !== units?.length) throw new Error('Lectura de unidades incompleta.');
     const balances = await Promise.all((units ?? []).map(async unit => {
         const statement = await getUnitStatement(communityId, String(unit.id));
         return {
             unitId: String(unit.id),
             label: unitLabel(unit),
             hasOwner: Boolean(unit.owner_id),
+            ...(expenseMonth ? { monthly: statement.chargeBalances
+                .filter(item => item.kind === 'gasto_comun' && item.month === expenseMonth)
+                .reduce((sum, item) => sum + item.outstandingAmount, 0) } : {}),
             balance: statement.balance,
             overdueAmount: statement.overdueAmount,
             oldestOverdueMonth: statement.oldestOverdueMonth,

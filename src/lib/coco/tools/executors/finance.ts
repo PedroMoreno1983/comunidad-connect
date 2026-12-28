@@ -9,7 +9,7 @@ import { addChargeForAdmin, cancelChargeForAdmin, deleteExpenseForAdmin, deleteP
 import { summarizeAccountPaymentStatus } from '../../paymentStatus';
 import { requestAgreementConversation } from '@/lib/finance/agreementRequest';
 import { BillingError, addCommunityExpense, cancelBilling, issueBilling, previewBilling } from '@/lib/finance/billingService';
-import { PAYMENT_METHODS, getUnitStatement, recordPayment } from '@/lib/finance/collectionService';
+import { PAYMENT_METHODS, getCommunityBalances, getUnitStatement, recordPayment } from '@/lib/finance/collectionService';
 import { addCommunityExpenseWithChatImage } from '@/lib/finance/expenseChatAttachment';
 import { getMonthlyReport } from '@/lib/finance/reportingService';
 import { reportTransferForUnit } from '@/lib/finance/transferReport';
@@ -67,29 +67,18 @@ export async function executeFinanceTool(name: string, input: Record<string, str
                 if (!isAdmin(userCtx)) return { error: 'Solo los administradores pueden acceder a esta información.' };
                 const communityId = scopedCommunity(userCtx, input.community_id);
                 if (!communityId) return forbidden('No pude determinar la comunidad.');
-                const query = supabaseAdmin
-                    .from('expenses')
-                    .select('unit_id,amount,due_date,month')
-                    .eq('community_id', communityId)
-                    .in('status', ['pending', 'overdue'])
-                    .order('due_date', { ascending: true });
-                if (input.month) query.eq('month', input.month);
-                const { data, error } = await query.limit(20);
-                if (error) return { error: 'No se pudo consultar la cartera vencida.' };
-                const expenseRows = data ?? [];
-                const unitIds = [...new Set(expenseRows.map(row => row.unit_id).filter(Boolean))];
-                if (unitIds.length === 0) return [];
-                const { data: units, error: unitsError } = await supabaseAdmin
-                    .from('units')
-                    .select('id,number,unit_number')
-                    .eq('community_id', communityId)
-                    .in('id', unitIds);
-                if (unitsError) return { error: 'No se pudieron identificar las unidades de la cartera vencida.' };
-                const unitsById = new Map((units || []).map(unitRow => [unitRow.id, unitRow]));
-                return expenseRows.map(expenseRow => ({
-                    ...expenseRow,
-                    unit: unitsById.get(expenseRow.unit_id) || null,
-                }));
+                const month = typeof input.month === 'string' ? input.month : undefined;
+                const balances = await getCommunityBalances(communityId, month);
+                const rows = balances.units.map(unit => ({
+                    unidad: unit.label, pendiente: unit.monthly ?? unit.balance,
+                    ...(month ? { mes: month } : { vencido: unit.overdueAmount }),
+                })).filter(row => row.pendiente > 0);
+                return {
+                    ...(month ? { mes: month, cuotas_pendientes: rows.reduce((n, row) => n + row.pendiente, 0) }
+                        : { deuda_total: balances.totalDebt, deuda_vencida: balances.totalOverdue, unidades_vencidas: balances.unitsOverdue }),
+                    unidades_con_saldo: rows.length,
+                    ...(String(input.solo_totales) === 'true' ? {} : { detalle: rows }),
+                };
             }
 
             case 'list_payment_agreements':
