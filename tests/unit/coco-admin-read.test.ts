@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { PDFDocument } from 'pdf-lib';
-import { answerAdminQuery } from '@/lib/coco/adminRead';
+import { answerAdminQuery, maintenanceContext } from '@/lib/coco/adminRead';
 import { GET } from '@/app/api/admin/finance-report/pdf/route';
 
 const { profile, report, tables } = vi.hoisted(() => ({
@@ -91,6 +91,11 @@ describe('Lecturas administrativas de CoCo', () => {
     it('conserva el flujo de propuestas y no consulta sin comunidad', async () => {
         expect(await ask('Crea una votación de resultados')).toBeNull();
         expect(await answerAdminQuery('', 'deuda total')).toBeNull();
+    });
+    it('verifica tareas incluso si la pregunta necesita historial del hilo', async () => {
+        tables.maintenance_tasks = [{ status: 'pending' }];
+        expect(await maintenanceContext('demo', 'En este hilo, ¿hay pendientes de mantención?')).toContain('1 pendientes');
+        expect(await maintenanceContext('demo', '¿Qué fecha dije?')).toBe('');
     });
     it('ofrece enlace directo para el período elegido', async () => {
         expect(await ask('PDF de rendición de abril de 2026')).toContain('/api/admin/finance-report/pdf?month=2026-04');

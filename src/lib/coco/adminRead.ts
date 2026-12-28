@@ -176,6 +176,18 @@ async function polls(c: string, q: string) {
     return lines.join('\n\n');
 }
 
+// Mixed questions can also need conversation history. Only pass verified counts.
+export async function maintenanceContext(c: string, message: string) {
+    const q = normalize(message);
+    if (!c || !/mantencion|mantenimiento/.test(q) || !/pendiente|tarea|formal/.test(q)) return '';
+    try {
+        return 'Usa el registro de tareas para mantención, sin sustituirlo por solicitudes de servicio. ' +
+            await operations(c, 'mantencion', []);
+    } catch {
+        return 'No se pudo verificar el registro de mantención. No infieras su estado de las solicitudes de servicio.';
+    }
+}
+
 async function operations(c: string, q: string, dates: string[]) {
     const db = getSupabaseAdmin();
     const lines = ['**Registros operativos de la comunidad**'];

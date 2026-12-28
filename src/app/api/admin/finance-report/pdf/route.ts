@@ -42,7 +42,7 @@ async function render(report: MonthlyReport) {
     row('Saldo del fondo de reserva', money(report.reserveFund.balance), true);
     y -= 18;
     row('La recaudación incluye abonos de otros períodos recibidos durante el mes.');
-    row('El resultado de caja es recaudación menos egresos. La mora se calcula en Cobranza.');
+    row('Caja = recaudación menos egresos. Consulta la deuda vencida en Cobranza.');
     return doc.save();
 }
 

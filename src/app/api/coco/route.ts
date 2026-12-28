@@ -967,7 +967,9 @@ export async function POST(req: NextRequest) {
         if (imageAttachment && !resolutions && isToolAllowedForRole('save_provider_attachment', safeRole) && await canAttachToProviders(userId, safeRole)) {
             chatAttachment = { ...await stashChatImage(userId, imageAttachment), at: new Date().toISOString() };
         }
-        const turnContext = chatAttachment ? attachmentNote(chatAttachment).trim() : undefined;
+        const taskContext = safeRole === 'admin' && communityId && !resolutions
+            ? await (await import('@/lib/coco/adminRead')).maintenanceContext(communityId, message) : '';
+        const turnContext = [chatAttachment ? attachmentNote(chatAttachment).trim() : '', taskContext].filter(Boolean).join('\n') || undefined;
 
         // PDF escaneados que no se pudieron transcribir: el modelo los lee con
         // visión en este turno, hasta MAX_VISUAL_PDF_BYTES entre todos. Después
