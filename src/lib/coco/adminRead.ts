@@ -230,12 +230,17 @@ async function operations(c: string, q: string, dates: string[]) {
 
 /** Only for the authenticated administrator's own community, never a model-supplied scope. */
 export async function answerAdminQuery(c: string, message: string): Promise<string | null> {
-    const q = normalize(message);
+    const q = normalize(message).replace(/\bsin (?:enviar|publicar|crear|modificar|registrar)\b/g, 'sin cambios');
     if (!c || /\b(crea|crear|registra|registrar|envia|publica|redacta|elimina|anula|programa|convoca|modifica|agenda|hipotetico|ejemplo anterior|en este hilo|como puedo|como hago|donde|ley|normativa|borrador|propuesta|publicar|enviar|corrige|edita|eliminar|anular|genera una votacion)\b/.test(q)) return null;
     const dates = periods(q);
     const aggregate = /agregad|solo totales|sin (?:identifica|detall|mostrar unidades)|sin unidades/.test(q);
     const unit = q.match(/\b([a-z]{1,3}-\d{1,5}[a-z]?)\b/)?.[1] ?? q.match(/\b(?:depto|departamento|unidad) +(\d{1,5}[a-z]?)\b/)?.[1];
     try {
+        if (/\b(?:facturas?|folios?|respaldos?|actas?|asambleas?|boletas?)\b/.test(q)) {
+            const { documentAnswer } = await import('./documentCrossCheck');
+            const answer = await documentAnswer(c, q, periods);
+            if (answer) return answer;
+        }
         if (/\bvotacion(?:es)?\b/.test(q) && /cuant|total|resultad|alternativa|opciones|cerrad|abiert/.test(q)) return await polls(c, q);
         if ((/\bactas?\b/.test(q) && /hay|existe|verifica|registrad|firmad/.test(q)) ||
             /(?:tareas?|pendientes?).*(?:mantencion|mantenimiento)|convenios? de pago.*vigent/.test(q)) return await operations(c, q, dates);
