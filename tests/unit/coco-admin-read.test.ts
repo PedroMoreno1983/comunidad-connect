@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { PDFDocument } from 'pdf-lib';
-import { answerAdminQuery, maintenanceContext } from '@/lib/coco/adminRead';
+import { answerAdminQuery, maintenanceContext, splitMaintenanceQuestion } from '@/lib/coco/adminRead';
 import { GET } from '@/app/api/admin/finance-report/pdf/route';
 
 const { profile, report, tables } = vi.hoisted(() => ({
@@ -93,6 +93,9 @@ describe('Lecturas administrativas de CoCo', () => {
         expect(await answerAdminQuery('', 'deuda total')).toBeNull();
     });
     it('verifica tareas incluso si la pregunta necesita historial del hilo', async () => {
+        expect(splitMaintenanceQuestion('¿Qué dijimos? ¿Hay algún pendiente formal de mantención? Sin cambios.')).toBe('¿Qué dijimos?   Sin cambios.');
+        expect(splitMaintenanceQuestion('¿Hay alguna tarea de mantención?')).toBeNull();
+        expect(await maintenanceContext('demo', '¿Hay tareas pendientes de mantención?')).toContain('No hay tareas');
         tables.maintenance_tasks = [{ status: 'pending' }];
         expect(await maintenanceContext('demo', 'En este hilo, ¿hay pendientes de mantención?')).toContain('1 pendientes');
         expect(await maintenanceContext('demo', '¿Qué fecha dije?')).toBe('');

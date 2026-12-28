@@ -176,15 +176,24 @@ async function polls(c: string, q: string) {
     return lines.join('\n\n');
 }
 
+// Keep the original turn in history, but answer a separate status question
+// directly from the register. The remaining text retains all user constraints.
+export function splitMaintenanceQuestion(message: string) {
+    const pattern = /¿(?:hay|existen|quedan|tenemos|cu[aá]ntas? hay)\s+(?:(?:alg[uú]n|alguna|alg[uú]nos|algunas|tareas?|formal(?:es)?|pendientes?|de|abiertas?)\s+)+(?:mantenci[oó]n|mantenimiento)(?: (?:abiertas?|pendientes?|formales?))?\?/i;
+    const match = message.match(pattern);
+    if (!match) return null;
+    const rest = message.replace(match[0], ' ').trim();
+    return rest.includes('?') ? rest : null;
+}
+
 // Mixed questions can also need conversation history. Only pass verified counts.
 export async function maintenanceContext(c: string, message: string) {
     const q = normalize(message);
     if (!c || !/mantencion|mantenimiento/.test(q) || !/pendiente|tarea|formal/.test(q)) return '';
     try {
-        return 'Usa el registro de tareas para mantención, sin sustituirlo por solicitudes de servicio. ' +
-            await operations(c, 'mantencion', []);
+        return await operations(c, 'mantencion', []);
     } catch {
-        return 'No se pudo verificar el registro de mantención. No infieras su estado de las solicitudes de servicio.';
+        return 'No se pudo verificar el registro de mantención. Las solicitudes de servicio se registran por separado.';
     }
 }
 
@@ -194,7 +203,8 @@ async function operations(c: string, q: string, dates: string[]) {
     if (/mantencion|mantenimiento/.test(q)) {
         const tasks = complete(await db.from('maintenance_tasks').select('status', { count: 'exact' })
             .eq('community_id', c).in('status', ['pending', 'in_progress', 'overdue']));
-        lines.push('Mantención · ' + tasks.length + ' tareas abiertas (' + tasks.filter(t => t.status === 'pending').length +
+        if (!tasks.length) lines.push('No hay tareas formales de mantención abiertas, en curso ni vencidas.');
+        else lines.push('Mantención · ' + tasks.length + ' tareas abiertas (' + tasks.filter(t => t.status === 'pending').length +
             ' pendientes, ' + tasks.filter(t => t.status === 'in_progress').length + ' en curso y ' + tasks.filter(t => t.status === 'overdue').length + ' vencidas).');
     }
     if (/convenio/.test(q)) {

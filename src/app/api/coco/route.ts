@@ -969,7 +969,12 @@ export async function POST(req: NextRequest) {
         }
         const taskContext = safeRole === 'admin' && communityId && !resolutions
             ? await (await import('@/lib/coco/adminRead')).maintenanceContext(communityId, message) : '';
-        const turnContext = [chatAttachment ? attachmentNote(chatAttachment).trim() : '', taskContext].filter(Boolean).join('\n') || undefined;
+        const remainingQuestion = taskContext && !attachmentNames.length && !rawImages.length && !rawDocuments.length
+            && !pending.length && requestsReadOnly(message)
+            ? (await import('@/lib/coco/adminRead')).splitMaintenanceQuestion(message) : null;
+        const turnContext = [chatAttachment ? attachmentNote(chatAttachment).trim() : '',
+            taskContext && !remainingQuestion ? 'Para mantención usa estas tareas, no solicitudes de servicio. ' + taskContext : '',
+        ].filter(Boolean).join('\n') || undefined;
 
         // PDF escaneados que no se pudieron transcribir: el modelo los lee con
         // visión en este turno, hasta MAX_VISUAL_PDF_BYTES entre todos. Después
@@ -996,7 +1001,7 @@ export async function POST(req: NextRequest) {
 
         try {
             agentResponse = await askCoCo(
-                message,
+                remainingQuestion ?? message,
                 agentSession,
                 {
                     user_id:     userId,
@@ -1056,6 +1061,11 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ ...fallback, ...fallbackNavigation }, { status: 200 });
         }
 
+        if (remainingQuestion && !agentResponse.pendingActions?.length) {
+            agentResponse.reply += '\n\n' + taskContext;
+            const last = agentResponse.updatedHistory.at(-1);
+            if (last?.role === 'assistant' && typeof last.content === 'string') last.content = agentResponse.reply;
+        }
         const { reply, navigate, action, updatedHistory, pendingActions } = agentResponse;
 
         // Tras aprobar o rechazar save_provider_attachment, la sesión deja de
