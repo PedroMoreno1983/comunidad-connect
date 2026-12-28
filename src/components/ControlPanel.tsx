@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import type { ControlBoard } from '@/lib/types';
+import { monitor, comparable } from '@/lib/coco/controlProgress';
 
 const path = '/api/agent-center/control';
 const labels = {
@@ -35,6 +36,14 @@ export default function ControlPanel() {
         set(undefined);
         return;
       }
+      if (r.status === 422)
+        throw Error(
+          'Revisa los datos y usa una referencia única por registro.',
+        );
+      if (r.status === 409)
+        throw Error(
+          'Verifica la vigencia, el monto con instalación, los respaldos y el plazo. Actualiza la vista si hubo cambios.',
+        );
       if (!r.ok)
         throw Error(
           r.status === 409
@@ -65,6 +74,63 @@ export default function ControlPanel() {
           (a.limit || '9999').localeCompare(z.limit || '9999'),
       ) ?? [];
   const pending = items.filter((x) => x.open);
+  const extra = b?.report.extra;
+  const checks = b && monitor(b);
+  function intake(id?: string) {
+    return (
+      <details className="my-3 rounded-lg border p-3 text-sm">
+        <summary className="cursor-pointer">
+          {id
+            ? 'Registrar cotización recibida'
+            : 'Registrar condiciones de contrato'}
+        </summary>
+        <form
+          key={id ? b?.offers?.length : b?.checked_at}
+          className="mt-2 grid gap-2 sm:grid-cols-2"
+          onSubmit={(ev) => {
+            ev.preventDefault();
+            void load({
+              ...Object.fromEntries(new FormData(ev.currentTarget)),
+              id,
+              action: id ? 'offer' : 'contract',
+            });
+          }}
+        >
+          {[
+            ['provider', 'Proveedor', 'text'],
+            ['reference', 'Referencia documental', 'text'],
+            ...(id
+              ? [
+                  ['price', 'Precio base CLP', 'number'],
+                  ['installation', 'Instalación CLP', 'number'],
+                  ['warranty', 'Garantía en meses', 'number'],
+                  ['expires', 'Vigencia hasta', 'date'],
+                ]
+              : [
+                  ['concept', 'Concepto exacto del egreso', 'text'],
+                  ['monthly_limit', 'Tope mensual CLP', 'number'],
+                  ['starts', 'Inicio', 'date'],
+                  ['ends', 'Vencimiento', 'date'],
+                ]),
+          ].map(([name, label, type]) => (
+            <label key={name}>
+              {label}
+              <input
+                className={button + ' block w-full'}
+                required
+                name={name}
+                type={type}
+                min={type === 'number' ? 0 : undefined}
+              />
+            </label>
+          ))}
+          <button disabled={busy} className={button}>
+            Guardar en control interno
+          </button>
+        </form>
+      </details>
+    );
+  }
   const past = pending.filter(
     (x) => x.e?.state === 'active' && x.limit && x.limit < b!.today,
   );
@@ -128,86 +194,197 @@ export default function ControlPanel() {
           <p className="my-3 text-xs cc-text-secondary">
             Se revisan respaldos, duplicados y alzas mensuales desde 20%. Los
             acuerdos detectados son sugerencias. El seguimiento interno no
-            autoriza gastos. La administración queda a cargo de cada seguimiento.
+            autoriza gastos. La administración queda a cargo de cada
+            seguimiento.
           </p>
-          {items.map(({ i, e, limit, open }) => (
-            <details
-              key={i.id}
-              className="border-t py-3 text-sm"
-            >
-              <summary className="cursor-pointer">
-                <strong>{e ? labels[e.state] : 'Por validar'}</strong> ·{' '}
-                {i.title}{' '}
-                {limit && open && (
-                  <span className="font-medium">
-                    {' '}
-                    · {e && limit < b.today ? 'Vencido' : 'Plazo'} {limit}
-                  </span>
-                )}
-                <span className="mt-1 block">{i.detail}</span>
-              </summary>
-              <p className="my-2 break-words text-xs cc-text-secondary">
-                Fuente · {i.ref}
+          {extra && checks && (
+            <div className="my-4 rounded-xl border p-4 text-sm">
+              <h3 className="font-semibold">Supervisión diaria</h3>
+              <p>
+                {b.run
+                  ? 'Última ejecución automática · ' +
+                    dateTime(b.run.finished) +
+                    ' · ' +
+                    b.run.origin
+                  : 'Primera ejecución automática pendiente'}
               </p>
-              {e && <p>Última decisión · {e.note}</p>}
-              <form
-                className="mt-3 grid gap-2"
-                onSubmit={(ev) => {
-                  ev.preventDefault();
-                  const form = new FormData(ev.currentTarget);
-                  void load({
-                    action: 'decision',
-                    id: i.id,
-                    revision: e?.revision ?? 0,
-                    state: (
-                      ev.nativeEvent as SubmitEvent
-                    ).submitter?.getAttribute('value'),
-                    note: form.get('note'),
-                    deadline: form.get('deadline') || null,
-                  });
-                }}
-              >
-                <label>
-                  Plazo de seguimiento{' '}
-                  <input
-                    type="date"
-                    name="deadline"
-                    defaultValue={limit || ''}
-                    className={button}
-                  />
-                </label>
-                <textarea
-                  required
-                  minLength={5}
-                  maxLength={600}
-                  name="note"
-                  aria-label="Fundamento"
-                  className="rounded-lg border p-2"
-                  placeholder="Indica responsable y próximo paso, evidencia de cierre o motivo del descarte."
-                />
-                <fieldset
-                  disabled={busy || b.day !== b.today}
-                  className="flex flex-wrap gap-2"
+              <p>
+                {extra.contracts} contratos · {extra.bank} movimientos bancarios
+                · {extra.sample} simulados · {extra.matched} coincidencias con
+                pagos
+              </p>
+              <p>
+                {extra.semantic
+                  ? 'Actas revisadas con IA y reglas'
+                  : 'Actas revisadas por reglas'}{' '}
+                · {checks.dueSoon} plazos en 7 días · {checks.expired} ofertas
+                vencidas · {checks.ready} comparativas listas para comité
+              </p>
+              {intake()}
+              <details>
+                <summary className="cursor-pointer font-semibold">
+                  Historial de proveedores · {extra.suppliers.length}
+                </summary>
+                {extra.suppliers.map((s) => (
+                  <article key={s.name} className="border-t py-2">
+                    <strong>
+                      {s.name} · egresos del período $
+                      {s.total.toLocaleString('es-CL')}
+                    </strong>
+                    {[...s.expenses, ...s.contracts, ...s.offers].map(
+                      (x, k) => (
+                        <p key={k}>{x}</p>
+                      ),
+                    )}
+                  </article>
+                ))}
+              </details>
+            </div>
+          )}
+          {items.map(({ i, e, limit, open }) => {
+            const tip = extra?.insights[i.id];
+            const options = comparable(b.offers || [], i.id, b.today);
+            const need = tip?.count || 0;
+            const canClose =
+              !i.title.startsWith('Fuente modificada') &&
+              options.length >= need;
+            return (
+              <details key={i.id} className="border-t py-3 text-sm">
+                <summary className="cursor-pointer">
+                  <strong>{e ? labels[e.state] : 'Por validar'}</strong> ·{' '}
+                  {i.title}{' '}
+                  {limit && open && (
+                    <span className="font-medium">
+                      {' '}
+                      · {e && limit < b.today ? 'Vencido' : 'Plazo'} {limit}
+                    </span>
+                  )}
+                  <span className="mt-1 block">{i.detail}</span>
+                </summary>
+                <p className="my-2 break-words text-xs cc-text-secondary">
+                  Fuente · {i.ref}
+                </p>
+                {e && <p>Última decisión · {e.note}</p>}
+                {tip && (
+                  <p>
+                    {tip.method} · {tip.action} · Responsable sugerido ·{' '}
+                    {tip.owner}
+                  </p>
+                )}
+                {need > 0 && (
+                  <div className="my-3 rounded-lg bg-black/5 p-3">
+                    <strong>
+                      {options.length} de {need} proveedores vigentes ·{' '}
+                      {canClose
+                        ? 'Comparativa para comité'
+                        : 'Faltan ofertas o revisión de la fuente'}
+                    </strong>
+                    {options.map((o, k) => (
+                      <p key={o.id}>
+                        {o.provider} · {o.reference} · $
+                        {o.price.toLocaleString('es-CL')} + instalación $
+                        {o.installation.toLocaleString('es-CL')} = $
+                        {(o.price + o.installation).toLocaleString('es-CL')} ·
+                        garantía {o.warranty} meses · hasta {o.expires}{' '}
+                        {k === 0 && '· Menor total'}
+                      </p>
+                    ))}
+                    {e?.state === 'active' && intake(i.id)}
+                  </div>
+                )}
+                <form
+                  className="mt-3 grid gap-2"
+                  onSubmit={(ev) => {
+                    ev.preventDefault();
+                    const form = new FormData(ev.currentTarget);
+                    void load({
+                      ...Object.fromEntries(form),
+                      action: 'decision',
+                      id: i.id,
+                      revision: e?.revision ?? 0,
+                      state: (
+                        ev.nativeEvent as SubmitEvent
+                      ).submitter?.getAttribute('value'),
+                      note: form.get('note'),
+                      deadline: form.get('deadline') || null,
+                    });
+                  }}
                 >
-                  <button className={button} value="active">
-                    {e?.state === 'active'
-                      ? 'Actualizar seguimiento'
-                      : 'Iniciar seguimiento'}
-                  </button>
-                  {e?.state === 'active' && (
-                    <button className={button} value="closed">
-                      Cerrar con evidencia
-                    </button>
+                  <label>
+                    Plazo de seguimiento{' '}
+                    <input
+                      type="date"
+                      name="deadline"
+                      defaultValue={limit || ''}
+                      className={button}
+                    />
+                  </label>
+                  <textarea
+                    required
+                    minLength={5}
+                    maxLength={600}
+                    name="note"
+                    aria-label="Fundamento"
+                    className="rounded-lg border p-2"
+                    placeholder="Indica responsable y próximo paso, evidencia de cierre o motivo del descarte."
+                  />
+                  {need > 0 && e?.state === 'active' && canClose && (
+                    <fieldset className="grid gap-2">
+                      <legend>
+                        Cierre documental interno · Sin contratar ni pagar
+                      </legend>
+                      <select
+                        aria-label="Oferta aprobada"
+                        name="selected"
+                        className={button}
+                      >
+                        <option value="">Selecciona según el respaldo</option>
+                        {options.map((o) => (
+                          <option key={o.id} value={o.id}>
+                            {o.provider} · {o.reference}
+                          </option>
+                        ))}
+                      </select>
+                      {[
+                        ['approval', 'Referencia de aprobación'],
+                        ['receipt', 'Recepción conforme'],
+                        ['invoice', 'Folio de factura'],
+                        ['amount', 'Monto final CLP'],
+                      ].map(([name, label]) => (
+                        <input
+                          key={name}
+                          className={button}
+                          aria-label={label}
+                          placeholder={label}
+                          name={name}
+                        />
+                      ))}
+                    </fieldset>
                   )}
-                  {open && (
-                    <button className={button} value="dismissed">
-                      Descartar
+                  <fieldset
+                    disabled={busy || b.day !== b.today}
+                    className="flex flex-wrap gap-2"
+                  >
+                    <button className={button} value="active">
+                      {e?.state === 'active'
+                        ? 'Actualizar seguimiento'
+                        : 'Iniciar seguimiento'}
                     </button>
-                  )}
-                </fieldset>
-              </form>
-            </details>
-          ))}
+                    {e?.state === 'active' && canClose && (
+                      <button className={button} value="closed">
+                        Cerrar con evidencia
+                      </button>
+                    )}
+                    {open && (
+                      <button className={button} value="dismissed">
+                        Descartar
+                      </button>
+                    )}
+                  </fieldset>
+                </form>
+              </details>
+            );
+          })}
           <details className="border-t pt-3">
             <summary className="cursor-pointer font-semibold">
               Memoria institucional · {b.history.length}
@@ -234,6 +411,13 @@ export default function ControlPanel() {
                     {dateTime(h.created_at)} · {labels[h.state]} · v{h.revision}
                   </strong>
                   <p>{h.source.detail}</p>
+                  {h.evidence && (
+                    <p>
+                      {h.evidence.offer.provider} · {h.evidence.approval} ·{' '}
+                      {h.evidence.receipt} · {h.evidence.invoice} · $
+                      {h.evidence.amount.toLocaleString('es-CL')}
+                    </p>
+                  )}
                   <p>
                     {h.note} {h.deadline && ' · ' + h.deadline}
                   </p>

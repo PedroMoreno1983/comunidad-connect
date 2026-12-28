@@ -4,6 +4,8 @@ import { todayInChile } from '@/lib/finance/chileDates';
 import type { ControlBoard, ControlEvent, ControlItem } from '@/lib/types';
 import { audit, commitments, validDate } from './controlRules';
 import { inspect } from './documentCrossCheck';
+import { interpret } from './supervision';
+import { inspectSources, comparable, proof, monitor } from './supervisionRules';
 
 const db = getSupabaseAdmin;
 export async function enabled(c: string) {
@@ -58,31 +60,74 @@ export async function scan(c: string) {
       .eq('community_id', c)
       .limit(1000),
   );
-  const agreements = minutes.flatMap((m) => {
+  const texts = minutes.map((m) => {
     const meeting = meetings.find((a) => a.id === m.assembly_id);
     if (!meeting) throw Error('Missing meeting');
-    return commitments(
-      todayInChile(new Date(meeting.scheduled_at)) + ' · ' + m.id,
-      String(m.content || ''),
-      m.status === 'signed' && !!m.signed_at,
-    );
+    return {
+      ref: todayInChile(new Date(meeting.scheduled_at)) + ' · ' + m.id,
+      content: String(m.content || ''),
+      signed: m.status === 'signed' && !!m.signed_at,
+    };
   });
+  const agreements = texts.flatMap((t) =>
+    commitments(t.ref, t.content, t.signed),
+  );
+  const meaning = interpret(agreements, texts);
+  const [contracts, bank, samples, payments] = await Promise.all([
+    db()
+      .from('coco_control_contracts')
+      .select('*', { count: 'exact' })
+      .eq('community_id', c),
+    db()
+      .from('bank_transactions')
+      .select('id,amount,status,txn_date,matched_payment_id', {
+        count: 'exact',
+      })
+      .eq('community_id', c)
+      .gte('txn_date', from + '-01')
+      .lte('txn_date', day),
+    db()
+      .from('coco_control_samples')
+      .select('*', { count: 'exact' })
+      .eq('community_id', c),
+    db()
+      .from('unit_payments')
+      .select('id,amount', { count: 'exact' })
+      .eq('community_id', c),
+  ]);
   const rows = [];
   for (let i = 0; i < expenses.length; i += 3) {
     rows.push(
       ...(await Promise.all(
-        expenses
-          .slice(i, i + 3)
-          .map(async (e) => ({
-            ...e,
-            amount: Number(e.amount),
-            pdf: e.document_url ? await inspect(c, e) : null,
-          })),
+        expenses.slice(i, i + 3).map(async (e) => ({
+          ...e,
+          amount: Number(e.amount),
+          pdf: e.document_url ? await inspect(c, e) : null,
+        })),
       )),
     );
   }
-  const items = [...audit(rows), ...agreements];
+  const { issues, suppliers, matched } = inspectSources(
+    day,
+    full(contracts),
+    rows,
+    [
+      ...full(bank),
+      ...full(samples).map((t) => ({ ...t, sample: true, id: t.reference })),
+    ],
+    full(payments),
+  );
+  const extra = {
+    ...(await meaning),
+    suppliers,
+    matched,
+    bank: bank.count!,
+    sample: samples.count!,
+    contracts: contracts.count!,
+  };
+  const items = [...audit(rows), ...agreements, ...issues];
   const report = {
+    extra,
     items: [...new Map(items.map((x) => [x.id, x])).values()],
     expenses: rows.length,
     minutes: minutes.length,
@@ -111,24 +156,79 @@ export async function board(c: string): Promise<ControlBoard | null> {
   const history: ControlEvent[] = full(
     await db()
       .from('coco_control_events')
-      .select('item,revision,source,state,note,deadline,created_at,actor', {
-        count: 'exact',
-      })
+      .select(
+        'item,revision,source,state,note,deadline,created_at,actor,evidence',
+        {
+          count: 'exact',
+        },
+      )
       .eq('community_id', c)
       .order('created_at', { ascending: false })
       .limit(1000),
   );
   // A corrected invoice or revised draft must not silently close an open case.
   const items: ControlItem[] = latest.data.report.items;
-  const seen = new Set(items.map(i => i.id));
+  const seen = new Set(items.map((i) => i.id));
   for (const h of history) {
     if (seen.has(h.item)) continue;
     seen.add(h.item);
-    if (h.state === 'active') items.push({
-      ...h.source, title: 'Fuente modificada o fuera de período · revisar cierre',
-    });
+    if (h.state === 'active')
+      items.push({
+        ...h.source,
+        title: 'Fuente modificada o fuera de período · revisar cierre',
+      });
   }
-  return { ...latest.data, today: todayInChile(), history };
+  const offers = full(
+    await db()
+      .from('coco_control_offers')
+      .select('*', { count: 'exact' })
+      .eq('community_id', c)
+      .order('created_at')
+      .order('id'),
+  );
+  const run = await db()
+    .from('coco_control_runs')
+    .select('finished,origin,checks')
+    .eq('community_id', c)
+    .not('finished', 'is', null)
+    .order('day', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (run.error) throw run.error;
+  const b: ControlBoard = {
+    ...latest.data,
+    today: todayInChile(),
+    history,
+    offers,
+    run: run.data || undefined,
+  };
+  const suppliers = b.report.extra?.suppliers;
+  if (suppliers)
+    for (const o of offers) {
+      let s = suppliers.find(
+        (x) => x.name.toLowerCase() === o.provider.toLowerCase(),
+      );
+      if (!s) {
+        s = {
+          name: o.provider,
+          total: 0,
+          expenses: [],
+          contracts: [],
+          offers: [],
+        };
+        suppliers.push(s);
+      }
+      s.offers.push(
+        o.reference +
+          ' · $' +
+          (o.price + o.installation).toLocaleString('es-CL') +
+          ' · ' +
+          o.warranty +
+          ' meses · hasta ' +
+          o.expires,
+      );
+    }
+  return b;
 }
 export async function decide(
   c: string,
@@ -158,9 +258,20 @@ export async function decide(
     (state === 'active' && !deadline)
   )
     return false;
+  const count = b.report.extra?.insights[source.id]?.count || 0;
+  const evidence =
+    state === 'closed' && count
+      ? proof(input, comparable(b.offers || [], source.id, b.today), count)
+      : null;
+  if (
+    state === 'closed' &&
+    ((count && !evidence) || source.title.startsWith('Fuente modificada'))
+  )
+    return false;
   const r = await db()
     .from('coco_control_events')
     .insert({
+      evidence,
       community_id: c,
       actor,
       item: source.id,
@@ -194,12 +305,35 @@ export async function summarize(c: string, aggregate: boolean) {
       ' decisiones.',
   ];
   if (!aggregate) {
+    const extra = b.report.extra;
+    const status = monitor(b);
+    if (extra) {
+      lines.push(
+        'Contratos ' +
+          extra.contracts +
+          ' · movimientos bancarios ' +
+          extra.bank +
+          ' · simulaciones ' +
+          extra.sample +
+          ' · coincidencias ' +
+          extra.matched +
+          ' · vencidos ' +
+          status.overdue +
+          ' · listos para comité ' +
+          status.ready,
+      );
+      for (const s of extra.suppliers.slice(0, 15))
+        lines.push(
+          [s.name, ...s.contracts, ...s.expenses, ...s.offers].join(' · '),
+        );
+    }
     for (const i of items.slice(0, 30)) {
       const e = b.history.find((h) => h.item === i.id);
       lines.push(
         [
           i.title,
           i.detail,
+          extra?.insights[i.id]?.action,
           i.ref,
           e
             ? {
