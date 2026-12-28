@@ -22,6 +22,7 @@ from urllib.parse import quote, urlencode, urljoin
 from urllib.request import Request, urlopen
 
 from jumbo_vtex_ean import jumbo_item_ean, with_jumbo_eans
+import lider_guard
 from scrape_supermarkets import Product, pack_units_from_name, utc_now
 from supermarket_promotions import (
     VolumePromo,
@@ -207,9 +208,13 @@ def fetch_text(
         try:
             request = Request(url, headers=dict(headers or HTTP_HEADERS))
             with urlopen(request, timeout=timeout) as response:
+                if url.startswith(LIDER_BROWSE_BASE + "/"):
+                    lider_guard.record_response(200)
                 charset = response.headers.get_content_charset() or "utf-8"
                 return response.read().decode(charset, errors="replace")
         except (OSError, TimeoutError, IncompleteRead) as error:
+            if url.startswith(LIDER_BROWSE_BASE + "/") and isinstance(error, HTTPError):
+                lider_guard.record_response(error.code, (error.headers or {}).get("Retry-After"))
             if isinstance(error, HTTPError) and error.code in missing_statuses:
                 return ""
             last_error = error

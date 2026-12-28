@@ -26,13 +26,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
+      LIDER_GUARD_FILE: lider-guard.json
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       LIDER_DEPARTMENTS_PER_RUN: "1"
       LIDER_ROTATION_STATE: lider-queue.json
       LIDER_CART_REFS: lider-cart-refs.json
       LIDER_ROTATION_HOURS: "2"
-      LIDER_PAGE_DELAY_SECONDS: "7"
+      LIDER_PAGE_DELAY_SECONDS: "10"
       LIDER_WINDOW_PAGES: "23"
     steps:
       - uses: actions/checkout@v5
@@ -54,7 +55,20 @@ jobs:
           cat "$(python -m certifi)" .github/certificates/globalsign-rsa-ov-ssl-ca-2018.pem > "$RUNNER_TEMP/supermarket-ca-bundle.pem"
           echo "SSL_CERT_FILE=$RUNNER_TEMP/supermarket-ca-bundle.pem" >> "$GITHUB_ENV"
 
+      - name: Restore shared Lider cooldown
+        uses: actions/cache/restore@v4
+        with:
+          path: lider-guard.json
+          key: lider-guard-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            lider-guard-v1-
+
+      - name: Check shared Lider cooldown
+        id: guard
+        run: python scripts/lider_guard.py
+
       - name: Claim shared rotation slot
+        if: steps.guard.outputs.ready == 'true'
         id: slot
         env:
           ROTATION_TICKET: ${{ inputs.ticket }}
@@ -78,6 +92,13 @@ jobs:
           fi
           mv lider-queue.json.next lider-queue.json
           jq -r '.stores[0].warning, "Productos guardados: \(.total_persisted)"' lider-rotation.json >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save shared Lider cooldown even after rejection
+        if: always() && hashFiles('lider-guard.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: lider-guard.json
+          key: lider-guard-v1-${{ github.run_id }}-${{ github.run_attempt }}
 
       - uses: actions/cache/save@v4
         if: always() && steps.slot.outputs.allowed == 'true' && hashFiles('lider-queue.json') != ''

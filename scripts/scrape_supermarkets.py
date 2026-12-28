@@ -24,6 +24,7 @@ from urllib.parse import quote, quote_plus
 from urllib.request import Request, urlopen
 
 from supermarket_gtin import normalize_gtin
+import lider_guard
 from supermarket_promotions import lider_volume_promo
 
 
@@ -316,6 +317,7 @@ def scrape_lider(query: str, limit: int) -> tuple[list[Product], SourceStatus]:
     url = f"https://super.lider.cl/search?q={quote_plus(query)}"
     try:
         page = fetch(url)
+        lider_guard.record_response(200)
         products = parse_lider_search_products(page, query)
         relevant = [product for score, _, product in sorted(
             ((score_name(f"{product.name} {product.brand or ''}", query), index, product)
@@ -324,6 +326,8 @@ def scrape_lider(query: str, limit: int) -> tuple[list[Product], SourceStatus]:
         ) if score >= 0][:limit]
         return relevant, SourceStatus("Lider", query, "ok" if products else "error", count=len(relevant))
     except (HTTPError, URLError, TimeoutError) as error:
+        if isinstance(error, HTTPError):
+            lider_guard.record_response(error.code, (error.headers or {}).get("Retry-After"))
         return [], SourceStatus("Lider", query, "error", str(error))
 
 

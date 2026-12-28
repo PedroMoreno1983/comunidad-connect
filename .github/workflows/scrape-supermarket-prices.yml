@@ -11,7 +11,7 @@ on:
         type: string
 
 concurrency:
-  group: supermarket-price-scrape
+  group: full-catalog-lider
   cancel-in-progress: false
 
 jobs:
@@ -21,6 +21,7 @@ jobs:
     permissions:
       contents: read
     env:
+      LIDER_GUARD_FILE: lider-guard.json
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       SUPERMARKET_SEARCH_TERMS: ${{ inputs.terms || 'arroz,leche,leche entera colun,huevos,aceite,pan molde,pollo,carne molida,longaniza,papas,tomates,cebolla,coca cola,detergente' }}
@@ -49,9 +50,28 @@ jobs:
         if: always() && !cancelled() && steps.unimarc.outcome != 'skipped'
         run: python scripts/ingest_full_supermarket_catalog.py --store tottus --max-pages 1 --pretty
 
+      - name: Restore shared Lider cooldown
+        id: guard_cache
+        if: always() && !cancelled() && steps.unimarc.outcome != 'skipped'
+        uses: actions/cache/restore@v4
+        with:
+          path: lider-guard.json
+          key: lider-guard-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            lider-guard-v1-
+
       - name: Scrape and persist current prices
         if: always() && !cancelled() && steps.unimarc.outcome != 'skipped'
+        env:
+          LIDER_GUARD_UNAVAILABLE: ${{ steps.guard_cache.outcome != 'success' }}
         run: python scripts/ingest_supermarket_prices.py --limit 5 --pretty --category-fronts
+
+      - name: Save shared Lider cooldown even after rejection
+        if: always() && hashFiles('lider-guard.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: lider-guard.json
+          key: lider-guard-v1-${{ github.run_id }}-${{ github.run_attempt }}
 
       # Shopify exposes the same first page for every search term. Keep this
       # hidden wholesaler out of the resident stores' transactional snapshot.

@@ -16,7 +16,7 @@ class LiderCurrentPricesTest(unittest.TestCase):
         def source(store):
             return lambda q, limit: ([], SourceStatus(store, q, "ok"))
 
-        with patch.object(sys, "argv", ["ingest", "--category-fronts", *terms]), patch.multiple(
+        with patch.object(ingestion.time, "sleep"), patch.object(sys, "argv", ["ingest", "--category-fronts", *terms]), patch.multiple(
             ingestion, scrape_santa_isabel=source("Santa Isabel"), scrape_lider=source("Lider"),
             scrape_acuenta=source("aCuenta")
         ), patch.object(ingestion, "scrape_jumbo", return_value={"products": [{}], "status": "ok"}), patch.object(

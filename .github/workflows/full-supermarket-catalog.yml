@@ -3,6 +3,8 @@ name: Full supermarket catalog
 on:
   pull_request:
     paths:
+      - "scripts/lider_guard.py"
+      - "scripts/test_lider_guard.py"
       - "scripts/full_catalog.py"
       - "scripts/ingest_full_supermarket_catalog.py"
       - "scripts/test_full_catalog.py"
@@ -19,6 +21,8 @@ on:
     branches:
       - master
     paths:
+      - "scripts/lider_guard.py"
+      - "scripts/test_lider_guard.py"
       - "scripts/full_catalog.py"
       - "scripts/ingest_full_supermarket_catalog.py"
       - "scripts/test_full_catalog.py"
@@ -76,7 +80,7 @@ jobs:
           python-version: "3.12"
 
       - name: Run catalog ingestion tests
-        run: python -m unittest scripts/test_full_catalog.py scripts/test_supermarket_gtin.py scripts/test_jumbo_catalog_gap_recovery.py scripts/test_ingest_full_supermarket_catalog.py scripts/test_lider_current_prices.py -v
+        run: python -m unittest scripts/test_full_catalog.py scripts/test_supermarket_gtin.py scripts/test_jumbo_catalog_gap_recovery.py scripts/test_ingest_full_supermarket_catalog.py scripts/test_lider_current_prices.py scripts/test_lider_guard.py -v
 
   crawl:
     if: github.event_name != 'pull_request'
@@ -112,7 +116,7 @@ jobs:
           REQUESTED_STORE: ${{ inputs.store || 'all' }}
         run: |
           # Líder se actualiza por rotación cada 2 h, hasta 23 páginas por turno.
-          if [ "${{ github.event_name }}" = "schedule" ] && [ "${{ matrix.store }}" = "lider" ]; then
+          if [ "${{ matrix.store }}" = "lider" ] && [ "${{ github.event_name }}" != "workflow_dispatch" ]; then
             echo "run=false" >> "$GITHUB_OUTPUT"
           elif [ "$REQUESTED_STORE" = "all" ] || [ "$REQUESTED_STORE" = "${{ matrix.store }}" ]; then
             echo "run=true" >> "$GITHUB_OUTPUT"
@@ -143,14 +147,21 @@ jobs:
           python -m pip install --disable-pip-version-check playwright==1.58.0
           python -m playwright install --with-deps chromium
 
-      - name: Read Lider rotation queue for a bounded sample
-        if: github.event_name == 'push' && matrix.store == 'lider'
+      - name: Restore shared Lider cooldown
+        if: steps.selection.outputs.run == 'true' && matrix.store == 'lider'
         uses: actions/cache/restore@v4
         with:
-          path: lider-queue.json
-          key: ${{ github.run_id }}-sample
+          path: lider-guard.json
+          key: lider-guard-v1-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            lider-departments-v1-
+            lider-guard-v1-
+
+      - name: Check shared Lider cooldown
+        if: steps.selection.outputs.run == 'true' && matrix.store == 'lider'
+        env:
+          LIDER_GUARD_FILE: lider-guard.json
+        id: guard
+        run: python scripts/lider_guard.py
 
       - name: Crawl and persist full catalog
         if: steps.selection.outputs.run == 'true'
@@ -163,6 +174,14 @@ jobs:
           MAX_PAGES: ${{ github.event_name == 'push' && '2' || inputs.max_pages }}
           DRY_RUN: ${{ github.event_name == 'push' && 'true' || inputs.dry_run || 'false' }}
         run: |
+          if [ "${{ matrix.store }}" = "lider" ]; then
+            if [ "${{ steps.guard.outputs.ready }}" != "true" ]; then
+              echo "::error::Lider manual crawl deferred during shared cooldown"
+              exit 1
+            fi
+            export LIDER_GUARD_FILE=lider-guard.json
+            export LIDER_PAGE_DELAY_SECONDS=10
+          fi
           args=(--store "${{ matrix.store }}" --pretty)
           if [ -n "$MAX_PAGES" ]; then
             args+=(--max-pages "$MAX_PAGES")
@@ -179,10 +198,6 @@ jobs:
           if [ "${{ matrix.store }}" = "lider" ]; then
             # La capa HTTP gestiona fallos transitorios. No repetir todo tras un 412.
             attempts=1
-            if [ "${{ github.event_name }}" = "push" ]; then
-              export LIDER_SAMPLE_QUEUE=lider-queue.json
-              export LIDER_PAGE_DELAY_SECONDS=7
-            fi
           fi
           exit_code=1
           for attempt in $(seq 1 "$attempts"); do
@@ -198,6 +213,13 @@ jobs:
           set -e
 
           exit "$exit_code"
+
+      - name: Save shared Lider cooldown even after rejection
+        if: always() && matrix.store == 'lider' && hashFiles('lider-guard.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: lider-guard.json
+          key: lider-guard-v1-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Reject incomplete catalog coverage
         if: steps.selection.outputs.run == 'true' && steps.crawl.outcome == 'success'

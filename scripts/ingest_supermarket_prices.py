@@ -15,6 +15,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from scrape_jumbo_products import scrape as scrape_jumbo
+import lider_guard
 from scrape_supermarkets import scrape_acuenta, scrape_irurzun, scrape_lider, scrape_santa_isabel, scrape_unimarc
 
 
@@ -65,7 +66,10 @@ def collect_snapshot(terms: list[str], limit: int, category_fronts: bool = False
     products: list[dict[str, Any]] = []
     source_status: list[dict[str, Any]] = []
 
-    lider_paused = False
+    lider_paused = lider_guard.paused()
+    if lider_paused:
+        print("::warning::Lider searches deferred during shared cooldown", file=sys.stderr)
+    last_lider = None
     # The scheduled workflow reads Irurzun's first catalog page once, separately.
     # Supabase computes the run status from every source sent in the same RPC.
     scrapers = (scrape_santa_isabel, scrape_lider, scrape_acuenta)
@@ -88,8 +92,12 @@ def collect_snapshot(terms: list[str], limit: int, category_fronts: bool = False
         for scraper in scrapers:
             if scraper is scrape_lider and lider_paused:
                 continue
+            if scraper is scrape_lider and last_lider is not None:
+                time.sleep(max(0, 10 - (time.monotonic() - last_lider)))
             scraped_products, status = scraper(query, limit)
-            if retry_budget and not scraped_products and status.status == "error" and transient_error(status.detail):
+            if scraper is scrape_lider:
+                last_lider = time.monotonic()
+            elif retry_budget and not scraped_products and status.status == "error" and transient_error(status.detail):
                 retry_budget -= 1
                 time.sleep(2)
                 scraped_products, status = scraper(query, limit)
