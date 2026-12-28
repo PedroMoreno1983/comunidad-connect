@@ -5,6 +5,8 @@ import type { ControlBoard, ControlEvent, ControlItem } from '@/lib/types';
 import { audit, commitments, validDate } from './controlRules';
 import { inspect } from './documentCrossCheck';
 import { interpret } from './supervision';
+import { documents, outlook } from './assurance';
+import { validateClose } from './assuranceRules';
 import { inspectSources, comparable, proof, monitor } from './supervisionRules';
 
 const db = getSupabaseAdmin;
@@ -118,6 +120,7 @@ export async function scan(c: string) {
     full(payments),
   );
   const extra = {
+    forecast: await outlook(c, day, rows),
     ...(await meaning),
     suppliers,
     matched,
@@ -268,6 +271,11 @@ export async function decide(
     ((count && !evidence) || source.title.startsWith('Fuente modificada'))
   )
     return false;
+  if (evidence) {
+    const verified = validateClose(evidence, await documents(c));
+    if (!verified) return false;
+    evidence.verified = verified;
+  }
   const r = await db()
     .from('coco_control_events')
     .insert({
@@ -304,6 +312,24 @@ export async function summarize(c: string, aggregate: boolean) {
       b.history.length +
       ' decisiones.',
   ];
+  const projection = b.report.extra?.forecast;
+  if (projection)
+    lines.push(
+      'Proyección orientativa del próximo ciclo a partir de ' +
+        projection.months +
+        ' períodos. ' +
+        projection.scenarios
+          .map(
+            (x) =>
+              x.name +
+              ' · saldo operativo $' +
+              x.net.toLocaleString('es-CL') +
+              ' · impago estimado ' +
+              x.percent +
+              '%',
+          )
+          .join(' / '),
+    );
   if (!aggregate) {
     const extra = b.report.extra;
     const status = monitor(b);

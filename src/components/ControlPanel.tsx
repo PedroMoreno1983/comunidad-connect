@@ -18,19 +18,21 @@ export default function ControlPanel() {
   const [busy, loading] = useState(false);
   const [error, fail] = useState('');
   const [filter, search] = useState('');
-  async function load(payload?: Record<string, unknown>) {
+  async function load(payload?: Record<string, unknown> | FormData) {
     loading(true);
     fail('');
     try {
       const r = await fetch(
         path,
-        payload
-          ? {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(payload),
-            }
-          : { cache: 'no-store' },
+        payload instanceof FormData
+          ? { method: 'POST', body: payload }
+          : payload
+            ? {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload),
+              }
+            : { cache: 'no-store' },
       );
       if (r.status === 204 || r.status === 403) {
         set(undefined);
@@ -38,11 +40,11 @@ export default function ControlPanel() {
       }
       if (r.status === 422)
         throw Error(
-          'Revisa los datos y usa una referencia única por registro.',
+          'Revisa el formato, los campos obligatorios y las referencias. Cada documento debe tener una referencia única.',
         );
       if (r.status === 409)
         throw Error(
-          'Verifica la vigencia, el monto con instalación, los respaldos y el plazo. Actualiza la vista si hubo cambios.',
+          'No se registró la decisión. Verifica vigencia, plazo, monto instalado y coincidencia de los tres PDF. Una factura ya usada no admite un segundo cierre.',
         );
       if (!r.ok)
         throw Error(
@@ -75,6 +77,10 @@ export default function ControlPanel() {
       ) ?? [];
   const pending = items.filter((x) => x.open);
   const extra = b?.report.extra;
+  const a = b?.assurance,
+    f = a?.forecast;
+  const money = (x: number) =>
+    x.toLocaleString('es-CL', { style: 'currency', currency: 'CLP' });
   const checks = b && monitor(b);
   function intake(id?: string) {
     return (
@@ -220,6 +226,140 @@ export default function ControlPanel() {
                 · {checks.dueSoon} plazos en 7 días · {checks.expired} ofertas
                 vencidas · {checks.ready} comparativas listas para comité
               </p>
+              {a && (
+                <div className="my-4 grid gap-3">
+                  <h3 className="font-semibold">
+                    Cartera autorizada · {a.portfolio.length}
+                  </h3>
+                  {a.portfolio.map((s, index) => (
+                    <article className="rounded-xl border p-3" key={index}>
+                      <strong>{s.name}</strong> · {s.day}{' '}
+                      {s.pending ? '· Actualización pendiente' : ''}
+                      <p>
+                        {s.issues} alertas · {s.overdue} vencimientos atrasados
+                        · Flujo estimado{' '}
+                        {s.gap === null ? 'sin datos' : money(s.gap)}
+                      </p>
+                    </article>
+                  ))}
+                  <div className="rounded-xl bg-black/5 p-3">
+                    <h3 className="font-semibold">
+                      Próximo ciclo de gastos comunes
+                    </h3>
+                    {f ? (
+                      <>
+                        <p>
+                          Base de {f.months} períodos · {f.period} ·{' '}
+                          {f.months < 4
+                            ? 'Confianza baja'
+                            : 'Estimación orientativa'}
+                        </p>
+                        <p>
+                          Facturación mensual {money(f.bill)} · egresos{' '}
+                          {money(f.cost)} · deuda vencida de la muestra{' '}
+                          {money(f.arrears)}
+                        </p>
+                        <div className="my-2 grid gap-2 md:grid-cols-3">
+                          {f.scenarios.map((x) => (
+                            <article
+                              key={x.name}
+                              className="rounded-lg border p-2"
+                            >
+                              <strong>{x.name}</strong>
+                              <p>{x.percent}% de impago</p>
+                              <p>{money(x.unpaid)} pendientes</p>
+                              <p className="font-semibold">
+                                {x.net < 0 ? 'Déficit' : 'Excedente'}{' '}
+                                {money(Math.abs(x.net))}
+                              </p>
+                            </article>
+                          ))}
+                        </div>
+                        <p className="text-xs">
+                          Promedios de hasta seis períodos vencidos con egresos.
+                          Impago según saldos actuales, con variaciones de diez
+                          puntos. Excluye caja inicial y reservas.
+                        </p>
+                      </>
+                    ) : (
+                      <p>
+                        Se requieren dos períodos completos. Actualiza la
+                        revisión para calcular.
+                      </p>
+                    )}
+                  </div>
+                  <details className="rounded-lg border p-3">
+                    <summary className="cursor-pointer font-semibold">
+                      Verificación documental · {a.documents.length} PDF
+                    </summary>
+                    {a.contracts.map((x) => (
+                      <p key={x}>{x}</p>
+                    ))}
+                    {a.documents.map((x) => (
+                      <p key={x}>{x}</p>
+                    ))}
+                    <p className="mt-2">
+                      Adjunta hasta cuatro PDF de texto, una página y 900 KB por
+                      archivo. Se guardan campos extraídos y huellas. No se
+                      autentican firmas. Usa este formato con importes enteros
+                      en CLP.
+                    </p>
+                    <p className="my-2 break-words font-mono text-xs">
+                      TIPO: CONTRATO; REFERENCIA: …; PROVEEDOR: …; CONCEPTO: …;
+                      INICIO: AAAA-MM-DD; FIN: AAAA-MM-DD; TOPE: …;
+                    </p>
+                    <p className="break-words font-mono text-xs">
+                      TIPO: FACTURA; REFERENCIA: …; PROVEEDOR: …; OFERTA: …;
+                      TOTAL: …; ESTADO: EMITIDA;
+                    </p>
+                    <p>
+                      El cierre requiere también APROBACION con estado APROBADA
+                      y RECEPCION con estado CONFORME en archivos separados.
+                    </p>
+                    <form
+                      className="mt-2 grid gap-2"
+                      onSubmit={(ev) => {
+                        ev.preventDefault();
+                        void load(new FormData(ev.currentTarget));
+                      }}
+                    >
+                      <input
+                        aria-label="Respaldos PDF"
+                        name="files"
+                        required
+                        type="file"
+                        multiple
+                        accept="application/pdf"
+                      />
+                      <button disabled={busy} className={button}>
+                        Verificar documentos
+                      </button>
+                    </form>
+                  </details>
+                  <details>
+                    <summary className="cursor-pointer">
+                      Intentos de revisión · {a.attempts.length} recientes
+                    </summary>
+                    {a.attempts.map((x, k) => (
+                      <p key={k}>
+                        {dateTime(x.started)} · {x.origin} · intento {x.step} ·{' '}
+                        {
+                          (
+                            {
+                              running: 'En curso',
+                              failed: 'Fallido',
+                              blocked: 'Duplicado bloqueado',
+                              completed: 'Completado',
+                              timeout: 'Sin finalizar',
+                              retrying: 'Reintento solicitado',
+                            } as Record<string, string>
+                          )[x.outcome]
+                        }
+                      </p>
+                    ))}
+                  </details>
+                </div>
+              )}
               {intake()}
               <details>
                 <summary className="cursor-pointer font-semibold">
@@ -415,7 +555,10 @@ export default function ControlPanel() {
                     <p>
                       {h.evidence.offer.provider} · {h.evidence.approval} ·{' '}
                       {h.evidence.receipt} · {h.evidence.invoice} · $
-                      {h.evidence.amount.toLocaleString('es-CL')}
+                      {h.evidence.amount.toLocaleString('es-CL')} ·{' '}
+                      {h.evidence.verified
+                        ? 'Tres PDF coincidentes'
+                        : 'Registro anterior sin cotejo de PDF'}
                     </p>
                   )}
                   <p>

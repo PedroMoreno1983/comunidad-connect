@@ -5,7 +5,7 @@ import {GET as daily} from '@/app/api/agent-center/control/daily/route'
 const {profile,enabled,scan}=vi.hoisted(()=>({profile:vi.fn(),enabled:vi.fn(),scan:vi.fn()}))
 vi.mock('@/lib/server/agentIdentity',()=>({getAuthenticatedAgentProfile:profile}))
 vi.mock('@/lib/coco/control',()=>({enabled,scan,board:async()=>null}))
-vi.mock('@/lib/coco/supervision',()=>({daily:scan}))
+vi.mock('@/lib/coco/supervision',()=>({daily:scan,runReview:(c:string)=>scan(c)}))
 vi.mock('@/lib/supabase/supabaseAdmin',()=>({getSupabaseAdmin:()=>({from:()=>({select:async()=>({data:[{community_id:'demo'}]})})})}))
 const url='https://example.org/api/agent-center/control'
 it('rejects residents and ignores client community',async()=>{

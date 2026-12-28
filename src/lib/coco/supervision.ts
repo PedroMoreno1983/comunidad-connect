@@ -165,37 +165,98 @@ export async function register(c: string, x: Record<string, unknown>) {
   return !r.error;
 }
 
-export async function daily(c: string, origin: string) {
+import { recover } from './assuranceRules';
+export async function runReview(c: string, origin: string, automatic = true) {
   const day = todayInChile(),
-    table = 'coco_control_runs',
-    started = new Date().toISOString();
-  const claim = await db()
-    .from(table)
-    .insert({ community_id: c, day, origin, started });
-  if (claim.error) {
-    if (claim.error.code !== '23505') throw claim.error;
-    const retry = await db()
-      .from(table)
-      .update({ started, origin })
-      .eq('community_id', c)
-      .eq('day', day)
-      .is('finished', null)
-      .lt('started', new Date(Date.now() - 540000).toISOString())
-      .select('day');
-    if (retry.error) throw retry.error;
-    if (!retry.data.length) return;
-  }
-  const { scan, board } = await import('./control');
-  await scan(c);
-  const b = await board(c);
-  if (!b || b.day !== day) throw Error();
-  const result = await db()
-    .from(table)
-    .update({ finished: new Date().toISOString(), checks: monitor(b) })
+    started = new Date().toISOString(),
+    table = 'coco_control_runs';
+  const attempts = 'coco_control_attempts';
+  const stale = new Date(Date.now() - 540000).toISOString();
+  const staleResult = await db()
+    .from(attempts)
+    .update({ outcome: 'timeout', finished: started })
     .eq('community_id', c)
-    .eq('day', day)
-    .eq('started', started)
-    .select('day')
-    .single();
-  if (result.error) throw result.error;
+    .eq('outcome', 'running')
+    .lt('started', stale);
+  if (staleResult.error) throw staleResult.error;
+  let claimed = false,
+    scanned = false;
+  const transient = (err: unknown) =>
+    Date.now() - Date.parse(started) < 24000 &&
+    /timeout|fetch failed|network|connection|ECONN|temporar|502|503|504|PGRST00/i.test(
+      err instanceof Error ? err.message : JSON.stringify(err),
+    );
+  await recover(async (step) => {
+    const log = await db()
+      .from(attempts)
+      .insert({ community_id: c, origin, day, step })
+      .select('id')
+      .single();
+    if (log.error) throw log.error;
+    const finish = async (outcome: string) => {
+      const r = await db()
+        .from(attempts)
+        .update({ outcome, finished: new Date().toISOString() })
+        .eq('id', log.data.id)
+        .eq('community_id', c);
+      if (r.error) throw r.error;
+    };
+    try {
+      if (automatic && !claimed) {
+        const claim = await db()
+          .from(table)
+          .insert({ community_id: c, day, origin, started });
+        if (claim.error) {
+          if (claim.error.code !== '23505') throw claim.error;
+          const retry = await db()
+            .from(table)
+            .update({ started, origin })
+            .eq('community_id', c)
+            .eq('day', day)
+            .is('finished', null)
+            .lt('started', stale)
+            .select('day');
+          if (retry.error) throw retry.error;
+          if (!retry.data.length) {
+            await finish('blocked');
+            return;
+          }
+        }
+        claimed = true;
+      }
+      const { scan, board } = await import('./control');
+      if (!scanned) {
+        await scan(c);
+        scanned = true;
+      }
+      const b = await board(c);
+      if (!b || b.day !== day || Date.parse(b.checked_at) < Date.parse(started))
+        throw Error('Stale report');
+      if (automatic) {
+        const result = await db()
+          .from(table)
+          .update({
+            finished: new Date().toISOString(),
+            checks: {
+              ...monitor(b),
+              net: b.report.extra?.forecast?.scenarios[0].net ?? null,
+            },
+          })
+          .eq('community_id', c)
+          .eq('day', day)
+          .eq('started', started)
+          .is('finished', null)
+          .select('day')
+          .single();
+        if (result.error) throw result.error;
+      }
+    } catch (err) {
+      await finish(step === 1 && transient(err) ? 'retrying' : 'failed');
+      throw err;
+    }
+    await finish('completed');
+  }, transient);
+}
+export async function daily(c: string, origin: string) {
+  await runReview(c, origin);
 }
