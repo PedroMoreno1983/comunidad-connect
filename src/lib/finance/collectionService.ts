@@ -1,3 +1,4 @@
+import { displayUnitNumber } from './unitDisplay';
 /**
  * collectionService.ts — Recaudación: cargos individuales, pagos y estado de cuenta.
  *
@@ -86,7 +87,7 @@ async function assertUnitBelongsToCommunity(communityId: string, unitId: string)
 function unitLabel(row: { number?: unknown; tower?: unknown }) {
     const number = String(row.number ?? '');
     const tower = String(row.tower ?? '');
-    return tower && tower !== 'A' ? `${tower}-${number}` : number;
+    return displayUnitNumber(String(number ?? ''), String(tower ?? ''));
 }
 
 /** Crea un cargo puntual (multa, extra) sobre una unidad. */

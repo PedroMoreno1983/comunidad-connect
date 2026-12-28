@@ -1,3 +1,4 @@
+import { displayUnitNumber } from './unitDisplay';
 import { getSupabaseAdmin } from '@/lib/supabase/supabaseAdmin';
 import { BillingError, DATE_PATTERN } from './billingService';
 import { PAYMENT_METHODS, reconcileUnitStatuses } from './collectionService';
@@ -10,7 +11,7 @@ import { recordOperationEvent } from '@/lib/operations/audit';
 function unitLabel(row: { number?: unknown; tower?: unknown }) {
   const number = String(row.number ?? '');
   const tower = String(row.tower ?? '');
-  return tower && tower !== 'A' ? `${tower}-${number}` : number;
+  return displayUnitNumber(String(number ?? ''), String(tower ?? ''));
 }
 
 async function loadAgreements(communityId: string, unitIds?: string[], reviewerId?: string) {

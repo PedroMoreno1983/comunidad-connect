@@ -238,6 +238,7 @@ export interface PollOption {
 }
 
 export interface SupabasePollOptionRow {
+  option_count?: { count: number }[];
   id: string;
   text?: string | null;
   label?: string | null;

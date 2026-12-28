@@ -1,3 +1,4 @@
+import { displayUnitNumber } from './unitDisplay';
 import type { UtilityBillFields } from '@/lib/types';
 /**
  * billingService.ts — Lógica de negocio del gasto común (egresos + prorrateo + emisión).
@@ -157,7 +158,7 @@ async function loadProrationInputs(communityId: string, month: string) {
     const unitRows = unitsResult.data ?? [];
     const units: ProrationUnit[] = unitRows.map(row => ({
         id: String(row.id),
-        label: row.tower && row.tower !== 'A' ? `${row.tower}-${row.number}` : String(row.number),
+        label: displayUnitNumber(String(row.number ?? ''), String(row.tower ?? '')),
         sharePermille: row.share_permille === null || row.share_permille === undefined
             ? null
             : Number(row.share_permille),

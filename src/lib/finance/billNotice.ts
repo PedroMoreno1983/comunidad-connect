@@ -1,3 +1,4 @@
+import { displayUnitNumber } from './unitDisplay';
 /**
  * Aviso de cobro de gastos comunes (boleta).
  *
@@ -98,7 +99,7 @@ export function previousMonths(month: string, count: number): string[] {
 }
 
 function labelFor(unit: NoticeUnitRow): string {
-    return unit.tower && unit.tower !== 'A' ? `${unit.tower}-${unit.number}` : unit.number;
+    return displayUnitNumber(String(unit.number ?? ''), String(unit.tower ?? ''));
 }
 
 export function buildBillNotice(inputs: NoticeInputs, unit: NoticeUnitRow): BillNotice {

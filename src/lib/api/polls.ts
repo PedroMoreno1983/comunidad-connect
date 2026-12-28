@@ -10,7 +10,7 @@ export const PollsService = {
             .from('polls')
             .select(`
                 *,
-                poll_options (id, text),
+                poll_options (id, text, option_count:poll_votes(count)),
                 vote_count:poll_votes(count)
             `)
             .order('created_at', { ascending: false });
@@ -20,6 +20,9 @@ export const PollsService = {
         // evita descargar identidades o truncar votaciones por el límite de filas.
         return ((data ?? []) as AdminPollRow[]).map(({ vote_count, ...poll }) => ({
             ...poll,
+            poll_options: poll.poll_options?.map(({ option_count, ...option }) => ({
+                ...option, votes: option_count?.[0]?.count ?? 0,
+            })),
             totalVotes: vote_count[0]?.count ?? 0,
         }));
     },

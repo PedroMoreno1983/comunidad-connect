@@ -1,3 +1,4 @@
+import { displayUnitNumber } from './unitDisplay';
 /**
  * Carga masiva de pagos desde una planilla.
  *
@@ -52,7 +53,7 @@ function unitKey(value: unknown): string {
 }
 
 export function unitDisplayLabel(unit: ImportUnit): string {
-    return unit.tower && unit.tower !== 'A' ? `${unit.tower}-${unit.number}` : unit.number;
+    return displayUnitNumber(String(unit.number ?? ''), String(unit.tower ?? ''));
 }
 
 /**

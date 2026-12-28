@@ -497,14 +497,11 @@ export function PollManager() {
                                                 </td>
                                                 <td className="px-5 py-5">
                                                     <div className="flex flex-wrap gap-2">
-                                                        {poll.options.slice(0, 3).map(option => (
+                                                        {poll.options.map(option => (
                                                             <span key={option.id} className="rounded-full border px-2.5 py-1 text-xs font-semibold cc-text-secondary" style={{ borderColor: "var(--cc-line)", background: "var(--cc-paper-warm)" }}>
-                                                                {option.text}
+                                                                {option.text} · {option.votes} {option.votes === 1 ? "voto" : "votos"}
                                                             </span>
                                                         ))}
-                                                        {poll.options.length > 3 && (
-                                                            <span className="rounded-full px-2.5 py-1 text-xs font-semibold cc-text-secondary" style={{ background: "var(--cc-paper-warm)" }}>+{poll.options.length - 3}</span>
-                                                        )}
                                                     </div>
                                                 </td>
                                                 <td className="px-5 py-5">

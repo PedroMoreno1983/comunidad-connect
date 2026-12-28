@@ -1,3 +1,4 @@
+import { displayUnitNumber } from './unitDisplay';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { stableNotificationId } from '@/lib/agent-center/utils';
 import { todayInChile } from '@/lib/finance/chileDates';
@@ -38,7 +39,7 @@ export async function requestAgreementConversation(
 
     const number = String(unit.number ?? '');
     const tower = String(unit.tower ?? '');
-    const unitLabel = (tower && tower !== 'A' ? `${tower}-${number}` : number) || 'del residente';
+    const unitLabel = (displayUnitNumber(String(number ?? ''), String(tower ?? ''))) || 'del residente';
 
     const { data: admins, error: adminError } = await admin.from('profiles')
         .select('id')

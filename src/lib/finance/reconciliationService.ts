@@ -1,3 +1,4 @@
+import { displayUnitNumber } from './unitDisplay';
 /**
  * reconciliationService.ts — Conciliación bancaria contra los pagos registrados.
  *
@@ -23,7 +24,7 @@ import {
 function unitLabel(row: { number?: unknown; tower?: unknown }) {
     const number = String(row.number ?? '');
     const tower = String(row.tower ?? '');
-    return tower && tower !== 'A' ? `${tower}-${number}` : number;
+    return displayUnitNumber(String(number ?? ''), String(tower ?? ''));
 }
 
 async function readAll<T>(load: FinancePageLoader<T>) {

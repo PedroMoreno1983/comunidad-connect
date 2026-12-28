@@ -221,9 +221,9 @@ export default function AdminDashboardPage() {
                             tone="sage"
                         />
                         <KpiCard
-                            eyebrow="Cobranza del periodo"
+                            eyebrow={`Cuotas pagadas · ${data?.billingPeriod || "última emisión"}`}
                             value={`${data?.collectionRate || 0}%`}
-                            sub={data ? `${money(data.collectionCollected)} de ${money(data.collectionTarget)}` : "$0"}
+                            sub={data ? `${money(data.collectionCollected)} de ${money(data.collectionTarget)} emitidos, sin importar la fecha del pago` : "$0"}
                             trend={{ value: data?.collectionRate && data.collectionRate >= 90 ? "saludable" : "revisar", direction: data?.collectionRate && data.collectionRate >= 90 ? "up" : "neutral" }}
                             icon={<Coins size={15} />}
                             tone="copper"

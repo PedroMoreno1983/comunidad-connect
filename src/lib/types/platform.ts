@@ -27,6 +27,7 @@ export interface AdminDashboardSummary {
   collectionRate: number;
   collectionCollected: number;
   collectionTarget: number;
+  billingPeriod?: string;
   openRequests: number;
   criticalRequests: number;
   quorumPct: number;

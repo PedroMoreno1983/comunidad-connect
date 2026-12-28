@@ -345,6 +345,7 @@ export const AdminDashboardService = {
                 collectionRate,
                 collectionCollected,
                 collectionTarget,
+                billingPeriod: period,
                 openRequests: openServiceRequests.length,
                 criticalRequests,
                 quorumPct: unitsTotal > 0 ? Math.round((residentsActive / unitsTotal) * 100) : 0,

@@ -1,5 +1,7 @@
 "use client";
 
+import { CommercialDemo } from "@/components/admin/CommercialDemo";
+import { isDemoAdmin } from "@/lib/commercialDemo";
 import { useAuth } from "@/lib/authContext";
 import { useRouter, usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -172,7 +174,8 @@ function DashboardShell({
                                 <p className="text-lg font-semibold cc-text-primary">{COMMUNITY_MODULES[offModule].label} no está activo en {user.communityName || "tu comunidad"}</p>
                                 <p className="mt-2 text-sm cc-text-secondary">La comunidad lo dejó fuera porque no aplica. Si lo necesitas, pídeselo a la administración.</p>
                             </div>
-                        ) : neighborGate ? <NeighborModeGateScreen gate={neighborGate} buildingName={user.communityName} pendingValidation={pendingValidation} /> : children}
+                        ) : neighborGate ? <NeighborModeGateScreen gate={neighborGate} buildingName={user.communityName} pendingValidation={pendingValidation} /> :
+                            isDemoAdmin(user) ? <CommercialDemo key={pathname} path={pathname}>{children}</CommercialDemo> : children}
                     </ErrorBoundary>
                 </AdminShell>
             </ErrorBoundary>

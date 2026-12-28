@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { isDemoAdmin } from "@/lib/commercialDemo";
+import { useAuth } from "@/lib/authContext";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { ArrowLeft, Landmark, Loader2, Settings2, TrendingDown, TrendingUp } from "lucide-react";
@@ -20,7 +22,8 @@ const currentMonth = currentMonthInChile;
 
 export default function RendicionPage() {
     const { toast } = useToast();
-    const [month, setMonth] = useState(currentMonth);
+    const { user } = useAuth();
+    const [month, setMonth] = useState(() => isDemoAdmin(user) ? "2026-11" : currentMonth());
     const [report, setReport] = useState<MonthlyFinanceReport | null>(null);
     const [fund, setFund] = useState<ReserveFund | null>(null);
     const [settings, setSettings] = useState<FinanceSettings | null>(null);
@@ -128,7 +131,7 @@ export default function RendicionPage() {
                             <Eyebrow className="mb-2">Cierre del periodo</Eyebrow>
                             <DisplayHeading size={32}>Rendición de cuentas</DisplayHeading>
                             <p className="mt-2 text-sm leading-6 cc-text-secondary">
-                                Qué se cobró, qué se recaudó y en qué se gastó. El informe que el comité revisa y firma.
+                                La recaudación suma pagos recibidos en el mes, incluso por cuotas anteriores. El panel mide las cuotas del periodo que ya se pagaron.
                                 Los estados anuales (resultado, situación y flujo) están en{" "}
                                 <Link href="/admin/finanzas/contabilidad" className="font-semibold underline">Contabilidad</Link>.
                             </p>
@@ -147,8 +150,8 @@ export default function RendicionPage() {
                     <>
                         <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                             {[
-                                { label: "Cobrado", value: money(report.charged.total), hint: `Gasto común + cargos` },
-                                { label: "Recaudado", value: money(report.collected.total), hint: `${report.collectionRate}% de lo cobrado` },
+                                { label: "Emitido", value: money(report.charged.total), hint: `Gasto común + cargos` },
+                                { label: "Ingresos recibidos en el mes", value: money(report.collected.total), hint: `${report.collectionRate}% del importe emitido · puede incluir otros meses` },
                                 { label: "Egresos", value: money(report.expenses.total), hint: "de la comunidad" },
                                 {
                                     label: "Resultado",
