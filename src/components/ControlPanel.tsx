@@ -1,0 +1,250 @@
+'use client';
+import { useEffect, useState } from 'react';
+import type { ControlBoard } from '@/lib/types';
+
+const path = '/api/agent-center/control';
+const labels = {
+  active: 'En seguimiento',
+  closed: 'Cerrado',
+  dismissed: 'Descartado',
+};
+const button =
+  'rounded-lg border px-3 py-2 text-sm disabled:opacity-50 hover:bg-black/5';
+const dateTime = (s: string) =>
+  new Date(s).toLocaleString('es-CL', { timeZone: 'America/Santiago' });
+export default function ControlPanel() {
+  const [b, set] = useState<ControlBoard | null | undefined>();
+  const [busy, loading] = useState(false);
+  const [error, fail] = useState('');
+  const [filter, search] = useState('');
+  async function load(payload?: Record<string, unknown>) {
+    loading(true);
+    fail('');
+    try {
+      const r = await fetch(
+        path,
+        payload
+          ? {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload),
+            }
+          : { cache: 'no-store' },
+      );
+      if (r.status === 204 || r.status === 403) {
+        set(undefined);
+        return;
+      }
+      if (!r.ok)
+        throw Error(
+          r.status === 409
+            ? 'Revisa el plazo o actualiza la vista. Puede haber otra decisión registrada.'
+            : 'No se completó la lectura. Reintenta antes de decidir.',
+        );
+      set((await r.json()).board);
+    } catch (e) {
+      fail(e instanceof Error ? e.message : 'Error de conexión');
+    } finally {
+      loading(false);
+    }
+  }
+  useEffect(() => {
+    void load();
+  }, []);
+  if (b === undefined && !error) return null;
+  const items =
+    b?.report.items
+      .map((i) => {
+        const e = b.history.find((h) => h.item === i.id);
+        const limit = e?.deadline ?? i.deadline;
+        return { i, e, limit, open: !e || e.state === 'active' };
+      })
+      .sort(
+        (a, z) =>
+          Number(z.open) - Number(a.open) ||
+          (a.limit || '9999').localeCompare(z.limit || '9999'),
+      ) ?? [];
+  const pending = items.filter((x) => x.open);
+  const past = pending.filter(
+    (x) => x.e?.state === 'active' && x.limit && x.limit < b!.today,
+  );
+  return (
+    <section
+      className="mt-6 rounded-2xl border p-5 cc-text-primary"
+      style={{ background: 'var(--cc-paper)', borderColor: 'var(--cc-line)' }}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-xl font-semibold">Centro de control de CoCo</h2>
+        <button
+          className={button}
+          disabled={busy}
+          onClick={() => load({ action: 'scan' })}
+        >
+          {busy ? 'Revisando…' : 'Revisar ahora'}
+        </button>
+      </div>
+      {error && (
+        <p role="alert">
+          {error}{' '}
+          <button className="underline" onClick={() => load()}>
+            Actualizar vista
+          </button>
+        </p>
+      )}
+      {b === null && <p>Inicia la primera revisión de egresos y actas.</p>}
+      {b && (
+        <>
+          <p className="mt-2 text-xs cc-text-secondary">
+            Última revisión {dateTime(b.checked_at)} · Chile · Desde{' '}
+            {b.report.from} · Sin envíos ni cobros
+          </p>
+          {b.day !== b.today && (
+            <p>Actualiza la revisión antes de registrar decisiones.</p>
+          )}
+          <div className="my-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {[
+              [
+                pending.filter((x) => x.i.kind === 'finance').length,
+                'Alertas abiertas',
+              ],
+              [
+                pending.filter((x) => x.i.kind === 'agreement').length,
+                'Acuerdos por revisar',
+              ],
+              [past.length, 'Plazos vencidos'],
+              [b.history.length, 'Decisiones'],
+            ].map(([n, t]) => (
+              <div key={t} className="rounded-xl bg-black/5 p-3">
+                <strong className="block text-2xl">{n}</strong>
+                <span className="text-xs">{t}</span>
+              </div>
+            ))}
+          </div>
+          <p className="text-sm">
+            Egresos por ${b.report.total.toLocaleString('es-CL')} ·{' '}
+            {b.report.verified} de {b.report.expenses} con total comprobado en
+            PDF · {b.report.minutes} actas
+          </p>
+          <p className="my-3 text-xs cc-text-secondary">
+            Se revisan respaldos, duplicados y alzas mensuales desde 20%. Los
+            acuerdos detectados son sugerencias. El seguimiento interno no
+            autoriza gastos. La administración queda a cargo de cada seguimiento.
+          </p>
+          {items.map(({ i, e, limit, open }) => (
+            <details
+              key={i.id}
+              className="border-t py-3 text-sm"
+            >
+              <summary className="cursor-pointer">
+                <strong>{e ? labels[e.state] : 'Por validar'}</strong> ·{' '}
+                {i.title}{' '}
+                {limit && open && (
+                  <span className="font-medium">
+                    {' '}
+                    · {e && limit < b.today ? 'Vencido' : 'Plazo'} {limit}
+                  </span>
+                )}
+                <span className="mt-1 block">{i.detail}</span>
+              </summary>
+              <p className="my-2 break-words text-xs cc-text-secondary">
+                Fuente · {i.ref}
+              </p>
+              {e && <p>Última decisión · {e.note}</p>}
+              <form
+                className="mt-3 grid gap-2"
+                onSubmit={(ev) => {
+                  ev.preventDefault();
+                  const form = new FormData(ev.currentTarget);
+                  void load({
+                    action: 'decision',
+                    id: i.id,
+                    revision: e?.revision ?? 0,
+                    state: (
+                      ev.nativeEvent as SubmitEvent
+                    ).submitter?.getAttribute('value'),
+                    note: form.get('note'),
+                    deadline: form.get('deadline') || null,
+                  });
+                }}
+              >
+                <label>
+                  Plazo de seguimiento{' '}
+                  <input
+                    type="date"
+                    name="deadline"
+                    defaultValue={limit || ''}
+                    className={button}
+                  />
+                </label>
+                <textarea
+                  required
+                  minLength={5}
+                  maxLength={600}
+                  name="note"
+                  aria-label="Fundamento"
+                  className="rounded-lg border p-2"
+                  placeholder="Indica responsable y próximo paso, evidencia de cierre o motivo del descarte."
+                />
+                <fieldset
+                  disabled={busy || b.day !== b.today}
+                  className="flex flex-wrap gap-2"
+                >
+                  <button className={button} value="active">
+                    {e?.state === 'active'
+                      ? 'Actualizar seguimiento'
+                      : 'Iniciar seguimiento'}
+                  </button>
+                  {e?.state === 'active' && (
+                    <button className={button} value="closed">
+                      Cerrar con evidencia
+                    </button>
+                  )}
+                  {open && (
+                    <button className={button} value="dismissed">
+                      Descartar
+                    </button>
+                  )}
+                </fieldset>
+              </form>
+            </details>
+          ))}
+          <details className="border-t pt-3">
+            <summary className="cursor-pointer font-semibold">
+              Memoria institucional · {b.history.length}
+            </summary>
+            <input
+              className="my-3 w-full rounded-lg border p-2"
+              placeholder="Buscar por fuente, acuerdo o decisión"
+              value={filter}
+              onChange={(ev) => search(ev.target.value)}
+            />
+            {b.history
+              .filter((h) =>
+                [h.source.ref, h.source.detail, h.note, h.source.title]
+                  .join(' ')
+                  .toLowerCase()
+                  .includes(filter.toLowerCase()),
+              )
+              .map((h) => (
+                <article
+                  key={h.item + h.revision}
+                  className="break-words border-t py-3 text-sm"
+                >
+                  <strong>
+                    {dateTime(h.created_at)} · {labels[h.state]} · v{h.revision}
+                  </strong>
+                  <p>{h.source.detail}</p>
+                  <p>
+                    {h.note} {h.deadline && ' · ' + h.deadline}
+                  </p>
+                  <small>
+                    {h.source.ref} · Administrador {h.actor}
+                  </small>
+                </article>
+              ))}
+          </details>
+        </>
+      )}
+    </section>
+  );
+}

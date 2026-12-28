@@ -18,7 +18,7 @@ function billNumber(notes: string | null) {
         ? value.toUpperCase() : '';
 }
 
-async function inspect(c: string, bill: Bill) {
+export async function inspect(c: string, bill: Bill) {
     const path = bill.document_url;
     if (!path.startsWith(c + '/') || !/^[\w-]+\/[\w-]+\.pdf$/i.test(path)) return null;
     try {

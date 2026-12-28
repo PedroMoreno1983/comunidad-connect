@@ -1,4 +1,5 @@
 "use client";
+import ControlPanel from '@/components/ControlPanel'
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -443,6 +444,7 @@ export default function AgentCenterPage() {
         hasta que tú lo apruebes.
       </p>
 
+      <ControlPanel />
       <div className="mt-7 grid overflow-hidden rounded-2xl border sm:grid-cols-3" style={{ borderColor: "var(--cc-line)", background: "var(--cc-paper)" }}>
         {REVIEW_STEPS.map((step) => (
           <div

@@ -236,6 +236,11 @@ export async function answerAdminQuery(c: string, message: string): Promise<stri
     const aggregate = /agregad|solo totales|sin (?:identifica|detall|mostrar unidades)|sin unidades/.test(q);
     const unit = q.match(/\b([a-z]{1,3}-\d{1,5}[a-z]?)\b/)?.[1] ?? q.match(/\b(?:depto|departamento|unidad) +(\d{1,5}[a-z]?)\b/)?.[1];
     try {
+        if (/centro de control|memoria institucional|auditoria continua|seguimiento de acuerdos/.test(q)) {
+            const { summarize } = await import('./control');
+            const summary = await summarize(c, aggregate);
+            if (summary) return summary;
+        }
         if (/\b(?:facturas?|folios?|respaldos?|actas?|asambleas?|boletas?)\b/.test(q)) {
             const { documentAnswer } = await import('./documentCrossCheck');
             const answer = await documentAnswer(c, q, periods);

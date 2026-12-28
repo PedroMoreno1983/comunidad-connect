@@ -17,3 +17,7 @@ export * from './types/social';
 export * from './types/supermarket';
 export * from './types/training';
 export * from './types/users';
+
+export type ControlItem = {id:string;kind:'finance'|'agreement';ref:string;title:string;detail:string;deadline:string|null}
+export type ControlEvent = {item:string;revision:number;source:ControlItem;state:'active'|'closed'|'dismissed';note:string;deadline:string|null;created_at:string;actor:string}
+export type ControlBoard = {checked_at:string;day:string;today:string;report:{items:ControlItem[];expenses:number;verified:number;minutes:number;total:number;from:string};history:ControlEvent[]}
