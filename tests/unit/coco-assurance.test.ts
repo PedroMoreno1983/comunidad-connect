@@ -1,3 +1,4 @@
+import {upload} from '@/lib/coco/assurance'
 import {it,expect,vi} from 'vitest'
 import {forecast,readFields,validContract,validateClose,recover,rank} from '@/lib/coco/assuranceRules'
 import {PDFDocument} from 'pdf-lib'
@@ -71,4 +72,27 @@ it('checks actual extracted PDF text and rejects non-PDF bytes',async()=>{
  const result=await extractPdfText(await pdf.save())
  expect(validateClose(evidence,[{...docs[0],content:result.text},...docs.slice(1)])).toBeTruthy()
  await expect(extractPdfText(new Uint8Array(12))).rejects.toThrow()
+})
+
+const { upsert } = vi.hoisted(() => ({ upsert: vi.fn().mockResolvedValue({error: null}) }))
+vi.mock('@/lib/supabase/supabaseAdmin', () => ({
+  getSupabaseAdmin: () => ({ from: () => ({ upsert }) })
+}))
+
+it('matches three uploaded PDFs and rejects a mixed batch before persistence', async () => {
+  const files = await Promise.all(docs.map(async doc => {
+    const pdf = await PDFDocument.create()
+    pdf.addPage().drawText(doc.content, {size: 6, x: 10, y: 710})
+    return new File([Uint8Array.from(await pdf.save())], doc.kind + '.pdf', {type: 'application/pdf'})
+  }))
+  expect(await upload('demo', 'admin', [...files, new File([], 'empty.pdf')])).toBe(false)
+  expect(upsert).not.toHaveBeenCalled()
+  expect(await upload('demo', 'admin', files)).toBe(true)
+  expect(upsert).toHaveBeenCalledTimes(1)
+  const rows = upsert.mock.calls[0][0]
+  expect(rows).toHaveLength(3)
+  for (const row of rows) expect(row).toMatchObject({community_id:'demo', actor:'admin'})
+  expect(validateClose(evidence, rows)).toEqual({
+    approval: rows[0].digest, receipt: rows[1].digest, invoice: rows[2].digest
+  })
 })

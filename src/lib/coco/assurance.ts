@@ -52,6 +52,8 @@ export async function upload(
     if (typeof file === 'string' || file.size > 900000 || !file.size)
       return false;
     const bytes = new Uint8Array(await file.arrayBuffer());
+    // The PDF reader can transfer the buffer and detach it during extraction.
+    const digest = createHash('sha256').update(bytes).digest('hex');
     const parsed = await extractPdfText(bytes).catch(() => null);
     if (!parsed || parsed.pageCount !== 1 || parsed.text.length > 1600)
       return false;
@@ -82,7 +84,7 @@ export async function upload(
       kind,
       reference,
       content: parsed.text,
-      digest: createHash('sha256').update(bytes).digest('hex'),
+      digest,
     });
   }
   const result = await db()

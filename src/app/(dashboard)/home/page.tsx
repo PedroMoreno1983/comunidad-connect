@@ -1,4 +1,6 @@
 ﻿"use client";
+import {CoCoFocus} from "@/components/home/CoCoFocus";
+import {residentPriorities} from "@/lib/home/priorities";
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
@@ -9,7 +11,7 @@ import { useProductCapabilities } from "@/hooks/useProductCapabilities";
 import { UnitPending } from "@/components/resident/UnitPending";
 import { HomeService } from "@/lib/api";
 import type { ResidentHomeQuickActionProps, ResidentHomeSummary } from "@/lib/types";
-import { Bell, ChevronRight, ArrowRight, Sparkles, BellRing, Bot, CalendarCheck, Wrench, QrCode, Megaphone, Zap } from "lucide-react";
+import { Bell, ChevronRight, ArrowRight, BellRing, CalendarCheck, Wrench, QrCode, Megaphone, Zap } from "lucide-react";
 import { Brand } from "@/components/cc/Brand";
 import { Eyebrow } from "@/components/cc/Eyebrow";
 import { Tag } from "@/components/cc/Tag";
@@ -25,6 +27,7 @@ export default function HomePage() {
     const { user } = useAuth();
     const capabilities = useProductCapabilities();
     const router = useRouter();
+    const [retry,refresh]=useState(0);
     const [summaryStatus, setSummaryStatus] = useState<'loading' | 'ready' | 'error'>('loading');
     const [statsData, setStatsData] = useState<ResidentHomeSummary>({
         pendingExpensesCount: 0,
@@ -68,7 +71,7 @@ export default function HomePage() {
 
         fetchData();
         return () => { active = false; };
-    }, [user]);
+    }, [user,retry]);
 
     if (!user || user.role !== "resident") return null;
     if (!user.communityId) return <PersonalHome name={user.name} />;
@@ -91,7 +94,7 @@ export default function HomePage() {
     }
 
     if (summaryStatus !== 'ready') {
-        return <div className="mx-auto max-w-md px-5 py-20" role={summaryStatus === 'error' ? 'alert' : 'status'}>{summaryStatus === 'error' ? 'No pudimos verificar tu resumen. Vuelve a cargar la página para consultar tu saldo.' : 'Cargando tu resumen…'}</div>;
+        return <CoCoFocus role="resident" items={[]} status={summaryStatus} retry={()=>refresh(n=>n+1)}/>;
     }
 
     const firstName = user.name ? user.name.split(" ")[0] : "vecino";
@@ -119,7 +122,7 @@ export default function HomePage() {
                             href="/feed"
                             aria-label="Ver comunicaciones"
                             className="grid place-items-center relative cursor-pointer"
-                            style={{ width: 36, height: 36, borderRadius: 12, border: "1px solid var(--cc-line)", background: "transparent" }}
+                            style={{ width: 44, height: 44, borderRadius: 12, border: "1px solid var(--cc-line)", background: "transparent" }}
                         >
                             <Bell size={16} />
                             {statsData.recentAnnouncement && (
@@ -134,9 +137,9 @@ export default function HomePage() {
                             )}
                         </Link>
                         <Link
-                            href="/profile"
-                            className="grid place-items-center font-mono text-[12px] font-semibold text-ink"
-                            style={{ width: 36, height: 36, borderRadius: 12, border: "1px solid var(--cc-line)", background: "transparent" }}
+                            href="/profile" aria-label="Mi perfil"
+                            className="grid place-items-center font-mono text-[13px] font-semibold text-ink"
+                            style={{ width: 44, height: 44, borderRadius: 12, border: "1px solid var(--cc-line)", background: "transparent" }}
                         >
                             {initials}
                         </Link>
@@ -144,7 +147,7 @@ export default function HomePage() {
                 </div>
 
                 {/* Immersive resident cover */}
-                <section className="relative min-h-[360px] overflow-hidden sm:min-h-[400px]" style={{ borderRadius: 26, background: "var(--cc-carbon)" }}>
+                <section className="relative min-h-[148px] overflow-hidden" style={{ borderRadius: 26, background: "var(--cc-carbon)" }}>
                     <Image
                         src={buildingCoverSrc}
                         alt="Foto de tu comunidad"
@@ -158,36 +161,25 @@ export default function HomePage() {
                         className="absolute inset-0"
                         style={{ background: "linear-gradient(90deg, rgba(20,17,13,0.92) 0%, rgba(20,17,13,0.68) 48%, rgba(20,17,13,0.18) 100%)" }}
                     />
-                    <div className="relative flex min-h-[360px] flex-col justify-between p-7 sm:min-h-[400px] sm:p-10 lg:p-12" style={{ color: "#FAF7F1" }}>
+                    <div className="relative flex min-h-[148px] flex-col justify-between gap-3 px-5 py-4 sm:px-7" style={{ color: "#FAF7F1" }}>
                         <div className="flex flex-wrap items-center justify-between gap-3">
-                            <Eyebrow style={{ color: "rgba(244,239,230,0.74)" }}>{dateToday}</Eyebrow>
+                            <Eyebrow style={{ color: "#FAF7F1" }}>{dateToday}</Eyebrow>
                             {user.unitName && (
-                                <span className="rounded-full border px-3 py-1.5 text-[11px] font-medium" style={{ borderColor: "rgba(244,239,230,0.3)", background: "rgba(20,17,13,0.35)" }}>
+                                <span className="rounded-full border px-3 py-1.5 text-[13px] font-medium" style={{ borderColor: "rgba(244,239,230,0.3)", background: "rgba(20,17,13,0.35)" }}>
                                     {user.unitName}
                                 </span>
                             )}
                         </div>
 
                         <div className="max-w-2xl">
-                            <p className="mb-3 text-[12px] font-semibold uppercase tracking-[0.2em]" style={{ color: "var(--cc-copper-soft)" }}>Tu día en comunidad</p>
-                            <h1 className="text-[44px] leading-[0.96] tracking-[-0.03em] sm:text-[62px]" style={{ fontFamily: "var(--cc-font-display)" }}>
+                            <h1 className="break-words text-[32px] leading-tight sm:text-[38px]" style={{ fontFamily: "var(--cc-font-display)" }}>
                                 Hola, <em style={{ color: "var(--cc-copper-soft)", fontStyle: "italic" }}>{firstName}.</em>
                             </h1>
-                            <p className="mt-4 max-w-xl text-[14px] leading-6" style={{ color: "rgba(244,239,230,0.78)" }}>
-                                Revisa lo urgente, resuelve lo cotidiano y sigue conectado con tu comunidad.
-                            </p>
-                            <div className="mt-6 flex flex-wrap gap-2">
-                                <span className="rounded-full px-3 py-2 text-[11px] font-medium" style={{ background: "rgba(244,239,230,0.14)" }}>
-                                    {statsData.bookingsCount} {statsData.bookingsCount === 1 ? "reserva activa" : "reservas activas"}
-                                </span>
-                                {user.unitId && <span className="rounded-full px-3 py-2 text-[11px] font-medium" style={{ background: statsData.pendingExpensesCount > 0 ? "rgba(190,105,69,0.82)" : "rgba(105,135,84,0.78)" }}>
-                                    {statsData.pendingExpensesCount > 0 ? `${statsData.pendingExpensesCount} ${statsData.pendingExpensesCount === 1 ? "pago pendiente" : "pagos pendientes"}` : "Pagos al día"}
-                                </span>}
-                            </div>
                         </div>
                     </div>
                 </section>
 
+                <CoCoFocus role="resident" status={user.unitId&&!nextUp?"error":"ready"} items={residentPriorities(nextUp,todayInChile())} retry={()=>refresh(n=>n+1)}/>
                 {/* Lo próximo a la vista */}
                 {user.unitId && nextUp && (
                     <ErrorBoundary name="Lo próximo a la vista">
@@ -199,7 +191,7 @@ export default function HomePage() {
                 <section className="mt-5">
                     <div className="mb-3 flex items-center justify-between">
                         <Eyebrow>¿Qué necesitas hacer?</Eyebrow>
-                        <span className="text-[11px]" style={{ color: "var(--cc-ink-tertiary)" }}>Accesos directos</span>
+                        <span className="text-[13px]" style={{ color: "var(--cc-ink-tertiary)" }}>Accesos directos</span>
                     </div>
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
                         <QuickAction href="/resident/servicios" icon={<Zap size={19} />} title="Cuentas" detail="Luz, agua y más" />
@@ -227,7 +219,7 @@ export default function HomePage() {
                     />
                     <div className="relative mb-5 flex items-start justify-between">
                         <div>
-                            <Eyebrow style={{ color: "rgba(244,239,230,0.55)", marginBottom: 10 }}>Gasto común</Eyebrow>
+                            <Eyebrow style={{ color: "rgba(244,239,230,0.86)", marginBottom: 10 }}>Gasto común</Eyebrow>
                             <div style={{ fontSize: 13, color: "rgba(244,239,230,0.75)" }}>
                             {statsData.pendingExpensesCount > 0
                                 ? `${statsData.pendingExpensesCount} ${statsData.pendingExpensesCount === 1 ? "cobro pendiente" : "cobros pendientes"}`
@@ -268,7 +260,7 @@ export default function HomePage() {
                     >
                         <div
                             className="grid place-items-center shrink-0"
-                            style={{ width: 36, height: 36, borderRadius: 10, background: "var(--cc-copper-tint)", color: "var(--cc-copper)" }}
+                            style={{ width: 44, height: 44, borderRadius: 10, background: "var(--cc-copper-tint)", color: "var(--cc-copper)" }}
                         >
                             <BellRing size={16} />
                         </div>
@@ -292,34 +284,6 @@ export default function HomePage() {
                 )}
                 </div>
 
-                {/* CoCo resident assistant */}
-                <Link
-                    href="/chat"
-                    className="block border bg-paper"
-                    style={{
-                        borderColor: "var(--cc-line-strong)",
-                        borderRadius: 18,
-                        padding: 18,
-                    }}
-                >
-                    <div className="flex items-start gap-3">
-                        <div className="grid shrink-0 place-items-center" style={{ width: 40, height: 40, borderRadius: 13, background: "var(--cc-carbon)", color: "var(--cc-copper-soft)" }}>
-                            <Bot size={18} />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                            <div className="flex items-center justify-between gap-3">
-                                <div className="text-[14px] font-semibold cc-text-primary">Resuélvelo con CoCo</div>
-                                <ChevronRight size={16} color="var(--cc-ink-faint)" />
-                            </div>
-                            <p className="mt-1.5 text-[12px] leading-5 cc-text-secondary">
-                                Revisa cobros, reserva espacios, registra visitas o abre una solicitud.
-                            </p>
-                            <div className="mt-3 flex items-center gap-2 text-[11px] font-semibold" style={{ color: "var(--cc-copper)" }}>
-                                <Sparkles size={13} /> Hablar con CoCo
-                            </div>
-                        </div>
-                    </div>
-                </Link>
                 </div>
                 </div>
             </div>
@@ -335,12 +299,12 @@ function QuickAction({ href, icon, title, detail }: ResidentHomeQuickActionProps
       style={{ borderColor: "var(--cc-line)", borderRadius: 18 }}
     >
       <div className="flex items-start justify-between">
-        <div className="grid place-items-center" style={{ width: 36, height: 36, borderRadius: 11, background: "var(--cc-copper-tint)", color: "var(--cc-copper)" }}>{icon}</div>
+        <div className="grid place-items-center" style={{ width: 44, height: 44, borderRadius: 11, background: "var(--cc-copper-tint)", color: "var(--cc-copper)" }}>{icon}</div>
         <ArrowRight size={15} color="var(--cc-ink-faint)" className="transition-transform group-hover:translate-x-0.5" />
       </div>
       <div>
         <div className="text-[13px] font-semibold" style={{ color: "var(--cc-ink)" }}>{title}</div>
-        <div className="mt-1 text-[11px]" style={{ color: "var(--cc-ink-tertiary)" }}>{detail}</div>
+        <div className="mt-1 text-[13px]" style={{ color: "var(--cc-ink-tertiary)" }}>{detail}</div>
       </div>
     </Link>
   );

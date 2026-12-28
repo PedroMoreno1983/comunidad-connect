@@ -123,6 +123,8 @@ export default function CoCo() {
     const [depositSuggestions, setDepositSuggestions] = useState<DepositSuggestion[]>([]);
     const [loading, setLoading] = useState(false);
     
+    const composeField=useRef<HTMLInputElement>(null);
+    const returnTo=useRef<HTMLElement|null>(null);
     const bottomRef = useRef<HTMLDivElement>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const legalFileInputRef = useRef<HTMLInputElement>(null);
@@ -132,9 +134,11 @@ export default function CoCo() {
     useEffect(() => { setMounted(true); }, []);
     useEffect(() => {
         const handleCompose = (event: Event) => {
-            const detail = (event as CustomEvent<{ message?: string; greeting?: string }>).detail;
+            const detail = (event as CustomEvent<{ message?: string; greeting?: string; example?:boolean }>).detail;
+            if(detail?.example && document.activeElement instanceof HTMLElement) returnTo.current=document.activeElement;
             setOpen(true);
-            if (detail?.message) setInput(detail.message);
+            if (detail?.message) setInput(previous=>detail.example && previous.trim()?previous:detail.message!);
+            if(detail?.example)requestAnimationFrame(()=>composeField.current?.focus());
             if (detail?.greeting) setMsgs(current => current.length === 1 && current[0].id === "w"
                 ? [{ ...current[0], text: detail.greeting! }]
                 : current);
@@ -145,6 +149,12 @@ export default function CoCo() {
     }, []);
     useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs]);
 
+    useEffect(()=>{
+        if(!open){returnTo.current?.focus();returnTo.current=null;return;}
+        const close=(event:KeyboardEvent)=>{if(event.key==="Escape"&&!event.defaultPrevented)setOpen(false)};
+        document.addEventListener("keydown",close);
+        return ()=>document.removeEventListener("keydown",close);
+    },[open]);
     if (!mounted || !user) return null;
 
     const screen = findScreen(pathname);
@@ -641,7 +651,7 @@ export default function CoCo() {
                                   <button type="button" onClick={() => legalFileInputRef.current?.click()} disabled={loading || hasUnresolvedPending} className="px-1 text-[10px] font-semibold text-brand-600 disabled:opacity-40" aria-label="Adjuntar documento de dominio, urbanización o plano PDF">Documentos</button>
 
                                 <input
-                                    value={input} onChange={e => setInput(e.target.value)}
+                                    ref={composeField} aria-label="Pregunta para CoCo" value={input} onChange={e => setInput(e.target.value)}
                                      placeholder={hasUnresolvedPending || statementPreview ? "Resuelve la acción pendiente" : selectedImage || selectedStatement || selectedLegalDocument ? "Añade tu pregunta..." : "Pregúntale a CoCo..."}
                                     className="min-w-0 flex-1 px-3.5 py-2.5 rounded-lg bg-elevated text-sm font-medium outline-none focus:ring-2 focus:ring-brand-400/30"
                                 />

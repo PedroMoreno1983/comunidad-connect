@@ -209,28 +209,9 @@ function normalizeMonthLabel(month: string | null, fallbackIndex: number) {
     return date.toLocaleDateString("es-CL", { month: "short" }).replace(".", "");
 }
 
-function emptyAdminDashboardSummary(): AdminDashboardSummary {
-    return {
-        residentsActive: 0,
-        unitsTotal: 0,
-        collectionRate: 0,
-        collectionCollected: 0,
-        collectionTarget: 0,
-        openRequests: 0,
-        criticalRequests: 0,
-        quorumPct: 0,
-        assetsOptimalPct: 0,
-        cocoCasesOpen: 0,
-        monthlyCollection: [],
-        expenseCategories: [],
-        amenityUsage: [],
-        activeRequests: [],
-    };
-}
-
 export const AdminDashboardService = {
     async getSummary(user: Pick<User, "communityId">): Promise<AdminDashboardSummary> {
-        const summary = emptyAdminDashboardSummary();
+        if (!isUuid(user.communityId)) throw new Error("Selecciona una comunidad válida.");
 
         try {
             let profilesQuery = supabase.from("profiles").select("id, role");
@@ -267,6 +248,7 @@ export const AdminDashboardService = {
                 Promise.resolve(amenitiesQuery).catch(() => null),
             ]);
 
+            if (profilesRes.error || unitsRes.error || expensesRes.error || bookingsRes.error || !maintenance || !amenitiesRes || amenitiesRes.error) throw new Error("Resumen incompleto");
             const profiles = profilesRes.error ? [] : ((profilesRes.data || []) as AdminProfileRow[]);
             const units = unitsRes.error ? [] : ((unitsRes.data || []) as AdminUnitRow[]);
             const expenses = expensesRes.error ? [] : ((expensesRes.data || []) as AdminExpenseRow[]);
@@ -315,7 +297,7 @@ export const AdminDashboardService = {
                 }));
 
             const openServiceRequests = maintenance?.serviceRequests.filter(item => item.status !== "completed" && item.status !== "cancelled") || [];
-            const criticalRequests = maintenance?.cases.filter(item => item.urgency === "emergencia").length || 0;
+            const criticalRequests = maintenance?.cases.filter(item => item.urgency === "emergencia" && item.status !== "closed").length || 0;
             const assets = maintenance?.assets || [];
             const optimalAssets = assets.filter(asset => asset.healthStatus === "optimal").length;
             const assetsOptimalPct = assets.length > 0 ? Math.round((optimalAssets / assets.length) * 100) : 0;
@@ -358,7 +340,7 @@ export const AdminDashboardService = {
             };
         } catch (error) {
             console.warn("[AdminDashboardService] summary unavailable:", error);
-            return summary;
+            throw error;
         }
     },
 };

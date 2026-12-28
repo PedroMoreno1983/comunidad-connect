@@ -1,7 +1,7 @@
 "use client";
 import ControlPanel from '@/components/ControlPanel'
 
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, useEffect, useCallback, useRef, useState } from "react";
 import Link from "next/link";
 import {
   CheckCircle2,
@@ -209,9 +209,13 @@ export default function AgentCenterPage() {
   const [uploadedBatchId, setUploadedBatchId] = useState("");
   const historySeeded = useRef(false);
 
-  async function loadActivity() {
+  const [activityState,setActivityState]=useState<"loading"|"ready"|"error">("loading");
+  const loadActivity=useCallback(async function loadActivity() {
+    setActivityState("loading");
+    try {await readActivity();setActivityState("ready")}catch{setActivityState("error")}
+  async function readActivity() {
     const response = await fetch("/api/agent-center", { cache: "no-store" });
-    if (!response.ok) return;
+    if (!response.ok) throw Error("No se pudo leer la cola");
     const data = await response.json() as AgentCenterGetResponse;
 
     // Al entrar, se siembra el hilo persistido (memoria del Agent Center) una sola
@@ -270,9 +274,10 @@ export default function AgentCenterPage() {
     });
   }
 
+  },[]);
   useEffect(() => {
-    loadActivity();
-  }, []);
+    void loadActivity();
+  }, [loadActivity]);
 
   async function sendAgentRequest(payload: { message: string; confirmed?: boolean; action?: AgentAction; rejected?: boolean; type?: string; playbookKey?: string }) {
     setLoading(true);
@@ -444,7 +449,7 @@ export default function AgentCenterPage() {
         hasta que tú lo apruebes.
       </p>
 
-      <ControlPanel />
+      <Link href="/chat" className="mt-3 inline-flex min-h-11 items-center font-semibold text-copper">Preguntar a CoCo →</Link>
       <div className="mt-7 grid overflow-hidden rounded-2xl border sm:grid-cols-3" style={{ borderColor: "var(--cc-line)", background: "var(--cc-paper)" }}>
         {REVIEW_STEPS.map((step) => (
           <div
@@ -466,18 +471,18 @@ export default function AgentCenterPage() {
       </div>
 
       {/* Cola de aprobación */}
-      <div className="mt-7 flex items-baseline justify-between">
-        <h2 className="text-2xl leading-none cc-text-primary" style={{ fontFamily: "var(--cc-font-display)" }}>Listo para tu aprobación</h2>
+      <div id="propuestas" tabIndex={-1} className="mt-7 flex scroll-mt-24 flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-2xl leading-none cc-text-primary" style={{ fontFamily: "var(--cc-font-display)" }}>Propuestas de CoCo</h2>
         <span className="inline-flex items-center gap-1.5 text-[13px] cc-text-secondary">
           <span className="h-1.5 w-1.5 rounded-full" style={{ background: "var(--cc-copper)" }} />
-          {queue.length} esperan tu revisión
+          {activityState==="ready"?queue.length+" por revisar":"Sin confirmar"}
         </span>
       </div>
 
       <div className="mt-3.5 overflow-hidden rounded-2xl border" style={{ borderColor: "var(--cc-line)", background: "var(--cc-paper)" }}>
-        {queue.length === 0 ? (
+        {activityState==="loading"?<p role="status" className="p-5">Consultando propuestas…</p>:activityState==="error"?<div role="alert" className="p-5">No pudimos verificar tus propuestas. <button type="button" className="min-h-11 underline" onClick={()=>void loadActivity()}>Reintentar</button></div>:queue.length === 0 ? (
           <div className="p-8 text-center text-sm cc-text-tertiary">
-            No hay nada esperando tu aprobación. Pídele algo a CoCo abajo para ver una propuesta acá.
+            No tienes propuestas pendientes. Puedes pedirle a CoCo que prepare una para revisar.
           </div>
         ) : (
           queue.map((message, i) => {
@@ -547,6 +552,8 @@ export default function AgentCenterPage() {
           })
         )}
       </div>
+
+      <ControlPanel />
 
       {/* Hilo conversacional: mensajes del usuario y respuestas del agente en orden.
           Las propuestas que esperan aprobación viven arriba en la cola, no aquí. */}

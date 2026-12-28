@@ -110,3 +110,6 @@ export interface NextUpRowProps {
   href: string;
   linkLabel: string;
 }
+
+export interface HomePriority { title:string; action:string; href:string; day?:string }
+export interface CoCoFocusProps {role:"admin"|"resident"; items:HomePriority[]; status:"error"|"ready"|"loading"; retry:()=>void}

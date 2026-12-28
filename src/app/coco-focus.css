@@ -1,0 +1,136 @@
+.cc-focus {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  margin-block: 1rem;
+  border: 1px solid var(--cc-line-strong);
+  border-radius: 1.35rem;
+  background: var(--cc-paper);
+  color: var(--cc-ink);
+  overflow-wrap: anywhere;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+.cc-focus > div {
+  padding: clamp(1rem, 2vw, 1.5rem);
+  min-width: 0;
+}
+.cc-focus-intro {
+  background: var(--cc-paper-warm);
+  border-radius: inherit;
+}
+.cc-focus h2 {
+  font: 500 clamp(1.45rem, 2vw, 1.85rem) / 1.18
+    var(--cc-font-display, Georgia, serif);
+  letter-spacing: -0.02em;
+}
+.cc-focus h2 svg {
+  display: inline;
+  vertical-align: baseline;
+  color: var(--cc-copper);
+}
+.cc-focus h2 em {
+  color: var(--cc-copper);
+}
+.cc-focus p {
+  margin-top: 0.55rem;
+  color: var(--cc-text-secondary);
+}
+.cc-focus-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  margin-top: 0.9rem;
+}
+.cc-focus-actions a,
+.cc-focus button,
+.cc-focus summary {
+  min-height: 44px;
+  padding: 0.55rem 0.85rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  align-content: center;
+}
+.cc-focus-actions a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  border: 1px solid var(--cc-line-strong);
+  border-radius: 0.8rem;
+}
+.cc-focus-actions a:first-child {
+  background: #30251e;
+  color: #fff9ef;
+}
+.cc-focus summary,
+.cc-focus button {
+  padding-inline: 0;
+  color: var(--cc-copper);
+  text-align: left;
+}
+.cc-focus button {
+  display: block;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.cc-focus a:hover,
+.cc-focus summary:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.cc-focus :is(a, button, summary):focus-visible,
+#propuestas:focus-visible {
+  outline: 3px solid var(--cc-copper);
+  outline-offset: 3px;
+}
+.cc-priorities h3 {
+  font-size: 1.075rem;
+  font-weight: 650;
+  margin-bottom: 0.25rem;
+}
+.cc-priorities li + li {
+  border-top: 1px solid var(--cc-line-strong);
+}
+.cc-priorities a {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.35rem 0.75rem;
+  padding-block: 0.75rem;
+  min-height: 48px;
+}
+.cc-priorities a span {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+.cc-priorities time {
+  display: block;
+  color: var(--cc-text-secondary);
+  font-size: 0.875rem;
+}
+.cc-priorities strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--cc-copper);
+  font-size: 0.875rem;
+}
+@media (max-width: 65rem) {
+  .cc-focus {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 32rem) {
+  .cc-focus-actions a {
+    width: 100%;
+  }
+  .cc-priorities a span {
+    flex-basis: 100%;
+  }
+}
+.dark .cc-focus :is(em, summary, button, strong),
+.dark .cc-focus h2 svg {
+  color: #f2b58e;
+}

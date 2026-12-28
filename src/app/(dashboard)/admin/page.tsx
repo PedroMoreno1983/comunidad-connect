@@ -1,4 +1,6 @@
 ﻿"use client";
+import {CoCoFocus} from "@/components/home/CoCoFocus";
+import {adminPriorities} from "@/lib/home/priorities";
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -38,6 +40,7 @@ function pct(numerator: number, denominator: number) {
 export default function AdminDashboardPage() {
     const { user, updateUser } = useAuth();
     const [summary, setSummary] = useState<AdminDashboardSummary | null>(null);
+    const [retry,refresh]=useState(0);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
@@ -46,9 +49,12 @@ export default function AdminDashboardPage() {
         async function loadSummary() {
             if (!user) return;
             setLoading(true);
+            setSummary(null);
             try {
                 const data = await AdminDashboardService.getSummary(user);
                 if (mounted) setSummary(data);
+            } catch {
+                if (mounted) setSummary(null);
             } finally {
                 if (mounted) setLoading(false);
             }
@@ -58,7 +64,7 @@ export default function AdminDashboardPage() {
         return () => {
             mounted = false;
         };
-    }, [user]);
+    }, [user,retry]);
 
     const data = summary;
     const residentsFilled = data ? Math.min(data.residentsActive, 96) : 0;
@@ -129,15 +135,7 @@ export default function AdminDashboardPage() {
 
     return (
         <div className="space-y-6">
-            <div className="flex justify-end">
-                <Link href="/comunicaciones">
-                    <Button variant="copper" size="sm">
-                        <Bell size={14} /> Comunicar
-                    </Button>
-                </Link>
-            </div>
-
-            <div className="relative aspect-[32/9] min-h-[260px] overflow-hidden" style={{ borderRadius: 22 }}>
+            <div className="relative min-h-[148px] overflow-hidden" style={{ borderRadius: 22 }}>
                 <Image
                     src={buildingCoverSrc}
                     alt={`Foto de ${user?.communityName || 'tu comunidad'}`}
@@ -149,16 +147,13 @@ export default function AdminDashboardPage() {
                 <div
                     aria-hidden
                     className="absolute inset-0"
-                    style={{ background: "linear-gradient(90deg, rgba(26,22,17,0.86) 0%, rgba(26,22,17,0.58) 42%, rgba(26,22,17,0.12) 100%)" }}
+                    style={{ background: "linear-gradient(90deg, rgba(26,22,17,0.86) 0%, rgba(26,22,17,0.58) 42%, rgba(26,22,17,0.44) 100%)" }}
                 />
-                <div className="absolute inset-y-0 left-6 flex max-w-2xl flex-col justify-center pr-8 sm:left-9 lg:left-11" style={{ color: "var(--cc-paper)" }}>
-                    <Eyebrow className="mb-3" style={{ color: "rgba(244,239,230,0.74)" }}>Panel administrador</Eyebrow>
-                    <DisplayHeading size={42} style={{ color: "var(--cc-paper)" }}>
+                <div className="relative flex min-h-[148px] max-w-2xl flex-col justify-center px-5 pb-5 pt-16 sm:py-6 sm:pl-8 sm:pr-64 lg:pr-20" style={{ color: "var(--cc-paper)" }}>
+                    <Eyebrow className="mb-3" style={{ color: "#FAF7F1" }}>Panel administrador</Eyebrow>
+                    <DisplayHeading size={32} className="break-words" style={{ color: "#FAF7F1" }}>
                         {user?.communityName || 'Tu comunidad'}, <em style={{ color: "var(--cc-copper-soft)", fontStyle: "italic" }}>de un vistazo</em>
                     </DisplayHeading>
-                    <p className="mt-4 max-w-xl text-sm leading-6" style={{ color: "rgba(244,239,230,0.78)" }}>
-                        Operación, cobranza y actividad comunitaria en una vista ejecutiva conectada a datos reales.
-                    </p>
                 </div>
                 {/* La portada la ven también los residentes en su inicio. */}
                 <div className="absolute right-4 top-4 flex flex-col items-end gap-2">
@@ -182,6 +177,8 @@ export default function AdminDashboardPage() {
                 </div>
             </div>
 
+            <CoCoFocus role="admin" items={data?adminPriorities(data):[]} status={loading?"loading":data?"ready":"error"} retry={()=>refresh(n=>n+1)}/>
+            <Link href="/comunicaciones" className="inline-flex min-h-11 items-center gap-2 font-semibold text-copper"><Bell size={16} /> Comunicaciones</Link>
             {showWelcome && (
                 <section className="flex flex-col gap-4 rounded-2xl border bg-paper p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between" style={{ borderColor: "var(--cc-line)" }}>
                     <div className="flex items-start gap-3">
@@ -203,7 +200,7 @@ export default function AdminDashboardPage() {
                 </section>
             )}
 
-            {loading ? (
+            {!loading && !data ? null : loading ? (
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     {Array.from({ length: 4 }).map((_, index) => (
                         <div key={index} className="h-36 animate-pulse rounded-xl border bg-paper" style={{ borderColor: "var(--cc-line)" }} />

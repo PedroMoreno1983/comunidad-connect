@@ -266,6 +266,8 @@ export const AGENT_COVERAGE: Record<string, AgentCoverage> = {
     'POST /api/agent-center': { system: 'Es CoCo mismo en la vista de operaciones: lo que se pide ahí ya es conversacional.' },
     'POST /api/agent-center/tasks/[id]/resume': { tool: 'resume_agent_task' },
     'POST /api/agent-center/committee-digest': { ui: 'Revisar y aprobar el informe al comité es el control humano; generarlo conversando ya se hace con draft_committee_report.' },
+    'POST /api/agent-center/control': { ui: 'Las decisiones y los respaldos del control requieren revisión del administrador.' },
+    'POST /api/agent-center/control/daily': { system: 'Recuperación autenticada del control diario.' },
     'POST /api/agent-center/scheduler': { system: 'Tarea programada del Agent Center.' },
     'POST /api/admin/coco-memory': { tool: 'remember_community_fact' },
     'POST /api/admin/coco-proposals': { ui: 'Aprobar o rechazar lo que CoCo propuso: es el control humano sobre el agente.' },

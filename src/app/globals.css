@@ -1,7 +1,8 @@
 @import "tailwindcss";
-@variant dark (&:where(.dark, .dark *));
 @import "./tokens.css";
 @import "./dark-readability.css";
+@import "./coco-focus.css";
+@variant dark (&:where(.dark, .dark *));
 
 @layer base {
   body {
