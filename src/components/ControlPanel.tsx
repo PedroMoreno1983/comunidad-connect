@@ -278,7 +278,7 @@ export default function ControlPanel() {
                           ))}
                         </div>
                         <p className="text-xs">
-                          {f.selection ? 'Estimación por modelo · '+f.selection.points[0].model+'.' : 'Promedios de hasta seis períodos vencidos con egresos.'}
+                          {f.selection ? 'Estimación por modelo · '+f.selection.points[0].model+'.' : 'Promedios de hasta seis períodos vencidos con egresos.'}{' '}
                           Impago según saldos actuales, con variaciones de diez
                           puntos. Excluye caja inicial y reservas.
                         </p>
