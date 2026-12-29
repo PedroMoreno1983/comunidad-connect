@@ -48,12 +48,17 @@ describe('transcripción', () => {
         const response = await post(wav);
         expect(await response.json()).toEqual({ text: 'Reserva el quincho para el sábado' });
         expect(budget.enforce).toHaveBeenCalledTimes(1);
-        expect(budget.record.mock.calls[0][0]).toMatchObject({ module: 'coco.voice', userId: 'u1', promptTokens: 60 });
+        expect(budget.record.mock.calls[0][0]).toMatchObject({ module: 'coco.voice', userId: 'u1', promptTokens: 60, metadata: { audioSeconds: 1, heard: true, latencyMs: expect.any(Number) } });
+        // El transcriptor recibe el vocabulario del condominio y no gasta tiempo razonando.
+        const sent = JSON.parse(fetchMock.mock.calls[0][1].body);
+        expect(sent.contents[0].parts[0].text).toContain('gastos comunes');
+        expect(sent.generationConfig.thinkingConfig).toEqual({ thinkingBudget: 0 });
     });
 
     it('un silencio o una caída no inventan texto', async () => {
         fetchMock.mockResolvedValue(gemini('SIN_VOZ'));
         expect((await post(wav)).status).toBe(422);
+        expect(budget.record.mock.calls[0][0]).toMatchObject({ metadata: { heard: false } });
         fetchMock.mockResolvedValue(new Response('', { status: 500 }));
         expect((await post(wav)).status).toBe(422);
     });
