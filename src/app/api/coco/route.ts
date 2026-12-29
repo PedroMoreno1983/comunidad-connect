@@ -22,7 +22,7 @@ import { resolveAiModel } from '@/lib/ai/modelRouter';
 import { runDeepSeekToolLoop } from '@/lib/ai/deepseek';
 import { fallbackToolsForRole, isFallbackReadOnlyTool, type AnthropicStyleTool } from '@/lib/ai/toolBridge';
 import { TOOL_DEFINITIONS, describePendingAction, executeTool, isToolAllowedForRole } from '@/lib/coco/tools';
-import { buildPlatformContext, describeScreen, isGroceryQuestion, searchPlatformMap } from '@/lib/coco/platformMap';
+import { liderLabHelp, buildPlatformContext, describeScreen, isGroceryQuestion, searchPlatformMap } from '@/lib/coco/platformMap';
 import { parseGroupShoppingList } from '@/lib/supermarket/groupDomain';
 import { shoppingListFromConversation } from '@/lib/coco/shoppingConversation';
 import { inferNavigation, isGoIntent, recentAssistantTexts } from '@/lib/coco/navigationIntent';
@@ -841,6 +841,14 @@ export async function POST(req: NextRequest) {
             }, false);
             if (safeRole === 'admin' && communityId && !rawImages.length && !rawDocuments.length
                 && !attachmentNames.length && !attachmentFailures.length && !quickQuote) {
+                const lab = liderLabHelp(message, safeRole);
+                if (lab) {
+                    await saveDeliveredTurn(selectedThreadKey, {
+                        conversation: [...baseConversation, userTurn, { role: 'assistant', content: lab.reply }],
+                        user_context: pendingContext,
+                    }, false);
+                    return NextResponse.json({ ...lab, autoNavigate: isGoIntent(message) } satisfies CoCoApiResponse);
+                }
                 const { answerAdminQuery } = await import('@/lib/coco/adminRead');
                 const reply = await answerAdminQuery(communityId, message);
                 if (reply) {

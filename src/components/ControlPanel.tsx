@@ -214,8 +214,8 @@ export default function ControlPanel() {
                 {extra.collection && 'assessment' in extra.collection && extra.collection.assessment ? (
                   <>
                     <p>Se comparan entre 3 y 6 períodos con igual número de cargos, a la misma hora de Chile y a los mismos días del vencimiento. El margen de tolerancia aumenta si el ritmo habitual varía mucho.</p>
-                    <p>Una brecha desde 15 puntos, junto con persistencia, un alza de al menos 10 % o la cercanía al vencimiento, puede activar el nivel medio. También se revisan abonos parciales atípicos y saldos aislados. En la víspera se compara el número de cargos abiertos con el historial, aunque el monto pendiente sea pequeño.</p>
-                    <p>Sin pagos registrados, una demora puede quedar en observación hasta la víspera. Si entonces comienzan a entrar pagos completos, CoCo puede esperar hasta el vencimiento. La observación no cuenta como alerta media o alta.</p>
+                    <p>Una brecha desde 15 puntos puede activar el nivel medio si persiste o si en la víspera o al vencer queda más del 40 % sin cubrir. CoCo también revisa abonos parciales y saldos pequeños. Si una unidad lleva al menos dos días de retraso frente a su patrón de tres o más períodos, la señal se muestra sin identificarla.</p>
+                    <p>Sin pagos registrados, CoCo puede anticipar la alerta hasta tres días si el desfase persiste y la cobertura histórica al mismo corte alcanzaba al menos 95 % de mediana y 80 % en cada período. En otros casos puede mantener la observación hasta la víspera o el vencimiento si empiezan a entrar pagos completos.</p>
                     <p>El nivel alto requiere una brecha de al menos 35 puntos, otra señal y ninguna conciliación pendiente. Los comprobantes pendientes no se suman a la recaudación. Los niveles indican prioridad de revisión, sin estimar probabilidades individuales.</p>
                   </>
                 ) : <p>Informe anterior. Actualiza la revisión para ver el riesgo y la conciliación por separado.</p>}

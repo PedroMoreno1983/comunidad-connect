@@ -19,7 +19,7 @@ export async function collectionReview(
     const [b, p, r] = await Promise.all([
       db
         .from('expenses')
-        .select('id,month,amount,due_date,created_at,paid_at,status', {
+        .select('id,unit_id,month,amount,due_date,created_at,paid_at,status', {
           count: 'exact',
         })
         .eq('community_id', c)
