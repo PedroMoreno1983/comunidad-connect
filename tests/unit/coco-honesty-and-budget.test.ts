@@ -46,7 +46,7 @@ import { COCO_NO_INVENTION_RULE } from '@/lib/coco/honestyRules';
 import { attachmentFailureFromError, attachmentFailuresTurnNote, parseAttachmentFailures } from '@/lib/coco/attachmentFailures';
 import { CommunityDocumentError, documentFailureCode } from '@/lib/coco/communityDocuments';
 import { estimatePdfTokens, pdfPageCountFromBase64 } from '@/lib/coco/agent';
-import { AiBudgetExceededError, ADMIN_DAILY_TOKEN_FLOOR, budgetUserMessage, chileDayStart, dailyLimitForRole, dailyTokensOf } from '@/lib/ai/budget';
+import { AiBudgetExceededError, ADMIN_DAILY_TOKEN_FLOOR, RESIDENT_DAILY_TOKEN_FLOOR, budgetUserMessage, chileDayStart, dailyLimitForRole, dailyTokensOf } from '@/lib/ai/budget';
 
 function post(body: Record<string, unknown>) {
     return POST(new NextRequest('http://localhost/api/coco', { method: 'POST', body: JSON.stringify({ currentPage: '/chat', threadId: THREAD, ...body }) }));
@@ -132,8 +132,15 @@ describe('presupuesto diario', () => {
         expect(dailyLimitForRole(budget, 'admin')).toBe(ADMIN_DAILY_TOKEN_FLOOR);
         expect(dailyLimitForRole(budget, 'superadmin')).toBe(ADMIN_DAILY_TOKEN_FLOOR);
         expect(dailyLimitForRole(budget, 'concierge')).toBe(300_000);
-        expect(dailyLimitForRole(budget, 'resident')).toBe(100_000);
-        expect(dailyLimitForRole(budget, undefined)).toBe(100_000);
+        expect(dailyLimitForRole(budget, 'resident')).toBe(RESIDENT_DAILY_TOKEN_FLOOR);
+        expect(dailyLimitForRole(budget, undefined)).toBe(RESIDENT_DAILY_TOKEN_FLOOR);
+        // Edificio sin administrar: 20 mil no alcanzaban ni para la primera consulta.
+        const unmanaged = { staff_daily_token_limit: 20_000, resident_daily_token_limit: 20_000 };
+        expect(dailyLimitForRole(unmanaged, 'resident')).toBe(RESIDENT_DAILY_TOKEN_FLOOR);
+        expect(dailyLimitForRole(unmanaged, 'concierge')).toBe(RESIDENT_DAILY_TOKEN_FLOOR);
+        expect(dailyLimitForRole({ ...unmanaged, resident_daily_token_limit: 0 }, 'resident')).toBe(0);
+        // Unas diez consultas nuevas al día.
+        expect(RESIDENT_DAILY_TOKEN_FLOOR).toBeGreaterThan(10 * 23_500);
         // Tres escrituras de 50 páginas con 4 rondas cada una caben.
         expect(ADMIN_DAILY_TOKEN_FLOOR).toBeGreaterThan(3 * 4 * 50 * 2_300);
     });
