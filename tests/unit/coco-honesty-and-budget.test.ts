@@ -46,7 +46,7 @@ import { COCO_NO_INVENTION_RULE } from '@/lib/coco/honestyRules';
 import { attachmentFailureFromError, attachmentFailuresTurnNote, parseAttachmentFailures } from '@/lib/coco/attachmentFailures';
 import { CommunityDocumentError, documentFailureCode } from '@/lib/coco/communityDocuments';
 import { estimatePdfTokens, pdfPageCountFromBase64 } from '@/lib/coco/agent';
-import { AiBudgetExceededError, ADMIN_DAILY_TOKEN_FLOOR, PERSON_DAILY_TOKEN_FLOOR, budgetUserMessage, chileDayStart, dailyLimitForRole, dailyTokensOf } from '@/lib/ai/budget';
+import { AiBudgetExceededError, ADMIN_DAILY_TOKEN_FLOOR, budgetUserMessage, chileDayStart, dailyLimitForRole, dailyTokensOf } from '@/lib/ai/budget';
 
 function post(body: Record<string, unknown>) {
     return POST(new NextRequest('http://localhost/api/coco', { method: 'POST', body: JSON.stringify({ currentPage: '/chat', threadId: THREAD, ...body }) }));
@@ -131,11 +131,9 @@ describe('presupuesto diario', () => {
         const budget = { staff_daily_token_limit: 300_000, resident_daily_token_limit: 100_000 };
         expect(dailyLimitForRole(budget, 'admin')).toBe(ADMIN_DAILY_TOKEN_FLOOR);
         expect(dailyLimitForRole(budget, 'superadmin')).toBe(ADMIN_DAILY_TOKEN_FLOOR);
-        // 29-12-2026: con 100 mil, un residente quedaba bloqueado en su tercera consulta.
-        for (const role of ['concierge', 'resident', undefined]) expect(dailyLimitForRole(budget, role)).toBe(PERSON_DAILY_TOKEN_FLOOR);
-        // Un cupo bajo puesto a propósito y el 0 (sin tope) se respetan.
-        expect(dailyLimitForRole({ staff_daily_token_limit: 0, resident_daily_token_limit: 20_000 }, 'resident')).toBe(20_000);
-        expect(dailyLimitForRole({ staff_daily_token_limit: 0, resident_daily_token_limit: 20_000 }, 'concierge')).toBe(0);
+        expect(dailyLimitForRole(budget, 'concierge')).toBe(300_000);
+        expect(dailyLimitForRole(budget, 'resident')).toBe(100_000);
+        expect(dailyLimitForRole(budget, undefined)).toBe(100_000);
         // Tres escrituras de 50 páginas con 4 rondas cada una caben.
         expect(ADMIN_DAILY_TOKEN_FLOOR).toBeGreaterThan(3 * 4 * 50 * 2_300);
     });

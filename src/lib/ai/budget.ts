@@ -258,27 +258,15 @@ function isUuid(value?: string | null) {
  */
 export const ADMIN_DAILY_TOKEN_FLOOR = Number(process.env.AI_ADMIN_DAILY_TOKEN_LIMIT || 3_000_000);
 
-/** Cupo diario normal de un residente (default de ai_budgets). */
-const STANDARD_DAILY_TOKENS = 100_000;
-
-/**
- * Piso diario para residentes y conserjería (29-12-2026). Un mensaje de CoCo
- * lleva ~28 mil tokens de instrucciones: con el cupo de 100 mil, un residente
- * quedaba bloqueado en su tercera consulta con 25 centavos gastados de sus 50. El
- * gasto lo siguen acotando los topes en dinero, por persona y por comunidad.
- * Un cupo menor al normal es a propósito (edificios sin administrar) y se respeta;
- * 0 sigue siendo sin tope.
- */
-export const PERSON_DAILY_TOKEN_FLOOR = Number(process.env.AI_PERSON_DAILY_TOKEN_FLOOR || 400_000);
-
 export function isAdminRole(role?: string | null) {
     return role === 'admin' || role === 'superadmin';
 }
 
 export function dailyLimitForRole(budget: Pick<AiBudget, 'staff_daily_token_limit' | 'resident_daily_token_limit'>, role?: string | null) {
     if (isAdminRole(role)) return Math.max(budget.staff_daily_token_limit, ADMIN_DAILY_TOKEN_FLOOR);
-    const limit = role === 'concierge' ? budget.staff_daily_token_limit : budget.resident_daily_token_limit;
-    return limit >= STANDARD_DAILY_TOKENS ? Math.max(limit, PERSON_DAILY_TOKEN_FLOOR) : limit;
+    return role === 'concierge'
+        ? budget.staff_daily_token_limit
+        : budget.resident_daily_token_limit;
 }
 
 function isHeavyAction(actionType?: AiActionType) {
