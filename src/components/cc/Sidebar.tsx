@@ -2,6 +2,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- Sidebar avatars may be Supabase URLs or local data previews. */
 
+import { CoCoMark } from "@/components/CoCo/CoCoMark";
 import * as React from "react";
 import { useState, useEffect } from "react";
 import Link from "next/link";
@@ -32,14 +33,12 @@ import {
   Shield,
   Vote,
   MessageSquare,
-  MessageCircle,
   Waves,
   Zap,
   Sailboat,
   UserCircle,
   GraduationCap,
   Upload,
-  Bot,
   Briefcase,
   Clapperboard,
   Sparkles,
@@ -189,6 +188,7 @@ export function Sidebar({ role: propRole, activeHref: propActiveHref, user: prop
       title: "MI HOGAR",
       links: [
         { href: "/home", label: "Inicio", icon: Home, roles: ["resident"] },
+        { href: "/chat", label: "Preguntar a CoCo", icon: CoCoMark, roles: ["resident"] },
         { href: "/resident/servicios", label: "Cuentas", icon: Zap, roles: ["resident"] },
         { href: "/resident/ahorro", label: "Mi ahorro familiar", icon: PiggyBank, roles: ["resident"] },
         { href: "/resident/salud", label: "Mi plan de salud", icon: HeartPulse, roles: ["resident"] },
@@ -207,7 +207,7 @@ export function Sidebar({ role: propRole, activeHref: propActiveHref, user: prop
     {
       title: "INTELIGENCIA OPERATIVA",
       links: [
-        { href: "/chat", label: "Preguntar a CoCo", icon: Bot, roles: ["admin", "resident", "concierge"] },
+        { href: "/chat", label: "Preguntar a CoCo", icon: CoCoMark, roles: ["admin", "resident", "concierge"] },
         { href: "/agent-center", label: "Revisar propuestas", icon: Sparkles, roles: ["admin"], premium: true },
         { href: "/marketing/reels", label: "Reels Agent", icon: Clapperboard, roles: ["admin"], premium: true, creatorOnly: true, capability: "marketingReels" as ProductCapabilityKey },
       ]
@@ -249,7 +249,7 @@ export function Sidebar({ role: propRole, activeHref: propActiveHref, user: prop
         { href: "/embarcaciones", label: "Embarcaciones", icon: Sailboat, roles: ["resident", "admin"], feature: "lake", optIn: true },
         { href: "/resident/packages", label: "Mis Encomiendas", icon: Package, roles: ["resident"] },
         { href: "/resident/invitations", label: "Mis Invitaciones", icon: QrCode, roles: ["resident"] },
-        { href: "/resident/cases", label: "Mis Casos CoCo", icon: Bot, roles: ["resident"], feature: "coco_ai" },
+        { href: "/resident/cases", label: "Mis Casos CoCo", icon: CoCoMark, roles: ["resident"], feature: "coco_ai" },
       ]
     },
     {
@@ -300,7 +300,7 @@ export function Sidebar({ role: propRole, activeHref: propActiveHref, user: prop
         { href: "/admin/operations", label: "Centro Operativo", icon: Activity, roles: ["admin"] },
         { href: "/admin/users", label: "Usuarios", icon: Users, roles: ["admin"] },
         { href: "/admin/onboarding", label: "Carga Masiva de Datos", icon: Upload, roles: ["admin"], feature: "coco_ai" },
-        { href: "/admin/whatsapp", label: "WhatsApp CoCo", icon: MessageCircle, roles: ["admin"], feature: "coco_ai", creatorOnly: true },
+        { href: "/admin/whatsapp", label: "WhatsApp CoCo", icon: CoCoMark, roles: ["admin"], feature: "coco_ai", creatorOnly: true },
       ]
     },
     {
@@ -419,7 +419,7 @@ export function Sidebar({ role: propRole, activeHref: propActiveHref, user: prop
                       fontWeight: Active ? 500 : 400,
                     }}
                   >
-                    <Icon size={15} color={isPremium && Active ? "white" : Active ? accent : isPremium ? "var(--cc-copper)" : "var(--cc-ink-muted)"} strokeWidth={Active ? 1.8 : 1.5} />
+                    <Icon size={Icon === CoCoMark ? 20 : 15} color={isPremium && Active ? "white" : Active ? accent : isPremium ? "var(--cc-copper)" : "var(--cc-ink-muted)"} strokeWidth={Active ? 1.8 : 1.5} />
                     <span className="flex-1 truncate">{n.label}</span>
                     {isPremium && (
                       <span className={clsx("rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider", Active ? "bg-white/15 text-white" : "bg-[var(--cc-paper)] text-[var(--cc-copper)]")}>

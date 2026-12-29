@@ -1,10 +1,11 @@
 "use client";
 
 import { useCoCoMotion } from "@/components/CoCo/useCoCoMotion";
+import { CoCoFlight } from "@/components/CoCo/CoCoFlight";
 import { CoCoMark } from "@/components/CoCo/CoCoMark";
 import { useState, useRef, useEffect, type ClipboardEvent, type DragEvent } from "react";
 import Image from "next/image";
-import { Bot, Send, Sparkles, Calendar, DollarSign, Loader2, ArrowRight, ShieldCheck, Check, XCircle, MessageCircle, Paperclip, X, Plus, PanelLeft, ShoppingCart, Wrench, Store, FileText, ImageIcon, Upload } from "lucide-react";
+import { Send, Sparkles, Calendar, DollarSign, Loader2, ArrowRight, ShieldCheck, Check, XCircle, MessageCircle, Paperclip, X, Plus, PanelLeft, ShoppingCart, Wrench, Store, FileText, ImageIcon, Upload } from "lucide-react";
 import { VoiceNoteButton } from "@/components/CoCo/VoiceNoteButton";
 import { familyScope, loadFamily, shoppingDraft } from "@/lib/supermarket/family";
 import { useAuth } from "@/lib/authContext";
@@ -65,7 +66,7 @@ const NEIGHBOR_CHIPS = [
 
 const ADMIN_CHIPS = [
     { label: "Ayúdame a poner en marcha mi comunidad", icon: Sparkles },
-    { label: "¿Qué falta para incorporar a los residentes?", icon: Bot },
+    { label: "¿Qué falta para incorporar a los residentes?", icon: CoCoMark },
     { label: "Revisemos los gastos comunes", icon: DollarSign },
 ];
 
@@ -617,15 +618,13 @@ export default function CoCoChatPage() {
                     <Plus className="h-4 w-4" />
                 </button>
             </div>
-            <button type="button" aria-label="Ir a escribirle a CoCo" title="Ir a escribirle a CoCo"
+            <CoCoFlight resident={user?.role === "resident"} motion={motion}
                 onClick={() => {
                     const field = document.getElementById('coco-full-compose');
                     field?.scrollIntoView({ block: 'center' });
                     field?.focus();
                 }}
-                className="fixed right-3 top-[35dvh] z-30 grid h-11 w-11 place-items-center rounded-full bg-[var(--cc-copper)] text-[#fff5df] shadow-lg focus-visible:outline-offset-4 sm:right-6 lg:right-20 lg:h-14 lg:w-14 [--cc-coco-face:#70321f]">
-                <CoCoMark motion={motion} className="h-9 w-9 lg:h-11 lg:w-11" />
-            </button>
+            />
             {/* Main Chat Flow Container */}
             <div className="flex-1 max-w-4xl w-full mx-auto pl-4 pr-14 py-8 sm:pl-6 sm:pr-20 lg:pr-36 xl:pr-20 2xl:pr-6 flex flex-col justify-between">
                 

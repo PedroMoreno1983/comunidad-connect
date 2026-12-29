@@ -25,3 +25,68 @@
   14%, 42% { transform: translate(1.5px, -2px); }
   53%, 83% { transform: translate(-1.5px, -2px); }
 }
+
+.sky {
+  position: fixed;
+  inset: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  pointer-events: none;
+  container-type: size;
+  z-index: 41;
+}
+.sky[data-chat="true"] { z-index: 30; }
+@media (max-width: 1023px) {
+  .sky[data-resident="true"] { bottom: calc(76px + env(safe-area-inset-bottom)); }
+}
+@media (min-width: 1024px) {
+  .sky { bottom: max(24px, env(safe-area-inset-bottom)); }
+  .sky[data-moved="false"] .perch, .sky[data-moved="false"] .panel { right: 64px; }
+}
+.panel, .perch { position: absolute; pointer-events: auto; right: 0; bottom: 0; }
+.panel { width: min(360px, 100%); height: min(500px, 100%); }
+.sky[data-moved="false"] .panel { bottom: 68px; height: min(500px, calc(100% - 68px)); }
+@container (width >= 820px) {
+  .sky[data-moved="true"] .panel {
+    right: auto;
+    left: calc(var(--anchor-x) - 372px);
+    top: clamp(0px, calc(var(--anchor-y) - 222px), max(0px, 100% - 500px));
+  }
+  .sky[data-left="true"] .panel { left: calc(var(--anchor-x) + 68px); }
+}
+.perch {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 100%;
+  background: linear-gradient(145deg, #b86742, #864027);
+  box-shadow: 0 6px 18px #74361e38, inset 0 0 0 1px #ffffff35;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  cursor: grab;
+}
+.perch:focus-visible { outline: 3px solid var(--cc-copper, #92442b); outline-offset: 4px; }
+.sky[data-chat="true"] .perch { top: 35%; bottom: auto; }
+@media (max-width: 1023px) { .sky[data-chat="true"] .perch { width: 44px; height: 44px; } }
+.sky[data-flying="true"] .perch { cursor: grabbing; box-shadow: 0 14px 20px #74361e44; }
+.face { width: 80%; height: 80%; color: #fff5df; pointer-events: none; --cc-coco-face: #70321f; --cc-coco-beak: #cb632f; }
+.owl[data-motion="flying"] { overflow: visible; }
+.owl [data-lids] { transform-origin: 24px 24px; }
+.owl [data-wing="left"] { transform-origin: 10px 26px; }
+.owl [data-wing="right"] { transform-origin: 38px 26px; }
+@container (width < 820px) {
+  .sky[data-open="true"] .panel { right: 0; bottom: 68px; height: min(500px, calc(100% - 68px)); }
+  .sky[data-open="true"][data-flying="false"] .perch { top: auto !important; bottom: 0; translate: var(--dock-x, 0%) 0 !important; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .owl[data-motion="flying"] [data-wing="left"] { animation: flap 320ms ease-in-out infinite alternate; }
+  .owl[data-motion="flying"] [data-wing="right"] { animation: flapRight 320ms ease-in-out infinite alternate; }
+  .owl[data-motion="flying"] { animation: lift 320ms ease-in-out infinite alternate; }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .owl:hover [data-lids], .perch:hover .owl [data-lids] { animation: blink 320ms ease-in-out 1; }
+}
+@keyframes blink { 0%, 100% { transform: scaleY(1); } 44%, 56% { transform: scaleY(.09); } }
+@keyframes flap { from { transform: rotate(21deg); } to { transform: rotate(-56deg); } }
+@keyframes flapRight { from { transform: rotate(-21deg); } to { transform: rotate(56deg); } }
+@keyframes lift { to { transform: translateY(-3px); } }

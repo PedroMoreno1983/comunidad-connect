@@ -1,11 +1,12 @@
 "use client";
 
+import { CoCoMark } from "@/components/CoCo/CoCoMark";
 import { useState, useEffect } from "react";
 import {
     Calendar, AlertCircle, Clock, CheckCircle2,
     CalendarDays, Wrench, TrendingUp,
     AlertTriangle, History, ArrowRight, Activity,
-    Check, Info, Bot, ShieldAlert, RefreshCw, MessageSquare, Send, Filter
+    Check, Info, ShieldAlert, RefreshCw, MessageSquare, Send, Filter
 } from "lucide-react";
 import { MaintenanceTask, BuildingAsset, MaintenanceLog, CocoCase, CocoCaseEvent, ServiceRequestQueueItem } from "@/lib/types";
 import { getApiUrl } from "@/lib/config";
@@ -456,7 +457,7 @@ export function MaintenanceDashboard() {
                 <div className="flex flex-col gap-4 px-2 md:flex-row md:items-end md:justify-between">
                     <div className="flex items-center gap-4">
                         <div className="p-3 bg-[var(--cc-sage-tint)] rounded-lg">
-                            <Bot className="h-6 w-6 text-[var(--cc-sage)]" />
+                            <CoCoMark className="h-6 w-6 text-[var(--cc-sage)]" />
                         </div>
                         <div>
                             <p className="text-[10px] font-semibold text-[var(--cc-sage)] uppercase tracking-[0.25em]">Operacion CoCo</p>
@@ -524,7 +525,7 @@ export function MaintenanceDashboard() {
                     </div>
                     {cocoCases.length === 0 ? (
                         <div className="flex flex-col items-center justify-center gap-3 px-6 py-14 text-center">
-                            <Bot className="h-10 w-10 text-[var(--cc-ink-faint)]" />
+                            <CoCoMark className="h-10 w-10 text-[var(--cc-ink-faint)]" />
                             <p className="text-sm font-bold cc-text-secondary">Todavia no hay casos creados por CoCo.</p>
                             <p className="max-w-md text-xs cc-text-tertiary">
                                 Cuando un residente reporte filtraciones, ruidos, seguridad o mantencion, apareceran aqui.

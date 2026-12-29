@@ -1,6 +1,7 @@
+import { CoCoMark } from "@/components/CoCo/CoCoMark";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, Bot, Building2, CheckCircle2, KeyRound, MessageSquare, ShieldCheck, Users } from "lucide-react";
+import { ArrowLeft, ArrowRight, Building2, CheckCircle2, KeyRound, MessageSquare, ShieldCheck, Users } from "lucide-react";
 import { Brand } from "@/components/cc/Brand";
 import { CommercialLeadForm } from "@/components/commercial/CommercialLeadForm";
 
@@ -39,7 +40,7 @@ const roleJourney = [
         number: "04",
         title: "CoCo",
         description: "El agente consulta datos y ejecuta únicamente acciones habilitadas.",
-        icon: Bot,
+        icon: CoCoMark,
         items: ["Respuestas con contexto de la comunidad", "Confirmación antes de escribir datos", "Permisos y trazabilidad", "Escalamiento cuando falta autorización"],
     },
 ];

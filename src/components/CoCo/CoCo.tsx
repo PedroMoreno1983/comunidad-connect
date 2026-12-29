@@ -2,6 +2,7 @@
 /* eslint-disable @next/next/no-img-element -- CoCo can render generated/base64 case images and uploaded attachments. */
 
 import { useCoCoMotion } from "@/components/CoCo/useCoCoMotion";
+import { CoCoFlight } from "./CoCoFlight";
 import { CoCoMark } from "@/components/CoCo/CoCoMark";
 import { useState, useRef, useEffect } from "react";
 import { useRouter, usePathname } from "next/navigation";
@@ -443,13 +444,21 @@ export default function CoCo() {
     };
 
     return (
-        <div
-            className={`fixed right-4 z-[41] flex flex-col items-end gap-3 sm:right-6 lg:right-20 ${residentOffset ? "bottom-[calc(4.75rem+env(safe-area-inset-bottom))] lg:bottom-6" : "bottom-[calc(1rem+env(safe-area-inset-bottom))] sm:bottom-[calc(1.5rem+env(safe-area-inset-bottom))]"}`}
-        >
-            {open && (
+        <CoCoFlight resident={residentOffset} motion={motion} open={open}
+            onClick={event => {
+                    if (residentOffset && !user.communityId) {
+                        router.push('/chat');
+                        return;
+                    }
+                    if (!open) {
+                        returnTo.current = event.currentTarget;
+                        requestAnimationFrame(() => composeField.current?.focus());
+                    }
+                    setOpen(o => !o);
+                }}>
                     <div
-                        className="flex flex-col overflow-hidden rounded-lg border border-subtle bg-surface"
-                        style={{ width: "min(360px, calc(100vw - 32px))", height: residentOffset ? "min(500px, calc(100dvh - 176px))" : "min(500px, calc(100dvh - 96px))", boxShadow: "0 18px 48px rgba(17,24,39,0.16)" }}
+                        className="flex h-full w-full flex-col overflow-hidden rounded-lg border border-subtle bg-surface"
+                        style={{ boxShadow: "0 18px 48px rgba(17,24,39,0.16)" }}
                         role="dialog"
                         aria-label="Asistente CoCo"
                     >
@@ -681,36 +690,6 @@ export default function CoCo() {
                             </form>
                         </div>
                     </div>
-                )}
-
-            {/* FAB */}
-            <button
-                type="button"
-                aria-expanded={open}
-                title={open ? "Cerrar CoCo" : "Abrir CoCo"}
-                onClick={event => {
-                    if (residentOffset && !user.communityId) {
-                        router.push('/chat');
-                        return;
-                    }
-                    if (!open) {
-                        returnTo.current = event.currentTarget;
-                        requestAnimationFrame(() => composeField.current?.focus());
-                    }
-                    setOpen(o => !o);
-                }}
-                aria-label={open ? "Cerrar CoCo" : "Abrir CoCo"}
-                className="relative flex items-center justify-center rounded-full text-2xl motion-safe:transition-transform motion-safe:hover:-translate-y-1 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--cc-copper)]"
-                style={{
-                    width: 56, height: 56,
-                    background: "linear-gradient(145deg, #b86742, #864027)",
-                    boxShadow: "0 6px 18px #74361e38, inset 0 0 0 1px #ffffff35"
-                }}
-            >
-                <CoCoMark motion={motion} className="h-11 w-11 text-[#fff5df] [--cc-coco-face:#70321f] [--cc-coco-beak:#cb632f]" />
-                {open && <X className="absolute -right-1 -top-1 h-5 w-5 rounded-full bg-[#70321f] p-0.5 text-white ring-2 ring-white" />}
-
-            </button>
-        </div>
+            </CoCoFlight>
     );
 }

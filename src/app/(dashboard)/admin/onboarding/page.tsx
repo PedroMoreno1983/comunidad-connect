@@ -1,12 +1,12 @@
 "use client";
 
+import { CoCoMark } from "@/components/CoCo/CoCoMark";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { useRouter } from "next/navigation";
 import {
     AlertCircle,
-    Bot,
     CheckCircle2,
     Download,
     FileSpreadsheet,
@@ -361,7 +361,7 @@ export default function AdminOnboardingPage() {
                 <div>
                     <Eyebrow>Activación inteligente</Eyebrow>
                     <DisplayHeading size={32} className="mt-2 flex items-center gap-3">
-                        <Bot className="h-7 w-7" style={{ color: "var(--cc-copper)" }} />
+                        <CoCoMark className="h-7 w-7" color="var(--cc-copper)" />
                         CoCo prepara tu comunidad
                     </DisplayHeading>
                     <p className="mt-3 max-w-3xl text-sm leading-6 font-medium cc-text-secondary">

@@ -1,5 +1,6 @@
 "use client";
 
+import { CoCoMark } from "@/components/CoCo/CoCoMark";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/lib/authContext";
@@ -7,7 +8,6 @@ import { CocoCasesService } from "@/lib/api";
 import type { CocoCase, CocoCaseEvent } from "@/lib/types";
 import {
     AlertTriangle,
-    Bot,
     CheckCircle2,
     Clock,
     MessageSquare,
@@ -107,7 +107,7 @@ export default function ResidentCasesPage() {
                         className="inline-flex items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-semibold text-white transition-opacity hover:opacity-90"
                         style={{ background: "var(--cc-copper)" }}
                     >
-                        <Bot className="h-4 w-4" />
+                        <CoCoMark className="h-4 w-4" />
                         Reportar con CoCo
                     </button>
                     <Link
@@ -146,7 +146,7 @@ export default function ResidentCasesPage() {
                 ) : cases.length === 0 ? (
                     <div className="flex flex-col items-center justify-center gap-4 px-6 py-16 text-center">
                         <div className="rounded-full p-4" style={{ background: "var(--cc-sage-tint)", color: "var(--cc-sage)" }}>
-                            <Bot className="h-10 w-10" />
+                            <CoCoMark className="h-10 w-10" />
                         </div>
                         <div>
                             <h2 className="text-xl font-semibold cc-text-primary" style={{ fontFamily: "var(--cc-font-display)" }}>Aún no tienes casos CoCo</h2>

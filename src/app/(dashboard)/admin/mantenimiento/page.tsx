@@ -1,11 +1,11 @@
 "use client";
 
+import { CoCoMark } from "@/components/CoCo/CoCoMark";
 import { useEffect, useMemo, useState } from "react";
 import {
     Activity,
     AlertTriangle,
     ArrowRight,
-    Bot,
     CalendarDays,
     CheckCircle2,
     Download,
@@ -242,7 +242,7 @@ export default function MantenimientoAdminPage() {
                     </div>
                 </div>
                 <div className="grid grid-cols-1 divide-y divide-[var(--cc-line)] sm:grid-cols-2 sm:divide-x sm:divide-[var(--cc-line)] md:grid-cols-4 md:divide-y-0">
-                <Metric icon={<Bot className="h-5 w-5" />} label="Casos CoCo activos" value={metrics.activeCases} tone="sage" detail={`${metrics.criticalCases} alta prioridad`} />
+                <Metric icon={<CoCoMark className="h-5 w-5" />} label="Casos CoCo activos" value={metrics.activeCases} tone="sage" detail={`${metrics.criticalCases} alta prioridad`} />
                 <Metric icon={<Wrench className="h-5 w-5" />} label="Solicitudes cerradas" value={`${metrics.completed}/${metrics.total}`} tone="copper" detail="Ciclo mensual" />
                 <Metric icon={<AlertTriangle className="h-5 w-5" />} label="Activos criticos" value={assets.filter(item => healthOf(item) === "critical").length} tone="amber" detail="Requieren seguimiento" />
                 <Metric icon={<Activity className="h-5 w-5" />} label="Costo mantención" value={money(metrics.cost)} tone="ink" detail="Últimos registros" />
@@ -314,7 +314,7 @@ export default function MantenimientoAdminPage() {
                     </section>
 
                     <aside className="space-y-4">
-                        <SectionTitle icon={<Bot className="h-5 w-5" />} title="Casos detectados por CoCo" />
+                        <SectionTitle icon={<CoCoMark className="h-5 w-5" />} title="Casos detectados por CoCo" />
                         {cases.map(item => {
                             const busy = updatingCaseId === item.id;
                             const closed = ["resolved", "closed", "cancelled"].includes(item.status || "");

@@ -1,9 +1,10 @@
 "use client";
 
+import { CoCoMark } from "@/components/CoCo/CoCoMark";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, Bot, CheckCircle2, Loader2, Send, ShieldCheck, User } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, Loader2, Send, ShieldCheck, User } from "lucide-react";
 import { useToast } from "@/components/ui/Toast";
 import type {
     AdminOnboardingRegisterResponse,
@@ -147,7 +148,7 @@ export default function AdminOnboardingPage() {
 
                 <div className="rounded-2xl border border-subtle bg-surface p-5 sm:p-7">
                     <div className="flex items-center gap-3">
-                        <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-500 text-white"><Bot className="h-6 w-6" /></span>
+                        <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-500 text-white"><CoCoMark className="h-6 w-6 [--cc-coco-face:#70321f]" /></span>
                         <div>
                             <p className="text-xs font-semibold uppercase tracking-widest text-brand-600">Activación con CoCo</p>
                             <h1 className="text-2xl font-semibold cc-text-primary sm:text-3xl">Conversemos sobre tu comunidad</h1>

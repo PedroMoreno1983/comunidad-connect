@@ -1,8 +1,9 @@
 "use client";
 
+import { CoCoMark } from "@/components/CoCo/CoCoMark";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Bot, Download, Loader2, MessageCircle, Send, ShieldCheck } from "lucide-react";
+import { Download, Loader2, MessageCircle, Send, ShieldCheck } from "lucide-react";
 import { COCO_PRIVACY_NOTICE } from "@/lib/privacy";
 import type {
     DataSubjectRequestRecord,
@@ -165,7 +166,7 @@ export function PrivacySettings() {
                 </article>
 
                 <article className="rounded-2xl border p-5 shadow-sm md:col-span-2" style={{ borderColor: "var(--cc-line)", background: "var(--cc-paper)" }}>
-                    <Bot className="mb-3 h-6 w-6" style={{ color: "var(--cc-sage)" }} />
+                    <CoCoMark className="mb-3 h-6 w-6" color="var(--cc-sage)" />
                     <h3 className="text-lg font-semibold cc-text-primary">{COCO_PRIVACY_NOTICE.title}</h3>
                     <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-6 cc-text-secondary">
                         {COCO_PRIVACY_NOTICE.points.map(point => <li key={point}>{point}</li>)}

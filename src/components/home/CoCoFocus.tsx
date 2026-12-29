@@ -1,6 +1,7 @@
 'use client';
+import { CoCoMark } from "@/components/CoCo/CoCoMark";
 import Link from 'next/link';
-import { ArrowRight, ClipboardCheck, Sparkles } from 'lucide-react';
+import { ArrowRight, ClipboardCheck } from 'lucide-react';
 import type { CoCoFocusProps } from '@/lib/home/types';
 
 export function CoCoFocus({ role, items, status, retry }: CoCoFocusProps) {
@@ -12,7 +13,7 @@ export function CoCoFocus({ role, items, status, retry }: CoCoFocusProps) {
     <section className="cc-focus" aria-labelledby="coco-start">
       <div className="cc-focus-intro">
         <h2 id="coco-start">
-          <Sparkles size={21} aria-hidden /> CoCo prepara. <em>Tú decides.</em>
+          <CoCoMark size={25} /> CoCo prepara. <em>Tú decides.</em>
         </h2>
         <p>
           {admin
