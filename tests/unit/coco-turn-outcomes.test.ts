@@ -79,6 +79,8 @@ describe('en qué quedó un turno', () => {
         ['espera la tarjeta', { signals: [read(true)], pending: true }, 'waiting'],
         ['tarjeta rechazada', { signals: [{ type: 'rejected' }] }, 'declined'],
         ['no terminó', { signals: [read(true), { type: 'unfinished' }] }, 'failed'],
+        ['acción hecha y corte al cerrar', { signals: [write(true), { type: 'unfinished' }] }, 'completed'],
+        ['acción fallida y corte al cerrar', { signals: [write(false), { type: 'unfinished' }] }, 'failed'],
         ['error', { signals: [write(true)], failed: true }, 'failed'],
     ] as Array<[string, Parameters<typeof classifyTurn>[0], string]>)('%s', (_name, input, expected) => {
         expect(classifyTurn(input)).toBe(expected);
