@@ -1,4 +1,6 @@
 import 'server-only';
+import {collectionReview} from './collectionReview';
+import {describeCollection} from './collectionSignal';
 import { cycle, cycleEnabled, invoiceUsed, scoreReceipts } from './cycle';
 import { getSupabaseAdmin } from '@/lib/supabase/supabaseAdmin';
 import { todayInChile } from '@/lib/finance/chileDates';
@@ -121,6 +123,7 @@ export async function scan(c: string) {
     full(payments),
   );
   const extra = {
+    ...(cycleEnabled(c)?{collection:await collectionReview(c,checked_at,full(bank))}:{}),
     forecast: await outlook(c, day, rows),
     ...(await meaning),
     suppliers,
@@ -314,6 +317,8 @@ export async function summarize(c: string, aggregate: boolean) {
       b.history.length +
       ' decisiones.',
   ];
+  const signal = b.report.extra?.collection;
+  if(signal && !aggregate && cycleEnabled(c)) lines.push('Recaudación · '+(b.day===b.today?describeCollection(signal):'Informe anterior. Actualiza antes de evaluar la recaudación.'));
   const projection = b.report.extra?.forecast;
   if (projection?.selection) {
     lines.push('Selección por horizonte con '+projection.selection.months+' períodos. Saldos actuales, estimación orientativa. El error de selección no garantiza resultados futuros.');

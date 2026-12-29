@@ -1,0 +1,261 @@
+import { it, expect, vi } from 'vitest';
+import type { CollectionInput } from '@/lib/types';
+import {
+  collectionSignal as signal,
+  describeCollection,
+} from '@/lib/coco/collectionSignal';
+import { collectionReview } from '@/lib/coco/collectionReview';
+vi.mock('server-only', () => ({}));
+vi.mock('@/lib/supabase/supabaseAdmin', () => ({
+  getSupabaseAdmin: () => {
+    throw Error('unavailable');
+  },
+}));
+const fixture = (): CollectionInput => ({
+  at: '2026-12-04T18:00:00Z',
+  reports: [],
+  bank: [],
+  payments: [],
+  bills: Array.from({ length: 5 }, (_, i) =>
+    Array.from({ length: 4 }, (_, j) => {
+      const m = '2026-' + String(8 + i).padStart(2, '0');
+      const month = '2026-' + String(7 + i).padStart(2, '0');
+      return {
+        id: 'internal-' + i + j,
+        month,
+        amount: 100000,
+        created_at: month + '-25T12:00:00Z',
+        due_date: m + '-05',
+        paid_at: i === 4 ? null : m + '-04T14:00:00Z',
+        status: i === 4 ? 'pending' : 'paid',
+      };
+    }),
+  ).flat(),
+});
+it('detects a first slowdown before maturity without exposing identities', () => {
+  const s = signal(fixture());
+  expect(s).toMatchObject({
+    state: 'lag',
+    lead: 1,
+    typical: 100,
+    percent: 0,
+    outstanding: 400000,
+    replay: false,
+  });
+  expect(JSON.stringify(s)).not.toContain('internal-');
+  expect(describeCollection(s)).toContain('No confirma');
+});
+it('does not use later hours of the same day, even across DST', () => {
+  const x = fixture();
+  x.at = '2026-12-04T10:00:00Z';
+  expect(signal(x)).toMatchObject({ state: 'normal', typical: 0 });
+});
+it('warns about a bill jump even before payments normally begin', () => {
+  const x = fixture();
+  x.at = '2026-11-27T18:00:00Z';
+  x.bills.slice(-4).forEach((b) => (b.amount = 110000));
+  expect(signal(x)).toMatchObject({ state: 'rise', change: 10, lead: 8 });
+});
+it('uses posting time and caps duplicate and partial payments per bill', () => {
+  const x = fixture();
+  const p = {
+    expense_id: 'internal-40',
+    amount: 60000,
+    paid_at: '2026-12-02',
+    created_at: '2026-12-04T12:00:00Z',
+  };
+  x.payments = [
+    p,
+    p,
+    { ...p, expense_id: 'internal-41' },
+    { ...p, expense_id: 'internal-42', created_at: '2026-12-06T14:00:00Z' },
+  ];
+  Object.assign(x.bills.at(-2)!, {
+    paid_at: '2026-12-02T14:00:00Z',
+    status: 'paid',
+  });
+  expect(signal(x)).toMatchObject({
+    state: 'lag',
+    percent: 40,
+    outstanding: 240000,
+  });
+});
+it('prioritizes reconciliation for pending deposits and transfer reports', () => {
+  const x = fixture();
+  x.bank = [{ amount: 10000, txn_date: '2026-12-04', status: 'pending' }];
+  expect(signal(x).state).toBe('reconcile');
+  x.bank[0].status = 'matched';
+  expect(signal(x).state).toBe('lag');
+  x.reports = [
+    {
+      expense_id: 'internal-40',
+      status: 'confirmed',
+      created_at: '2026-12-04T12:00:00Z',
+      reviewed_at: '2026-12-06T12:00:00Z',
+    },
+  ];
+  expect(signal(x).state).toBe('reconcile');
+  x.at = '2026-12-28T15:00:00Z';
+  expect(signal(x)).toMatchObject({
+    state: 'reconcile',
+    replay: true,
+    asOf: '2026-12-04',
+  });
+});
+it('separates replay from live signals and excludes charges entered after maturity', () => {
+  const x = fixture();
+  x.at = '2026-12-29T13:00:00Z';
+  x.bills.slice(-8, -4).forEach((b) => (b.created_at = '2026-11-22T12:00:00Z'));
+  x.bills.slice(-4).forEach((b) => {
+    b.amount = 113132;
+    b.status = 'paid';
+    b.paid_at = '2026-12-06T12:00:00Z';
+  });
+  expect(signal(x)).toMatchObject({
+    state: 'lag',
+    change: 13.1,
+    comparisons: 3,
+    replay: true,
+    percent: 0,
+  });
+  expect(describeCollection(signal(x))).toContain('sin alerta activa');
+});
+it('protects small cohorts, absent or incomplete history and paid periods', () => {
+  const x = fixture();
+  x.bills = x.bills.slice(-4);
+  expect(signal(x).state).toBe('limited');
+  x.bills.forEach((b) => {
+    b.status = 'paid';
+    b.paid_at = '2026-12-04T12:00:00Z';
+  });
+  expect(signal(x).state).toBe('covered');
+  x.bills = x.bills.slice(1, 3);
+  expect(signal(x).state).toBe('incomplete');
+  x.bills = [];
+  expect(signal(x).state).toBe('empty');
+});
+it('restricts reads to the demo and isolates failures', async () => {
+  expect(await collectionReview('other', fixture().at, [])).toBeUndefined();
+  expect(
+    await collectionReview(
+      '00000000-0000-0000-0000-000000000000',
+      fixture().at,
+      [],
+    ),
+  ).toEqual({ state: 'unavailable' });
+});
+
+it('replays the demo at fixed Chilean cutoff times, excluding backfilled cycles', () => {
+  const periods = [
+    [
+      '2025-12',
+      686200,
+      '2026-01-05',
+      '2025-12-28T12:00:00.000Z',
+      '2026-01-04T14:00:00.000Z',
+    ],
+    [
+      '2026-01',
+      665800,
+      '2026-02-05',
+      '2026-01-28T12:00:00.000Z',
+      '2026-02-04T14:00:00.000Z',
+    ],
+    [
+      '2026-02',
+      655600,
+      '2026-03-05',
+      '2026-02-28T12:00:00.000Z',
+      '2026-03-04T14:00:00.000Z',
+    ],
+    [
+      '2026-03',
+      692400,
+      '2026-04-05',
+      '2026-03-28T12:00:00.000Z',
+      '2026-04-04T14:00:00.000Z',
+    ],
+    [
+      '2026-04',
+      688000,
+      '2026-05-05',
+      '2026-04-28T12:00:00.000Z',
+      '2026-05-04T14:00:00.000Z',
+    ],
+    [
+      '2026-05',
+      714800,
+      '2026-06-05',
+      '2026-05-28T12:00:00.000Z',
+      '2026-06-04T14:00:00.000Z',
+    ],
+    [
+      '2026-06',
+      742600,
+      '2026-07-05',
+      '2026-06-28T12:00:00.000Z',
+      '2026-07-04T14:00:00.000Z',
+    ],
+    [
+      '2026-07',
+      788000,
+      '2026-08-05',
+      '2026-07-28T12:00:00.000Z',
+      '2026-08-04T14:00:00.000Z',
+    ],
+    [
+      '2026-08',
+      718200,
+      '2026-09-05',
+      '2026-08-28T12:00:00.000Z',
+      '2026-09-04T14:00:00.000Z',
+    ],
+    [
+      '2026-09',
+      710400,
+      '2026-10-05',
+      '2026-09-28T12:00:00.000Z',
+      '2026-10-04T14:00:00.000Z',
+    ],
+    [
+      '2026-10',
+      696000,
+      '2026-11-05',
+      '2026-11-22T14:16:09.047Z',
+      '2026-11-22T14:17:46.400Z',
+    ],
+    ['2026-11', 787400, '2026-12-05', '2026-11-22T14:16:12.561Z', null],
+  ] as const;
+  const bills = periods.flatMap(
+    ([month, total, due_date, created_at, paid_at]) =>
+      Array.from({ length: 4 }, (_, i) => ({
+        id: month + i,
+        month,
+        amount: total / 4,
+        due_date,
+        created_at,
+        paid_at,
+        status: paid_at ? 'paid' : 'pending',
+      })),
+  );
+  const states: string[] = [];
+  for (const [, , due] of periods) {
+    const at = new Date(Date.parse(due + 'T22:00Z') - 86400000).toISOString();
+    const result = signal({ at, bills, payments: [], reports: [], bank: [] });
+    states.push(
+      'due' in result && result.due === due && !result.replay
+        ? result.state
+        : 'unobserved',
+    );
+  }
+  expect(states).toEqual([...Array(10).fill('covered'), 'unobserved', 'lag']);
+  for (const at of [
+    '2026-11-22T16:00Z',
+    '2026-11-28T12:00Z',
+    '2026-12-04T12:00Z',
+  ]) {
+    expect(
+      signal({ at, bills, payments: [], reports: [], bank: [] }),
+    ).toMatchObject({ state: 'rise', change: 13.1, replay: false });
+  }
+});

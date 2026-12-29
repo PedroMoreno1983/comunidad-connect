@@ -7,7 +7,18 @@ export type ControlContract={provider:string;reference:string;concept:string;sta
 export type ControlEvidence={verified?:Record<string,string>;selected:string;approval:string;receipt:string;invoice:string;amount:number;offer:ControlOffer}
 export type ControlInsight={action:string;owner:string;count:number;method:string}
 export type ControlSupplier={name:string;expenses:string[];contracts:string[];offers:string[];total:number}
-export type ControlExtra={score?:ReceiptScore;forecast?:ControlOutlook|null;suppliers:ControlSupplier[];bank:number;sample:number;matched:number;contracts:number;insights:Record<string,ControlInsight>;semantic:boolean}
+export type CollectionInput={
+ at:string;
+ bills:{id:string;month:string;amount:number;due_date:string;created_at:string;paid_at:string|null;status:string}[];
+ payments:{expense_id:string|null;amount:number;paid_at:string;created_at:string}[];
+ reports:{expense_id:string;status:string;created_at:string;reviewed_at:string|null}[];
+ bank:{amount:number;txn_date:string;status:string}[];
+};
+export type CollectionSignal={state:'empty'|'incomplete'|'unavailable'}|{
+ state:'covered'|'reconcile'|'rise'|'lag'|'limited'|'normal';due:string;asOf:string;lead:number;replay:boolean;
+ comparisons:number;percent:number;typical:number|null;change:number|null;outstanding:number;
+};
+export type ControlExtra={collection?:CollectionSignal;score?:ReceiptScore;forecast?:ControlOutlook|null;suppliers:ControlSupplier[];bank:number;sample:number;matched:number;contracts:number;insights:Record<string,ControlInsight>;semantic:boolean}
 export type ControlRun={finished:string;origin:string;checks:{quality?:CycleQuality;overdue:number;dueSoon:number;ready:number;expired:number;issues:number}}
 
 export type FlowPoint={quarter?:{missedCycle:number;robust:boolean;worstError:number|null;debtMonths:number};month:string;base:number;better:number;stress:number;model:string;folds:number;mae:number|null;reference:number|null}

@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import type { ControlBoard } from '@/lib/types';
+import {describeCollection} from '@/lib/coco/collectionSignal';
 import { ControlCyclePanel } from './ControlCyclePanel';
 import { monitor, comparable } from '@/lib/coco/controlProgress';
 
@@ -204,6 +205,16 @@ export default function ControlPanel() {
             autoriza gastos. La administración queda a cargo de cada
             seguimiento.
           </p>
+          {a?.cycle && extra?.collection && (
+            <section aria-label="Señales de recaudación" className="my-4 rounded-xl border p-4 text-sm leading-relaxed">
+              <h3 className="font-semibold">Señales antes del vencimiento</h3>
+              <p className="whitespace-pre-line">{b.day===b.today?describeCollection(extra.collection):'Actualiza el informe para revisar los cobros vigentes.'}</p>
+              <details className="mt-2">
+                <summary className="cursor-pointer font-medium">Cómo se evalúa</summary>
+                <p>Se revisan alzas desde 10 % frente al período anterior y caídas de cobertura desde 20 puntos porcentuales frente a la mediana de 3 a 6 períodos con igual número de cargos. Son umbrales de revisión, sin una probabilidad de impago asociada.</p>
+              </details>
+            </section>
+          )}
           {a?.cycle && <ControlCyclePanel data={a.cycle} selection={a.forecast?.selection} previous={b.run?.checks.quality} date={b.run && dateTime(b.run.finished)} />}
           {extra && checks && (
             <div className="my-4 rounded-xl border p-4 text-sm">
