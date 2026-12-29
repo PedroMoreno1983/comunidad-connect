@@ -18,7 +18,7 @@ import { getProactiveContext } from './proactive';
 import { COCO_LEGAL_KNOWLEDGE } from './legal-knowledge';
 import { buildPlatformContext } from './platformMap';
 import type { ConversationMessage, SessionData } from './session-store';
-import { isLightTurn, LIGHT_COCO_MODEL } from '@/lib/coco/lightTurn';
+import { debtReadTool, isLightTurn, LIGHT_COCO_MODEL } from '@/lib/coco/lightTurn';
 import { loadTools, withKnownReferences } from '@/lib/coco/toolLoading';
 import { enforceAiBudget, isAiBudgetExceededError, estimateAiCostCents, estimateTokensFromMessages, estimateTokensFromText, recordAiUsage } from '@/lib/ai/budget';
 import { anthropicModelFor } from '@/lib/ai/modelRouter';
@@ -29,7 +29,7 @@ import { ATTACHMENT_TOOLS, discardChatAttachment } from './chatAttachments';
 import { NEIGHBOR_MODE_BLOCKED_TOOLS, NEIGHBOR_MODE_PROMPT } from '@/lib/neighborMode';
 import { LAKE_SEASON_NOTICES, disabledModulesOf, extraModulesOf, toolsBlockedByModules } from '@/lib/community/modules';
 import { estimatePdfTokens } from './pdfTokens';
-import { conversationForModel, traceForStorage, trimOldTraces } from './turnMemory';
+import { conversationForModel, isStaleConversation, traceForStorage, trimOldTraces } from './turnMemory';
 import type { CocoTurnSignal } from './turnOutcomes';
 import { personalPriceQuery, requestsReadOnly, reservationIntent } from './turnIntent';
 
@@ -622,8 +622,10 @@ export async function askCoCo(
         && !(neighborMode && NEIGHBOR_MODE_BLOCKED_TOOLS.has(name))
         && !blockedByModules.has(name);
     const agendaQuery = reservation === 'agenda' && !requiredMutation && offeredTool('list_community_agenda');
+    const debtRead = isResuming || requiredMutation ? undefined : debtReadTool(message, userCtx);
     const requiredTool = agendaQuery ? 'list_community_agenda'
-        : requiredMutation && offeredTool(requiredMutation) ? requiredMutation : undefined;
+        : requiredMutation && offeredTool(requiredMutation) ? requiredMutation
+        : debtRead && offeredTool(debtRead) ? debtRead : undefined;
     const offeredTools = TOOL_DEFINITIONS.filter(tool => offeredTool(tool.name)) as { name: string; description: string; input_schema: Record<string, unknown> }[];
     const loaded = loadTools(offeredTools);
     const volatileSystem = [
@@ -641,6 +643,8 @@ export async function askCoCo(
         neighborMode ? NEIGHBOR_MODE_PROMPT : '',
         // Claude ya no admite obligar una herramienta: se le indica y, si no la llama, se le insiste una vez.
         requiredTool ? `Este mensaje se resuelve con la herramienta ${requiredTool}: llámala antes de responder. Si te falta un dato obligatorio que no está en la conversación, pregunta solo por ese dato. No digas que quedó hecho sin su resultado.` : '',
+        !isResuming && session?.conversation.length && isStaleConversation(session.last_activity)
+            ? 'Los mensajes anteriores de esta conversación son de hace más de media hora. Sus cifras y estados pueden haber cambiado: vuelve a consultarlos antes de darlos como actuales.' : '',
         userCtx.channel === 'whatsapp' ? WHATSAPP_CHANNEL_PROMPT : '',
     ].filter(Boolean);
 
@@ -808,7 +812,8 @@ export async function askCoCo(
         message,
         resuming: isResuming,
         attachments: (options.image ? 1 : 0) + (options.images?.length ?? 0) + (options.legalDocument ? 1 : 0) + (options.legalDocuments?.length ?? 0),
-        requiredTool: requiredTool ?? null,
+        // Leer la deuda es una sola consulta: el modelo liviano basta.
+        requiredTool: requiredTool && requiredTool !== debtRead ? requiredTool : null,
     });
     const anthropicModel = lightTurn ? LIGHT_COCO_MODEL : MODEL;
     // Haiku 5.5 piensa por defecto: en lo simple no hace falta y no deja bloques de razonamiento en el historial.

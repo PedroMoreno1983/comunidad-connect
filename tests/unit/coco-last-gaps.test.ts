@@ -99,6 +99,8 @@ describe('pase QR', () => {
         expect(calls.map(call => [call.values?.valid_from, call.values?.valid_to])).toEqual([
             ['2027-01-02T03:00:00.000Z', '2027-01-03T03:00:00.000Z'], ['2026-07-11T04:00:00.000Z', '2026-07-12T04:00:00.000Z'],
         ]);
+        const pass = await createVisitInvitation(db, actor, { guest_name: 'Ana', guest_document: '1234', visit_date: '2027-01-02' }, now) as Row;
+        expect(pass.message).toMatch(/todo el sábado,? 2 de enero/);
     });
     it('sin documento, con fecha pasada, inexistente o lejana no crea nada', async () => {
         const { db, calls } = fakeDb({});
