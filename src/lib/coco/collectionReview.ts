@@ -35,7 +35,7 @@ export async function collectionReview(
         .lte('created_at', at),
       db
         .from('transfer_reports')
-        .select('expense_id,created_at,reviewed_at,status', { count: 'exact' })
+        .select('expense_id,amount,created_at,reviewed_at,status', { count: 'exact' })
         .eq('community_id', c)
         .gte('created_at', from)
         .lte('created_at', at),

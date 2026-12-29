@@ -57,7 +57,29 @@ export function collectionSignal(input: CollectionInput): CollectionSignal {
       items.push(p);
       linked.set(p.expense_id, items);
     }
+  const ids = new Set(target.map((b) => b.id));
+  const pendingAt = (cut: string) => {
+    const amounts = new Map<string, number>();
+    for (const r of reports) {
+      if (!ids.has(r.expense_id) || !visible(r.created_at, cut, time)) continue;
+      if (
+        r.status !== 'pending' &&
+        (!r.reviewed_at || visible(r.reviewed_at, cut, time))
+      )
+        continue;
+      // With no reported amount only an upper bound is known.
+      const value = r.amount == null ? Infinity : Number(r.amount);
+      if (value > 0)
+        amounts.set(r.expense_id, (amounts.get(r.expense_id) ?? 0) + value);
+    }
+    return amounts;
+  };
   function metrics(rows: typeof bills, cut: string) {
+    const amounts =
+      rows === target ? pendingAt(cut) : new Map<string, number>();
+    let partial = 0,
+      openCount = 0,
+      disputed = 0;
     let total = 0,
       received = 0;
     for (const b of rows) {
@@ -69,9 +91,26 @@ export function collectionSignal(input: CollectionInput): CollectionSignal {
         !linked.has(b.id) &&
         b.status === 'paid' &&
         visible(b.paid_at, cut, time);
-      received += settled ? b.amount : Math.max(0, Math.min(b.amount, paid));
+      const applied = settled
+        ? b.amount
+        : Math.max(0, Math.min(b.amount, paid));
+      received += applied;
+      if (applied < b.amount) {
+        openCount++;
+        if (amounts.has(b.id))
+          disputed += Math.min(b.amount - applied, amounts.get(b.id)!);
+        else if (applied > 0) partial++;
+      }
     }
-    return { total, rate: received / total, received };
+    return {
+      total,
+      rate: received / total,
+      received,
+      pending: amounts.size > 0,
+      partial,
+      openCount,
+      disputed,
+    };
   }
   const current = metrics(target, asOf);
   const previous = dates
@@ -83,14 +122,17 @@ export function collectionSignal(input: CollectionInput): CollectionSignal {
         g.length === target.length &&
         g.every((b) => visible(b.created_at, asOf, time)),
     );
-  const rates = previous
-    .flatMap((g) => {
-      const cut = iso(dayNumber(g[0].due_date) - lead);
-      return g.every((b) => visible(b.created_at, cut, time))
-        ? [metrics(g, cut).rate]
-        : [];
-    })
-    .slice(0, 6);
+  const calendar = (days: number) =>
+    previous
+      .flatMap((g) => {
+        const cut = iso(dayNumber(g[0].due_date) - days);
+        return g.every((b) => visible(b.created_at, cut, time))
+          ? [metrics(g, cut)]
+          : [];
+      })
+      .slice(0, 6);
+  const history = calendar(lead);
+  const rates = history.map((x) => x.rate);
   const typical = rates.length >= 3 ? median(rates) : null;
   const last = previous[0];
   const prevMonth = new Date(target[0].month + '-01T00:00:00Z');
@@ -99,14 +141,6 @@ export function collectionSignal(input: CollectionInput): CollectionSignal {
     last && last.every((x) => x.month === prevMonth.toISOString().slice(0, 7))
       ? current.total / metrics(last, asOf).total - 1
       : null;
-  const ids = new Set(target.map((b) => b.id));
-  const pending = reports.some(
-    (r) =>
-      ids.has(r.expense_id) &&
-      visible(r.created_at, asOf, time) &&
-      (r.status === 'pending' ||
-        (r.reviewed_at && !visible(r.reviewed_at, asOf, time))),
-  );
   // Current bank status cannot reconstruct which credits were unmatched in the past.
   const unallocated = payments.some(
     (p) =>
@@ -116,7 +150,7 @@ export function collectionSignal(input: CollectionInput): CollectionSignal {
       dayNumber(p.paid_at) >= dayNumber(asOf) - 30,
   );
   const needsCheck =
-    pending ||
+    current.pending ||
     unallocated ||
     (!replay &&
       bank.some(
@@ -126,14 +160,73 @@ export function collectionSignal(input: CollectionInput): CollectionSignal {
           b.txn_date <= today &&
           dayNumber(b.txn_date) >= dayNumber(today) - 30,
       ));
+  // Compare the community with its own payment calendar at two successive
+  // Chilean cutoffs. Never count unconfirmed reports as money received.
   const open = current.received < current.total;
-  const lag = open && typical !== null && typical - current.rate >= 0.2 - 1e-9;
   const rise = open && change !== null && change >= 0.1 - 1e-9;
+  const gap = typical === null ? 0 : typical - current.rate;
+  const spread =
+    typical === null ? 0 : median(rates.map((x) => Math.abs(x - typical)));
+  const yesterday = iso(dayNumber(asOf) - 1);
+  const comparableYesterday = target.every((b) =>
+    visible(b.created_at, yesterday, time),
+  );
+  const prior = gap >= 0.1 && comparableYesterday ? calendar(lead + 1) : [];
+  const past = prior.length >= 3 ? metrics(target, yesterday) : null;
+  const persistent =
+    !!past &&
+    median(prior.map((x) => x.rate)) -
+      (past.received + past.disputed) / past.total >=
+      0.1 - 1e-9;
+  // A report can explain at most the outstanding portion of its own charge.
+  // This upper bound affects confidence only; the actual balance stays unchanged.
+  const unexplained = gap - current.disputed / current.total;
+  const partialShare = current.partial / target.length;
+  const unusualPartial =
+    typical !== null &&
+    current.partial > 0 &&
+    partialShare >
+      median(history.map((x) => x.partial / target.length)) + 0.05 &&
+    typical >= 0.4 &&
+    lead <= 5;
+  const unusualPace =
+    unexplained >= Math.max(current.pending ? 0.25 : 0.15, 2 * spread) - 1e-9;
+  const strong = unexplained >= Math.max(0.35, 3 * spread) - 1e-9;
+  const slower =
+    unusualPace && (persistent || (!current.pending && (rise || lead <= 2)));
+  const high = strong && (persistent || rise || lead <= 2) && !needsCheck;
+  const isolated =
+    lead <= 3 &&
+    current.openCount === 1 &&
+    !current.pending &&
+    rates.length >= 3 &&
+    rates.every((x) => x >= 0.9999);
+  const medium = slower || unusualPartial || isolated;
+  const level = !open
+    ? 'low'
+    : typical === null
+      ? 'unknown'
+      : high
+        ? 'high'
+        : medium
+          ? 'medium'
+          : 'low';
+  const alert = level === 'high' || level === 'medium';
+  const scope = !open
+    ? 'covered'
+    : current.received === 0
+      ? 'none'
+      : current.openCount === 1
+        ? 'isolated'
+        : current.openCount / target.length >= 0.5
+          ? 'broad'
+          : 'limited';
+  // Keep the prior operational state for stored reports and integrations.
   const state = !open
     ? 'covered'
     : needsCheck
       ? 'reconcile'
-      : lag
+      : alert
         ? 'lag'
         : rise
           ? 'rise'
@@ -142,6 +235,16 @@ export function collectionSignal(input: CollectionInput): CollectionSignal {
             : 'normal';
   return {
     state,
+    assessment: {
+      level,
+      reconcile: needsCheck,
+      scope,
+      partial: current.partial > 0,
+      rise,
+      persistent,
+      unusualPartial,
+      spread: typical === null ? null : Math.round(spread * 100),
+    },
     replay,
     due,
     asOf,
@@ -170,6 +273,51 @@ export function describeCollection(s: CollectionSignal) {
     limited: 'Faltan períodos comparables para evaluar el ritmo de pago.',
     normal: 'Sin señales destacadas al corte. Sigue revisando la recaudación.',
   };
+  const a = s.assessment;
+  const levels = {
+    low: 'Bajo',
+    medium: 'Medio',
+    high: 'Alto',
+    unknown: 'Sin historial suficiente',
+  };
+  const scopes = {
+    none: 'Sin recaudación registrada',
+    broad: 'Al menos la mitad de los cargos sigue abierta',
+    limited: 'Saldo en menos de la mitad de los cargos',
+    isolated: 'Un cargo pendiente',
+    covered: 'Cobro cubierto',
+  };
+  const evidence = a
+    ? [
+        'Riesgo de recaudación · ' +
+          levels[a.level] +
+          (s.replay ? ' (histórico)' : ''),
+        scopes[a.scope] + (a.partial ? ' · con abonos parciales' : '') + '.',
+        a.unusualPartial
+          ? 'Más abonos parciales de lo habitual cerca del vencimiento.'
+          : '',
+        a.rise ? 'Alza del cobro. Por sí sola no activa una alerta.' : '',
+        a.persistent
+          ? 'El ritmo quedó por debajo de lo habitual en dos cortes diarios.'
+          : '',
+        a.reconcile
+          ? 'Conciliación pendiente. Verifica los abonos antes de interpretar el saldo.'
+          : '',
+        s.replay
+          ? ''
+          : a.level === 'high'
+            ? 'Revisa hoy los ingresos registrados y la disponibilidad de caja.'
+            : a.level === 'medium'
+              ? 'Compara el saldo con los comprobantes y revisa el siguiente corte.'
+              : a.level === 'unknown'
+                ? 'Se necesitan tres períodos comparables para evaluar el ritmo.'
+                : s.outstanding
+                  ? 'Mantén el seguimiento habitual.'
+                  : '',
+      ]
+        .filter(Boolean)
+        .join('\n')
+    : actions[s.state];
   return [
     (s.replay
       ? 'Simulación histórica al cierre del ' + s.asOf + ' · sin alerta activa'
@@ -177,6 +325,7 @@ export function describeCollection(s: CollectionSignal) {
       ' · vencimiento ' +
       s.due +
       '.',
+    evidence,
     'Cobertura registrada ' +
       s.percent +
       ' %' +
@@ -197,10 +346,11 @@ export function describeCollection(s: CollectionSignal) {
       'Saldo sin cobertura registrada $' +
       s.outstanding.toLocaleString('es-CL') +
       '.',
-    s.replay ? 'Lectura retrospectiva · ' + actions[s.state] : actions[s.state],
     s.replay
       ? 'Reconstrucción con registros disponibles. No reconstruye la conciliación bancaria pasada.'
       : 'El saldo puede incluir pagos aún no registrados.',
     'Indicador comunitario. No confirma un impago ni autoriza cobros.',
-  ].join('\n');
+  ]
+    .filter(Boolean)
+    .join('\n');
 }

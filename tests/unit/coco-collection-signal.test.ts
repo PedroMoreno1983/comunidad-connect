@@ -259,3 +259,97 @@ it('replays the demo at fixed Chilean cutoff times, excluding backfilled cycles'
     ).toMatchObject({ state: 'rise', change: 13.1, replay: false });
   }
 });
+
+it('keeps a price rise as context before the usual payment window', () => {
+  const x = fixture();
+  x.at = '2026-11-27T18:00:00Z';
+  x.bills.slice(-4).forEach((b) => (b.amount = 130000));
+  expect(signal(x)).toMatchObject({ assessment: { level: 'low', rise: true } });
+  expect(describeCollection(signal(x))).toContain('Por sí sola');
+});
+it('distinguishes no collection, broad gaps and one charge after the usual cutoff', () => {
+  const x = fixture();
+  expect(signal(x)).toMatchObject({
+    assessment: { level: 'high', scope: 'none' },
+  });
+  for (const b of x.bills.slice(-4, -2))
+    Object.assign(b, { paid_at: x.at, status: 'paid' });
+  expect(signal(x)).toMatchObject({ assessment: { scope: 'broad' } });
+  Object.assign(x.bills.at(-2)!, { paid_at: x.at, status: 'paid' });
+  expect(signal(x)).toMatchObject({
+    assessment: { level: 'medium', scope: 'isolated' },
+  });
+});
+it('adjusts to historical dispersion and checks the prior day before escalating', () => {
+  const x = fixture();
+  for (const b of x.bills.slice(0, 8)) b.paid_at = null;
+  expect(signal(x)).toMatchObject({ assessment: { level: 'low', spread: 50 } });
+  const y = fixture();
+  y.bills
+    .slice(0, 16)
+    .forEach((b) => (b.paid_at = b.paid_at!.replace('-04T', '-01T')));
+  y.at = '2026-12-01T18:00:00Z';
+  expect(signal(y)).toMatchObject({
+    assessment: { level: 'low', persistent: false },
+  });
+  y.at = '2026-12-02T18:00:00Z';
+  expect(signal(y)).toMatchObject({
+    assessment: { level: 'high', persistent: true },
+  });
+});
+it('retains a parallel alert on unrelated deposits without crediting them', () => {
+  const x = fixture();
+  x.bank.push({ amount: 400000, txn_date: '2026-12-04', status: 'pending' });
+  expect(signal(x)).toMatchObject({
+    outstanding: 400000,
+    assessment: { level: 'medium', reconcile: true },
+  });
+  expect(describeCollection(signal(x))).toContain('Conciliación pendiente');
+});
+it('caps unverified amounts per charge and keeps material uncovered gaps visible', () => {
+  const x = fixture();
+  x.bills
+    .slice(0, 16)
+    .forEach((b) => (b.paid_at = b.paid_at!.replace('-04T', '-01T')));
+  x.reports = x.bills
+    .slice(-4)
+    .map((b) => ({
+      expense_id: b.id,
+      created_at: '2026-12-01T10:00:00Z',
+      reviewed_at: null,
+      status: 'pending',
+      amount: 1000,
+    }));
+  expect(signal(x)).toMatchObject({
+    assessment: { level: 'medium', reconcile: true },
+  });
+  for (const r of x.reports) r.amount = 100000;
+  expect(signal(x)).toMatchObject({
+    outstanding: 400000,
+    assessment: { level: 'low', reconcile: true },
+  });
+});
+it('notices abnormal partial payments even without a large cash gap', () => {
+  const x = fixture();
+  x.payments = x.bills
+    .slice(-4)
+    .map((b) => ({
+      expense_id: b.id,
+      amount: 95000,
+      paid_at: '2026-12-04',
+      created_at: x.at,
+    }));
+  expect(signal(x)).toMatchObject({
+    percent: 95,
+    assessment: { level: 'medium', partial: true, unusualPartial: true },
+  });
+  x.bills = x.bills.slice(-8);
+  expect(signal(x)).toMatchObject({ assessment: { level: 'unknown' } });
+});
+it('labels historical levels without calling for action today', () => {
+  const x = fixture();
+  x.at = '2026-12-10T15:00:00Z';
+  const message = describeCollection(signal(x));
+  expect(message).toContain('Alto (histórico)');
+  expect(message).not.toContain('Revisa hoy');
+});

@@ -211,7 +211,13 @@ export default function ControlPanel() {
               <p className="whitespace-pre-line">{b.day===b.today?describeCollection(extra.collection):'Actualiza el informe para revisar los cobros vigentes.'}</p>
               <details className="mt-2">
                 <summary className="cursor-pointer font-medium">Cómo se evalúa</summary>
-                <p>Se revisan alzas desde 10 % frente al período anterior y caídas de cobertura desde 20 puntos porcentuales frente a la mediana de 3 a 6 períodos con igual número de cargos. Son umbrales de revisión, sin una probabilidad de impago asociada.</p>
+                {extra.collection && 'assessment' in extra.collection && extra.collection.assessment ? (
+                  <>
+                    <p>Se comparan entre 3 y 6 períodos con igual número de cargos, a la misma hora de Chile y a los mismos días del vencimiento. El margen de tolerancia aumenta si el ritmo habitual varía mucho.</p>
+                    <p>Una brecha desde 15 puntos, junto con persistencia, un alza de al menos 10 % o la cercanía al vencimiento, puede activar el nivel medio. También se revisan abonos parciales atípicos y saldos aislados cuando históricamente ya estaba todo cubierto.</p>
+                    <p>El nivel alto requiere una brecha de al menos 35 puntos, otra señal y ninguna conciliación pendiente. Los comprobantes pendientes no se suman a la recaudación. Los niveles indican prioridad de revisión, sin estimar probabilidades individuales.</p>
+                  </>
+                ) : <p>Informe anterior. Actualiza la revisión para ver el riesgo y la conciliación por separado.</p>}
               </details>
             </section>
           )}
