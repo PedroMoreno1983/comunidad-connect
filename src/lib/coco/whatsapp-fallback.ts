@@ -47,9 +47,10 @@ export async function askCoCoWhatsAppFallback(
         'Si te piden una acción, explica brevemente que está temporalmente indisponible. ' +
         'No muestres identificadores internos ni comandos de navegación.' +
         `\n\n${WHATSAPP_CHANNEL_PROMPT}`;
-    const recentMessages = session.conversation.slice(-8)
+    const recentMessages = session.conversation
         .map(turn => ({ role: turn.role, content: plainText(turn.content) }))
-        .filter(turn => turn.content.trim());
+        .filter(turn => turn.content.trim())
+        .slice(-8);
     const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [
         { role: 'system', content: system },
         { role: 'system', content: `Residente: ${context.name || 'vecino/a'}. Rol: ${context.role || 'resident'}.` },

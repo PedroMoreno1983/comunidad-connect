@@ -22,6 +22,14 @@ describe('estimateAiCostCents (Anthropic)', () => {
         expect(cents).toBeCloseTo(200 + 20 + 400, 6);
     });
 
+    it('separa lo escrito a 5 min (rondas) de lo escrito a 1 h (prefijo)', () => {
+        const cents = estimateAiCostCents({
+            provider: 'anthropic', model: 'claude-sonnet-5', promptTokens: 2_000_000,
+            cacheWriteTokens: 2_000_000, cacheWriteTtl: '1h', cacheWrite5mTokens: 1_000_000,
+        });
+        expect(cents).toBeCloseTo(400 + 250, 6);
+    });
+
     it('distingue Haiku 5.5 de Haiku 4.5 y Opus 5.5 de Opus 5', () => {
         const base = { provider: 'anthropic', promptTokens: 1_000_000 };
         expect(estimateAiCostCents({ ...base, model: 'claude-haiku-5-5' })).toBeCloseTo(10, 6);

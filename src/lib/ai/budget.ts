@@ -114,13 +114,16 @@ function anthropicCostCents(model: string, input: {
     cacheReadTokens?: number;
     cacheWriteTokens?: number;
     cacheWriteTtl?: '5m' | '1h';
+    /** Parte de cacheWriteTokens escrita a 5 min cuando el resto va a cacheWriteTtl. */
+    cacheWrite5mTokens?: number;
 }) {
     const [, inCents, outCents] = ANTHROPIC_CENTS_PER_MTOK.find(([re]) => re.test(model)) ?? [null, 300, 1500];
     const read = Math.max(0, input.cacheReadTokens ?? 0);
     const write = Math.max(0, input.cacheWriteTokens ?? 0);
     const fresh = Math.max(0, (input.promptTokens ?? 0) - read - write);
     const writeFactor = input.cacheWriteTtl === '1h' ? 2 : 1.25;
-    const equivalentInput = fresh + read * 0.1 + write * writeFactor;
+    const shortWrite = Math.min(write, Math.max(0, input.cacheWrite5mTokens ?? 0));
+    const equivalentInput = fresh + read * 0.1 + shortWrite * 1.25 + (write - shortWrite) * writeFactor;
     return (equivalentInput / 1_000_000) * inCents + ((input.completionTokens ?? 0) / 1_000_000) * outCents;
 }
 
@@ -135,6 +138,8 @@ export function estimateAiCostCents(input: {
     /** Parte de promptTokens escrita en la caché: 1,25× (5 min) o 2× si cacheWriteTtl es '1h'. */
     cacheWriteTokens?: number;
     cacheWriteTtl?: '5m' | '1h';
+    /** Parte de cacheWriteTokens escrita a 5 min cuando el resto va a cacheWriteTtl. */
+    cacheWrite5mTokens?: number;
 }) {
     const provider = input.provider.toLowerCase();
     const model = (input.model || '').toLowerCase();

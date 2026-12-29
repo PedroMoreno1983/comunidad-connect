@@ -32,6 +32,7 @@ import { attachmentNote, ATTACHMENT_TOOLS, canAttachToProviders, chatAttachmentA
 import { recordUsageSignal } from '@/lib/coco/usageSignals';
 import { parseQuickShoppingQuote, quoteLatestSavedShoppingList } from '@/lib/coco/quickShoppingQuote';
 import { personalPriceQuery, requestsReadOnly } from '@/lib/coco/turnIntent';
+import { splitForModel } from '@/lib/coco/turnMemory';
 
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 // Un PDF escaneado que el modelo lee con visión (40 páginas) tarda más que un mensaje normal.
@@ -759,7 +760,7 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ reply: 'La conversación ya no está disponible. Abre una nueva.' }, { status: 404 });
         }
         const session = storedSession?.user_context.community_id === communityId ? storedSession : null;
-        const recentConversation = session?.conversation.slice(-20) || [];
+        const { archived: archivedConversation, recent: recentConversation } = splitForModel(session?.conversation || [], 20);
         const pending = restorePendingActions(session);
         if (safeRole === 'admin' && communityId && !resolutions && !pending.length && !requestsReadOnly(message)
             && !rawImages.length && !rawDocuments.length && !attachmentNames.length && !attachmentFailures.length
@@ -949,7 +950,6 @@ export async function POST(req: NextRequest) {
         }
 
         // ── 3. Cargar sesión ─────────────────────────────────────────────────
-        const archivedConversation = session?.conversation.slice(0, -20) || [];
         const agentSession = session ? { ...session, conversation: recentConversation } : null;
 
         // Una imagen adjunta por quien gestiona maestros (administración o el

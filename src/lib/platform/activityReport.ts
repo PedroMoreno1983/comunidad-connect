@@ -647,7 +647,9 @@ export async function runActivityReport(now = new Date(), options: { dryRun?: bo
 
     const nextOffsets: Record<string, number> = { ...offsets };
     const sessions: ReportSession[] = (sessionsRes.data ?? []).map(row => {
-        const conversation = Array.isArray(row.conversation) ? row.conversation as Array<{ role?: string; content?: unknown }> : [];
+        // Solo lo conversado: el detalle de herramientas se recorta entre turnos y movería el punto de avance.
+        const conversation = (Array.isArray(row.conversation) ? row.conversation as Array<{ role?: string; content?: unknown }> : [])
+            .filter(turn => typeof turn.content === 'string');
         const context = (row.user_context ?? {}) as Record<string, unknown>;
         const from = Math.min(offsets[String(row.user_key)] ?? 0, conversation.length);
         nextOffsets[String(row.user_key)] = conversation.length;

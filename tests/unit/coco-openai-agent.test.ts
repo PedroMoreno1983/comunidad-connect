@@ -46,4 +46,15 @@ describe('CoCo OpenAI conversation adapter', () => {
             tools: [{ name: 'create_claim', description: 'Crear reclamo', input_schema: { type: 'object', properties: {} } }],
         })).rejects.toThrow('argumentos inválidos');
     });
+
+    it('separa lo leído de la caché y entrega un texto cortado, no una herramienta cortada', async () => {
+        const input = { apiKey: 'k', model: 'gpt-5.4-mini', systemPrompt: 'Eres CoCo', history: [{ role: 'user' as const, content: 'Hola' }], tools: [] };
+        create.mockResolvedValueOnce({
+            choices: [{ finish_reason: 'length', message: { content: 'Parte uno' } }],
+            usage: { prompt_tokens: 100, completion_tokens: 20, prompt_tokens_details: { cached_tokens: 80 } },
+        });
+        expect(await askOpenAi(input)).toMatchObject({ stop_reason: 'max_tokens', usage: { input_tokens: 20, cache_read_input_tokens: 80 } });
+        create.mockResolvedValueOnce({ choices: [{ finish_reason: 'length', message: { content: 'x', tool_calls: [{ id: 'c' }] } }] });
+        await expect(askOpenAi(input)).rejects.toThrow('interrumpió');
+    });
 });
