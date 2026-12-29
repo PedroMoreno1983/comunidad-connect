@@ -18,6 +18,7 @@ import {
 } from '@/lib/coco/session-store';
 import { getSupabaseAdmin } from '@/lib/supabase/supabaseAdmin';
 import { recordUsageSignal } from '@/lib/coco/usageSignals';
+import { classifyTurn, recordTurnOutcome, type CocoTurnSignal } from '@/lib/coco/turnOutcomes';
 import { getWhatsAppConfigStatus } from '@/lib/whatsapp';
 import { COCO_WHATSAPP_PRIVACY_LINE, PRIVACY_CONTACT_EMAIL } from '@/lib/privacy';
 import {
@@ -333,27 +334,46 @@ ${COCO_WHATSAPP_PRIVACY_LINE}` : linked;
                 chatAttachment = { ...await stashChatImage(verifiedContext.user_id, understood.image), at: new Date().toISOString() };
             }
             const turnContext = chatAttachment && verifiedContext.role === 'admin' ? attachmentNote(chatAttachment).trim() : undefined;
+            const signals: CocoTurnSignal[] = [];
+            const recordOutcome = (state: { pending?: boolean; failed?: boolean }) =>
+                !signals.length && isConversationClosing(message) ? null : recordTurnOutcome({
+                    communityId: verifiedContext.community_id, userId: verifiedContext.user_id, role: verifiedContext.role,
+                    channel: 'whatsapp', threadKey: sessionKey, message, outcome: classifyTurn({ signals, ...state }),
+                });
             let agentResponse: Awaited<ReturnType<typeof askCoCo>>;
             try {
                 agentResponse = await askCoCo(messageForAgent, session, verifiedContext, {
+                    onSignal: signal => signals.push(signal),
                     ...(turnContext ? { turnContext } : {}),
                     ...(relayedFromNorma ? {} : { maxToolRounds: SYNC_REPLY_MAX_TOOL_ROUNDS }),
                     ...(understood?.image ? { image: understood.image } : {}),
                     ...(understood?.document?.text ? { legalDocument: understood.document } : {}),
                 });
             } catch (agentError) {
-                if (isAiBudgetExceededError(agentError)) throw agentError;
+                if (isAiBudgetExceededError(agentError)) {
+                    await recordOutcome({ failed: true });
+                    throw agentError;
+                }
                 const lastContent = session.conversation.at(-1)?.content;
                 const hasPendingAction = Array.isArray(lastContent) && lastContent.some(block =>
                     typeof block === 'object' && block !== null && 'type' in block && block.type === 'tool_use',
                 );
                 // Resolver una acción pendiente puede ejecutar cambios antes de consultar al modelo.
                 // Nunca se cambia a otro proveedor a mitad de esa confirmación.
-                if (hasPendingAction) throw agentError;
+                if (hasPendingAction) {
+                    await recordOutcome({ failed: true });
+                    throw agentError;
+                }
                 console.warn('[CoCo WhatsApp] Motor principal no disponible; usando respaldo de solo lectura');
-                agentResponse = await askCoCoWhatsAppFallback(messageForAgent, session, verifiedContext);
+                try {
+                    agentResponse = await askCoCoWhatsAppFallback(messageForAgent, session, verifiedContext);
+                } catch (fallbackError) {
+                    await recordOutcome({ failed: true });
+                    throw fallbackError;
+                }
             }
             const { reply, updatedHistory, pendingActions } = agentResponse;
+            await recordOutcome({ pending: Boolean(pendingActions?.length) });
             await saveDeliveredTurn(sessionKey, { ...session, conversation: updatedHistory, user_context: { ...verifiedContext, ...(chatAttachment ? { chat_attachment: chatAttachment } : {}) } }, Boolean(pendingActions?.length));
             if (isConversationClosing(message)) {
                 void learnFromClosing({ communityId: verifiedContext.community_id, role: verifiedContext.role, lines: linesFromConversation(updatedHistory) }).catch(error => {

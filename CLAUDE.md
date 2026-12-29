@@ -166,6 +166,7 @@ src/
 | `committee-digest.ts` | `CommitteeDigestService` (informe al comité) |
 | `parking-payouts.ts` | `ParkingPayoutService` (pagos a dueños de estacionamientos) |
 | `provider-directory.ts` | `providersService`, `serviceRequestsService` (directorio de proveedores y solicitudes del residente) |
+| `coco-quality.ts` | `CocoQualityService` ("¿Te sirvió?" y cuántas consultas resuelve CoCo; el resultado de cada turno se decide en `src/lib/coco/turnOutcomes.ts`) |
 | `voice.ts` | `VoiceService` (notas de voz del chat de CoCo a texto) |
 | `_shared.ts` | Helpers internos usados por más de un dominio (`readApi`, `financeWrite`, `isUuid`, `textValue`, `nullableText`, `mapCocoCase`, `DbRow`). No se re-exporta. |
 

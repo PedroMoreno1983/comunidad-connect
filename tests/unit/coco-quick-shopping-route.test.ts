@@ -25,6 +25,8 @@ vi.mock('@/lib/security/rateLimit', () => ({
 }));
 vi.mock('@/lib/server/agentIdentity', () => ({ getAuthenticatedAgentProfile: vi.fn(async () => state.profile) }));
 vi.mock('@/lib/coco/usageSignals', () => ({ recordUsageSignal: vi.fn() }));
+// Registra el resultado del turno en la base; aquí se comprueba que el flujo mismo no la toque.
+vi.mock('@/lib/coco/turnOutcomes', async importOriginal => ({ ...await importOriginal<typeof import('@/lib/coco/turnOutcomes')>(), recordTurnOutcome: vi.fn(async () => null) }));
 vi.mock('@/lib/supabase/supabaseAdmin', () => ({
     getSupabaseAdmin: () => ({ from: state.from }),
     supabaseAdmin: { from: state.from },

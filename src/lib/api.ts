@@ -38,3 +38,4 @@ export * from './api/committee-digest';
 export * from './api/parking-payouts';
 export * from './api/provider-directory';
 export * from './api/voice';
+export * from './api/coco-quality';

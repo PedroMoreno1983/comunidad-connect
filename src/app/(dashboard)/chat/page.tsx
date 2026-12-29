@@ -13,6 +13,7 @@ import remarkGfm from "remark-gfm";
 import { DisplayHeading } from "@/components/cc/Eyebrow";
 import { useRouter } from "next/navigation";
 import { COCO_NAV_MAP, getCoCoNavigationForRole } from "@/lib/coco/navigation";
+import { CoCoFeedback } from "@/components/CoCo/CoCoFeedback";
 import { CoCoMarkdownLink } from "@/components/CoCo/CoCoMarkdownLink";
 import { CoCoThreadSidebar } from "@/components/CoCo/CoCoThreadSidebar";
 import type { CoCoAllowance, CoCoApiResponse, CoCoChatMessage, CoCoPendingAction, CoCoThread, CocoConsentState, PrivacyConsentsResponse, WhatsAppStartStatus } from "@/lib/types";
@@ -290,6 +291,7 @@ export default function CoCoChatPage() {
             nav: safeNavigate,
             action: data.action,
             pendingActions: data.pendingActions,
+            outcomeId: data.outcomeId,
         }]);
 
         // La persona pidió ir ("llévame ahí"): se navega sin esperar el clic.
@@ -713,6 +715,7 @@ export default function CoCoChatPage() {
                                                 </div>
                                             );
                                         })}
+                                        {isAssistant && msg.outcomeId && !loading && msg === msgs[msgs.length - 1] && <CoCoFeedback key={msg.outcomeId} outcomeId={msg.outcomeId} />}
                                         {msg.nav && getCoCoNavigationForRole(msg.nav, user?.role) && (
                                             <div className="mt-1 flex justify-start">
                                                 <a 

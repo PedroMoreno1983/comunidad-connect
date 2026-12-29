@@ -66,6 +66,32 @@ export interface CocoInsights {
   hiddenTopics: number;
 }
 
+/** En qué quedó una respuesta de CoCo (src/lib/coco/turnOutcomes.ts). */
+export type CocoTurnOutcome = 'completed' | 'escalated' | 'answered' | 'waiting' | 'declined' | 'failed';
+
+/** Consultas por cómo terminaron. confirmedPct: resueltas; selfServedPct: resueltas o respondidas sin fallar ni derivar. */
+export interface CocoOutcomeCounts {
+  people: number;
+  total: number;
+  resolved: number;
+  unconfirmed: number;
+  partial: number;
+  escalated: number;
+  confirmedPct: number;
+  selfServedPct: number;
+}
+
+/** Resolución de CoCo en conjunto (null: menos de minPeople personas). */
+export interface CocoResolutionReport {
+  days: number;
+  minPeople: number;
+  truncated: boolean;
+  overall: CocoOutcomeCounts | null;
+  residents: CocoOutcomeCounts | null;
+  communities: Array<{ id: string; name: string; counts: CocoOutcomeCounts | null }>;
+  topics: Array<{ topic: CocoTopicKey; label: string; counts: CocoOutcomeCounts }>;
+}
+
 export type CocoConsentState = 'granted' | 'withdrawn' | 'unknown';
 
 /** Vecino que entró sin código y espera que la administración lo valide. */
@@ -96,6 +122,8 @@ export interface CoCoApiResponse {
     pendingActions?: CoCoPendingAction[];
     /** Cuánto le queda a la persona de su cupo de CoCo, en %. */
     allowance?: CoCoAllowance;
+    /** Para responder "¿Te sirvió?" sobre esta respuesta. */
+    outcomeId?: string;
 }
 
 export interface CoCoAllowance {
@@ -112,6 +140,7 @@ export interface CoCoChatMessage {
     action?: string;
     pendingActions?: CoCoPendingAction[];
     resolvedActions?: CoCoResolutions;
+    outcomeId?: string;
 }
 
 export interface CoCoThread {

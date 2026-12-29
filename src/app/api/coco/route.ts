@@ -33,6 +33,7 @@ import { recordUsageSignal } from '@/lib/coco/usageSignals';
 import { parseQuickShoppingQuote, quoteLatestSavedShoppingList } from '@/lib/coco/quickShoppingQuote';
 import { personalPriceQuery, requestsReadOnly } from '@/lib/coco/turnIntent';
 import { splitForModel } from '@/lib/coco/turnMemory';
+import { classifyTurn, recordTurnOutcome, type CocoTurnSignal, type OutcomeInput } from '@/lib/coco/turnOutcomes';
 
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 // Un PDF escaneado que el modelo lee con visión (40 páginas) tarda más que un mensaje normal.
@@ -654,7 +655,35 @@ export function buildLocalCoCoFallback(
     };
 }
 
+/** Lo que se necesita para registrar en qué quedó el turno, a medida que se sabe. */
+interface TurnRecord {
+    who?: Omit<OutcomeInput, 'outcome'>;
+    signals: CocoTurnSignal[];
+    failed: boolean;
+}
+
 export async function POST(req: NextRequest) {
+    const turn: TurnRecord = { signals: [], failed: false };
+    const response = await handleChat(req, turn);
+    // Un pedido mal formado o sin permiso no es una consulta; quedarse sin cupo o un error, sí.
+    if (!turn.who || (response.status >= 400 && response.status < 500 && response.status !== 429)) return response;
+    // Despedirse no es una consulta.
+    if (!turn.signals.length && isConversationClosing(turn.who.message)) return response;
+    const body = await response.clone().json().catch(() => null) as CoCoApiResponse | null;
+    if (!body) return response;
+    const outcome = classifyTurn({
+        signals: turn.signals,
+        pending: Boolean(body.pendingActions?.length),
+        failed: turn.failed || !response.ok || body.action === 'LOCAL_FALLBACK',
+    });
+    const outcomeId = await recordTurnOutcome({ ...turn.who, outcome });
+    if (!outcomeId || outcome === 'waiting') return response;
+    const headers = new Headers(response.headers);
+    headers.delete('content-length');
+    return NextResponse.json({ ...body, outcomeId } satisfies CoCoApiResponse, { status: response.status, headers });
+}
+
+async function handleChat(req: NextRequest, turn: TurnRecord): Promise<NextResponse> {
     const limited = await enforceDistributedRateLimit(req, 'coco.chat', { limit: 90, windowMs: 60_000 });
     if (limited) return limited;
 
@@ -677,6 +706,7 @@ export async function POST(req: NextRequest) {
     // turno falla después, esto deja en la conversación el aviso de error.
     let recordFailedTurn: ((reply: string) => Promise<void>) | null = null;
     const failWith = async (reply: string, init: ResponseInit, extra: Record<string, unknown> = {}) => {
+        turn.failed = true;
         if (recordFailedTurn) await recordFailedTurn(reply).catch(() => undefined);
         return NextResponse.json({ reply, ...extra }, init);
     };
@@ -755,6 +785,7 @@ export async function POST(req: NextRequest) {
         if (message) void recordUsageSignal({ communityId, userId, role: safeRole, channel: 'web', message });
         const selectedThreadKey = threadKey(userId, body.threadId, communityId);
         if (!selectedThreadKey) return NextResponse.json({ reply: 'Conversación inválida.' }, { status: 400 });
+        turn.who = { communityId, userId, role: safeRole, channel: 'web', threadKey: selectedThreadKey, message };
         const storedSession = await getSession(selectedThreadKey);
         if (body.threadId && body.threadId !== 'legacy' && storedSession?.user_context.community_id !== communityId) {
             return NextResponse.json({ reply: 'La conversación ya no está disponible. Abre una nueva.' }, { status: 404 });
@@ -1030,6 +1061,7 @@ export async function POST(req: NextRequest) {
                     ...(turnContext ? { turnContext } : {}),
                     ...(attachmentFailures.length ? { attachmentFailures } : {}),
                     storedMessage,
+                    onSignal: signal => turn.signals.push(signal),
                 }
             );
         } catch (agentError) {

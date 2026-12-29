@@ -24,12 +24,13 @@ export async function GET(request: NextRequest) {
         admin.from('agent_memories').select('*').eq('user_id', profile.id),
         admin.from('privacy_consent_events').select('*').eq('user_id', profile.id),
         admin.from('data_subject_requests').select('*').eq('user_id', profile.id),
+        admin.from('coco_turn_outcomes').select('*').eq('user_id', profile.id),
     ]);
 
     const names = [
         'profile', 'bookings', 'marketplaceItems', 'pollVotes', 'serviceRequests', 'reviews',
         'solidarityContributions', 'solidarityApplications', 'notifications', 'agentMemories',
-        'consentEvents', 'dataSubjectRequests',
+        'consentEvents', 'dataSubjectRequests', 'cocoTurnOutcomes',
     ];
     const data = Object.fromEntries(datasets.map((result, index) => [
         names[index],

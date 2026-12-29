@@ -126,6 +126,7 @@ export const AGENT_COVERAGE: Record<string, AgentCoverage> = {
     'DELETE /api/boats': { ui: 'Quitar una embarcación del registro: se hace en la pantalla, con confirmación.' },
     'UtilityAccountsService.create': { tool: 'register_utility_account' },
     'POST /api/resident/utility-accounts': { tool: 'register_utility_account' },
+    'CocoQualityService.sendFeedback': { ui: 'Responder "¿Te sirvió?" evalúa a CoCo: lo contesta la persona con un botón, no el agente.' },
     'VoiceService.transcribe': { read: 'Pasa a texto una nota de voz del chat; no guarda el audio ni envía el mensaje.' },
     'POST /api/resident/utility-accounts/read-bill': { read: 'Extrae número de cliente, empresa, monto, vencimiento y período de una boleta (PDF o foto) para revisar en Cuentas.' },
     'UtilityAccountsService.rotateInbox': { ui: 'Regenerar la dirección privada para reenviar boletas: es una acción de seguridad que se hace en Cuentas, con confirmación.' },
