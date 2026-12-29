@@ -8,7 +8,7 @@ import { listPendingListings, reviewGroupOrderForAdmin, reviewListingForAdmin } 
 import { nextBookingStatus } from '../../bookingDecision';
 import { publishParkingSpotForUser, publishStorageUnitForUser } from '../../offerTools';
 import { listMyListings, removeMyListing, setMyListingStatus, updateMyListing } from '../../ownerListingTools';
-import { extendParkingBooking, listParkingAccessRequests, rateParkingBooking, reviewParkingAccess, setMySpotAvailability } from '../../parkingExtraTools';
+import { extendParkingBooking, listExternalParkingCommunities, listParkingAccessRequests, rateParkingBooking, requestParkingAccess, reviewParkingAccess, setMySpotAvailability } from '../../parkingExtraTools';
 import { myStorageForResident, rentStorageForResident, searchStorageForResident, validStoragePeriod } from '../../storageTools';
 import { cancelParkingBookingForUser, cancelReservationForUser, cancelStorageRentalForUser, parkingCancellationWindow, updateMarketplaceItemForUser } from '../../undoActions';
 import { describeParkingCharge } from '@/lib/parking';
@@ -436,6 +436,14 @@ export async function executeRentalsTool(name: string, input: Record<string, str
                     booking_id: updated.id,
                     message: next === 'confirmed' ? 'Reserva confirmada.' : 'Reserva anulada.',
                 };
+            }
+
+            case 'list_external_parking':
+            case 'request_parking_access': {
+                const communityId = scopedCommunity(userCtx);
+                if (!communityId || !userCtx.user_id) return forbidden('No pude identificarte.');
+                if (name === 'list_external_parking') return listExternalParkingCommunities(supabaseAdmin, communityId, userCtx.user_id);
+                return requestParkingAccess(supabaseAdmin, userCtx.user_id, input as Record<string, unknown>);
             }
 
             default:

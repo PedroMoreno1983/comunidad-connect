@@ -346,4 +346,26 @@ export const RENTALS_TOOL_DEFINITIONS = [
             required: ['booking_id', 'decision'],
         },
     },
+    {
+        name: 'list_external_parking',
+        description: 'Otros condominios que arriendan estacionamientos a conductores externos, con precio y el estado del acceso del usuario (sin solicitar, en revisión, aprobado o rechazado).',
+        input_schema: {
+            type: 'object' as const,
+            properties: {},
+            required: [],
+        },
+    },
+    {
+        name: 'request_parking_access',
+        description: 'Pide a la administración de OTRO condominio permiso para arrendar sus estacionamientos. Requiere vehículo registrado (register_my_vehicle). Usa antes list_external_parking. Requiere confirmación.',
+        input_schema: {
+            type: 'object' as const,
+            properties: {
+                community_id: { type: 'string', description: 'El que devolvió list_external_parking.' },
+                community_name: { type: 'string', description: 'Solo para la confirmación.' },
+                message: { type: 'string', description: 'Mensaje para esa administración, opcional.' },
+            },
+            required: ['community_id', 'community_name'],
+        },
+    },
 ] as const;

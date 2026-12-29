@@ -38,7 +38,11 @@ const PERSONAL_CHAT_TOOLS = new Set([
     'compare_shopping_list', 'optimize_shopping_list', 'save_shopping_list', 'delete_shopping_list',
     'get_clinic_coverage', 'get_platform_guide', 'consult_official_legal_source',
     'research_chilean_law', 'search_public_web', 'read_official_page',
+    'list_my_utility_accounts', 'register_utility_account', 'update_utility_account',
+    'list_personal_technicians', 'list_my_technician_jobs', 'request_personal_technician', 'decide_technician_quote',
 ]);
+/** Con comunidad, un maestro se pide con list_services y request_service. */
+export const PERSONAL_ONLY_TOOLS = new Set(['list_personal_technicians', 'list_my_technician_jobs', 'request_personal_technician', 'decide_technician_quote']);
 
 export { PDF_TOKENS_PER_PAGE, estimatePdfTokens, pdfPageCountFromBase64 } from './pdfTokens';
 
@@ -262,7 +266,32 @@ async function auditRejectedTool(toolUse: Anthropic.ToolUseBlock, userCtx: CoCoU
     });
 }
 
+/**
+ * Acción aprobada desde una cuenta sin comunidad. operation_events exige
+ * community_id, así que el recibo que impide ejecutarla dos veces vive en
+ * coco_personal_action_receipts. Falla cerrado: sin recibo no se escribe.
+ */
+async function executePersonalTool(toolUse: Anthropic.ToolUseBlock, userCtx: CoCoUserContext) {
+    const admin = getSupabaseAdmin();
+    const key = { user_id: userCtx.user_id, request_id: toolUse.id };
+    const { error: claimError } = await admin.from('coco_personal_action_receipts')
+        .insert({ ...key, action: `coco.tool.${toolUse.name}` });
+    if (claimError) {
+        if (claimError.code !== '23505') {
+            console.error('[CoCo Audit] No se pudo abrir el recibo personal:', claimError.message);
+            return { error: 'No se pudo asegurar la ejecucion unica de la accion. No se realizaron cambios.' };
+        }
+        const { data } = await admin.from('coco_personal_action_receipts').select('result').match(key).maybeSingle();
+        return data?.result ? replayableResult(data.result) : { error: 'Esta accion ya se esta procesando. Espera unos segundos antes de reintentar.' };
+    }
+    const result = await executeTool(toolUse.name, toolUse.input as Record<string, string>, userCtx);
+    const { error } = await admin.from('coco_personal_action_receipts').update({ result: sanitizeMetadata({ result }).result ?? null }).match(key);
+    if (error) console.error('[CoCo Audit] No se pudo cerrar el recibo personal:', error.message);
+    return result;
+}
+
 async function executeAuditedTool(toolUse: Anthropic.ToolUseBlock, userCtx: CoCoUserContext, decisionSource: 'user_confirmation' | 'system_automation') {
+    if (!userCtx.community_id && userCtx.user_id && userCtx.role === 'resident') return executePersonalTool(toolUse, userCtx);
     const action = `coco.tool.${toolUse.name}`;
     const admin = getSupabaseAdmin();
     const readReceipt = async () => admin
@@ -442,6 +471,10 @@ function requiredMutationTool(message: string, role?: string) {
     // cancel_parking_booking o cancel_storage_rental según lo que pidió.
     if (/\b(cancela|cancelar|canc[eé]lame|cancelen|anula|anular|an[uú]lame|elimina|eliminar|ya no (voy|quiero|necesito))\b/.test(text)) return undefined;
     if (reservationIntent(message) === 'create') return 'create_reservation';
+    // Salida de una visita, pase QR, retiro de una encomienda y comentario del muro tienen su propia herramienta.
+    if (/\b(visita|visitante)\b/.test(text) && /\b(salida|sali[oó]|se fue|pase|c[oó]digo|qr)/.test(text)) return undefined;
+    if (/\b(paquete|encomienda)\b/.test(text) && /\b(retir|entreg|se llev)/.test(text)) return undefined;
+    if (/\bmuro\b/.test(text) && /\bcoment/.test(text)) return undefined;
     if (/\b(registra|registrar|anota|anotar)\b.*\b(visita|visitante)\b|\bva a llegar\b/.test(text)) return 'register_visitor';
     if ((role === 'admin' || role === 'concierge') && /\b(registra|registrar|recib[ií]|lleg[oó])\b.*\b(paquete|encomienda)\b/.test(text)) return 'register_package';
     if ((role === 'admin' || role === 'concierge') && /\b(env[ií]a|mandar|manda)\b.*\bwhatsapp\b/.test(text)) return 'send_whatsapp_notification';
@@ -578,7 +611,7 @@ export async function askCoCo(
     // Aplicar la misma restricción al ofrecer y al procesar herramientas, incluso
     // si el modelo repite una llamada de un turno anterior.
     const personalAccount = userCtx.role === 'resident' && !userCtx.community_id;
-    const allowedInTurn = (name: string) => (!personalAccount || PERSONAL_CHAT_TOOLS.has(name))
+    const allowedInTurn = (name: string) => (personalAccount ? PERSONAL_CHAT_TOOLS.has(name) : !PERSONAL_ONLY_TOOLS.has(name))
         && !(readOnly && MUTATING_TOOLS.has(name))
         && !(name === 'create_reservation' && (reservation === 'agenda' || reservation === 'query'))
         && !(personalQuote && (name.includes('supermarket_group_order') || name === 'save_shopping_list'));
@@ -591,7 +624,7 @@ export async function askCoCo(
     const offeredTools = TOOL_DEFINITIONS.filter(tool => offeredTool(tool.name)) as { name: string; description: string; input_schema: Record<string, unknown> }[];
     const loaded = loadTools(offeredTools);
     const volatileSystem = [
-        personalAccount ? 'Cuenta personal sin comunidad vinculada. Puedes comparar productos por tienda. Para funciones del condominio explica cómo vincular una comunidad.' : '',
+        personalAccount ? 'Cuenta personal sin comunidad vinculada. Puedes comparar productos por tienda, llevar sus cuentas de luz, agua y gas, y pedir cotizaciones a técnicos. Para funciones del condominio explica cómo vincular una comunidad.' : '',
         agendaQuery ? 'Consulta la agenda y filtra por el período solicitado. Si también pregunta por votaciones activas, consulta list_active_polls antes de responder. No propongas una reserva.' : '',
         personalQuote ? 'Compara los precios con compare_shopping_list o, para optimizar, optimize_shopping_list. Si hay productos en el mensaje, usa body con sus cantidades, grados y formatos, sin usar una lista guardada ni pedidos grupales.' : '',
         legalKnowledge,

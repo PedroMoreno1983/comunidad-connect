@@ -5,6 +5,7 @@ import 'server-only';
  * Ejecutores de herramientas de CoCo: community. Movidos tal cual desde el switch
  * de executeTool (21-11-2026). Devuelven NOT_HANDLED si la herramienta no es de este dominio.
  */
+import { commentSocialPost, listSocialPosts } from '../../accessTools';
 import { listMyMediations, updateMediationStatus } from '../../agreementTools';
 import { setCommunityCoverFromChat } from '../../communityCoverTool';
 import { joinInitiative, listCommunityInitiatives, proposeInitiative, requestMediation, resolveParticipation, reviewInitiative } from '../../convivenciaTools';
@@ -272,6 +273,14 @@ export async function executeCommunityTool(name: string, input: Record<string, s
                 const communityId = scopedCommunity(userCtx);
                 if (!communityId || !userCtx.user_id) return forbidden('No pude identificarte.');
                 return setCommunityCoverFromChat(communityId, userCtx.user_id, input as Record<string, unknown>);
+            }
+
+            case 'list_social_posts':
+            case 'comment_social_post': {
+                const communityId = scopedCommunity(userCtx);
+                if (!communityId || !userCtx.user_id) return forbidden('No pude identificarte en una comunidad.');
+                if (name === 'list_social_posts') return listSocialPosts(supabaseAdmin, communityId);
+                return commentSocialPost(supabaseAdmin, communityId, userCtx.user_id, input as Record<string, unknown>);
             }
 
             default:
