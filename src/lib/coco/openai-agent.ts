@@ -4,7 +4,7 @@ import { toOpenAiTool } from '@/lib/ai/toolBridge';
 
 type ModelResponse = {
     content: Anthropic.ContentBlock[];
-    stop_reason: 'tool_use' | 'end_turn';
+    stop_reason: 'tool_use' | 'end_turn' | 'max_tokens';
     usage: { input_tokens: number; output_tokens: number; cache_creation_input_tokens: number; cache_read_input_tokens: number };
 };
 
@@ -57,18 +57,22 @@ export async function askOpenAi(input: {
     history: Anthropic.MessageParam[];
     tools: Tool[];
     requiredTool?: string;
+    /** Cierre del turno: responder en texto, sin herramientas. */
+    textOnly?: boolean;
 }): Promise<ModelResponse> {
     const client = new OpenAI({ apiKey: input.apiKey });
     const completion = await client.chat.completions.create({
         model: input.model,
-        max_completion_tokens: 2048,
+        max_completion_tokens: 4096,
         messages: [{ role: 'system', content: input.systemPrompt }, ...toMessages(input.history)],
         tools: input.tools.map(toOpenAiTool),
-        ...(input.requiredTool ? { tool_choice: { type: 'function' as const, function: { name: input.requiredTool } } } : {}),
+        ...(input.textOnly ? { tool_choice: 'none' as const } : input.requiredTool ? { tool_choice: { type: 'function' as const, function: { name: input.requiredTool } } } : {}),
     });
     const choice = completion.choices[0];
     if (!choice) throw new Error('OpenAI no devolvió una respuesta para CoCo.');
-    if (choice.finish_reason === 'length') throw new Error('OpenAI interrumpió la respuesta de CoCo antes de completarla.');
+    // Un texto cortado se entrega con su aviso; una herramienta cortada no se ejecuta.
+    const cutOff = choice.finish_reason === 'length';
+    if (cutOff && (!choice.message.content || choice.message.tool_calls?.length)) throw new Error('OpenAI interrumpió la respuesta de CoCo antes de completarla.');
     const content: Anthropic.ContentBlock[] = [];
     if (choice.message.content) content.push({ type: 'text', text: choice.message.content, citations: null });
     for (const call of choice.message.tool_calls ?? []) {
@@ -83,14 +87,16 @@ export async function askOpenAi(input: {
         content.push({ type: 'tool_use', id: call.id, name: call.function.name, input: argumentsValue, caller: { type: 'direct' } });
     }
     if (content.length === 0) throw new Error('OpenAI no devolvió texto ni herramientas para CoCo.');
+    // OpenAI incluye lo leído de su caché dentro de prompt_tokens; aquí va aparte, como en Anthropic.
+    const cachedTokens = completion.usage?.prompt_tokens_details?.cached_tokens ?? 0;
     return {
         content,
-        stop_reason: content.some(block => block.type === 'tool_use') ? 'tool_use' : 'end_turn',
+        stop_reason: cutOff ? 'max_tokens' : content.some(block => block.type === 'tool_use') ? 'tool_use' : 'end_turn',
         usage: {
-            input_tokens: completion.usage?.prompt_tokens ?? 0,
+            input_tokens: Math.max(0, (completion.usage?.prompt_tokens ?? 0) - cachedTokens),
             output_tokens: completion.usage?.completion_tokens ?? 0,
             cache_creation_input_tokens: 0,
-            cache_read_input_tokens: 0,
+            cache_read_input_tokens: cachedTokens,
         },
     };
 }

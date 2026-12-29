@@ -27,6 +27,7 @@ const tools = [
   'src/lib/coco/tools/shared.ts',
   'src/lib/coco/tools/pendingActions.ts',
 ].map(read).join(String.fromCharCode(10));
+const collections = read('src/lib/finance/collectionService.ts');
 const agentCenter = read('src/app/api/agent-center/route.ts');
 const financeDashboard = read('src/components/admin/FinanceDashboard.tsx');
 const emailRoute = read('src/app/api/email/send-expenses/route.ts');
@@ -49,7 +50,14 @@ expect('Marketplace return requires persisted completed status', marketplacePage
 expect('Residents cannot update their own expense status through RLS', migration.includes('DROP POLICY IF EXISTS "expenses_update_own"'));
 expect('CoCo requires a decision for every mutating action', agent.includes('providedResolutionIds.length !== expectedResolutionIds.size') && agent.includes("resolution !== 'approved'"));
 expect('CoCo unit scope is checked against the authenticated community', tools.includes(".eq('community_id', userCtx.community_id)"));
-expect('CoCo uses the live expenses table', !tools.includes(".from('fees')") && tools.includes(".from('expenses')"));
+// Desde 74ef4b9 las herramientas leen los saldos por collectionService.ts: la regla se revisa donde vive.
+expect(
+  'CoCo uses the live expenses table',
+  ![tools, collections].some(source => source.includes(".from('fees')"))
+    && tools.includes('getCommunityBalances(')
+    && tools.includes('getUnitStatement(')
+    && collections.includes(".from('expenses')")
+);
 expect('Agent Center uses the live amount column', !agentCenter.includes('total_amount'));
 expect('Finance dashboard has no hard-coded 192-unit or fabricated chart', !financeDashboard.includes('const totalUnits = 192') && !financeDashboard.includes('12500000'));
 // Desde 5d75124 la ruta delega en sendExpenseNotices (src/lib/finance/expenseNoticeEmail.ts),

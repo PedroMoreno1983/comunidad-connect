@@ -19,7 +19,7 @@ import { COCO_LEGAL_KNOWLEDGE } from './legal-knowledge';
 import { buildPlatformContext } from './platformMap';
 import type { ConversationMessage, SessionData } from './session-store';
 import { isLightTurn, LIGHT_COCO_MODEL } from '@/lib/coco/lightTurn';
-import { enforceAiBudget, estimateAiCostCents, estimateTokensFromMessages, estimateTokensFromText, recordAiUsage } from '@/lib/ai/budget';
+import { enforceAiBudget, isAiBudgetExceededError, estimateAiCostCents, estimateTokensFromMessages, estimateTokensFromText, recordAiUsage } from '@/lib/ai/budget';
 import { anthropicModelFor } from '@/lib/ai/modelRouter';
 import { recordOperationEvent, sanitizeMetadata } from '@/lib/operations/audit';
 import type { CoCoPendingAction, CoCoResolutions } from '@/lib/types';
@@ -28,6 +28,7 @@ import { ATTACHMENT_TOOLS, discardChatAttachment } from './chatAttachments';
 import { NEIGHBOR_MODE_BLOCKED_TOOLS, NEIGHBOR_MODE_PROMPT } from '@/lib/neighborMode';
 import { LAKE_SEASON_NOTICES, disabledModulesOf, extraModulesOf, toolsBlockedByModules } from '@/lib/community/modules';
 import { estimatePdfTokens } from './pdfTokens';
+import { conversationForModel, traceForStorage, trimOldTraces } from './turnMemory';
 import { personalPriceQuery, requestsReadOnly, reservationIntent } from './turnIntent';
 
 // Sin condominio solo hay datos propios y consultas públicas. No se heredan
@@ -79,6 +80,10 @@ const OPENAI_MODEL = process.env.COCO_OPENAI_MODEL || 'gpt-5.4-mini';
 // directa de Twilio responde con TwiML dentro del webhook, que Twilio corta a los 15 s.
 const MAX_TOOL_ROUNDS = 8;
 export const SYNC_REPLY_MAX_TOOL_ROUNDS = 5;
+/** Con las rondas agotadas se responde con lo que ya se consultó, en vez de perderlo. */
+const WRAP_UP_NOTE = 'Ya usaste todas las consultas de este turno. Responde ahora en texto con lo que obtuviste: qué averiguaste, qué quedó sin hacer y cuál es el paso siguiente. No afirmes que hiciste algo sin un resultado exitoso.';
+/** Error que devuelve executeTool cuando la herramienta se cayó (no cuando rechazó el pedido). */
+const TOOL_CRASHED = /^Error ejecutando herramienta /;
 
 export type CoCoImageMediaType = 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp';
 
@@ -158,6 +163,41 @@ function resultFailed(result: unknown) {
     if (!result || typeof result !== 'object' || Array.isArray(result)) return false;
     const value = result as Record<string, unknown>;
     return typeof value.error === 'string' || value.success === false;
+}
+
+/** Bloque de resultado para el modelo. Un fallo va marcado, para que cambie de camino en vez de darlo por hecho. */
+function toolResultBlock(toolUseId: string, result: unknown): Anthropic.ToolResultBlockParam {
+    return {
+        type: 'tool_result',
+        tool_use_id: toolUseId,
+        content: JSON.stringify(result),
+        ...(resultFailed(result) ? { is_error: true } : {}),
+    };
+}
+
+/** Una lectura que se cayó se repite una vez: no cambia datos. Una escritura nunca se repite sola. */
+async function executeRead(toolUse: Anthropic.ToolUseBlock, userCtx: CoCoUserContext) {
+    const run = () => executeTool(toolUse.name, toolUse.input as Record<string, string>, userCtx);
+    const result = await run();
+    const error = result && typeof result === 'object' && 'error' in result ? result.error : null;
+    return typeof error === 'string' && TOOL_CRASHED.test(error) ? run() : result;
+}
+
+/**
+ * Marca el último bloque como punto de caché: la ronda siguiente lee de la
+ * caché todo lo anterior (contexto, historial y resultados) en vez de pagarlo
+ * de nuevo. Devuelve una copia: la marca no se guarda en el historial.
+ */
+export function withRoundCache(history: Anthropic.MessageParam[]): Anthropic.MessageParam[] {
+    const last = history.at(-1);
+    if (!last) return history;
+    const blocks = typeof last.content === 'string' ? [{ type: 'text' as const, text: last.content }] : last.content;
+    const tail = blocks.at(-1);
+    if (!tail || (tail.type === 'text' && !tail.text) || !['text', 'tool_result', 'image', 'document'].includes(tail.type)) return history;
+    return [...history.slice(0, -1), {
+        role: last.role,
+        content: [...blocks.slice(0, -1), { ...tail, cache_control: { type: 'ephemeral' } } as Anthropic.ContentBlockParam],
+    }];
 }
 
 function resultDescription(result: unknown, fallback: string) {
@@ -471,10 +511,19 @@ export async function askCoCo(
     }
 
     // 1. Construir historial de mensajes
-    const history: Anthropic.MessageParam[] = (session?.conversation ?? []).map(msg => ({
+    const history: Anthropic.MessageParam[] = conversationForModel(session?.conversation ?? [], session?.last_activity).map(msg => ({
         role: msg.role as 'user' | 'assistant',
         content: msg.content as Anthropic.MessageParam['content'],
     }));
+    // Desde aquí empieza lo que se agrega en este turno (al retomar, incluye la tarjeta).
+    const turnStart = isResuming ? history.length - 1 : history.length + 1;
+    /** Historial a guardar: lo conversado y el detalle de herramientas de los últimos turnos. */
+    const closedHistory = (reply: string): ConversationMessage[] => trimOldTraces([
+        ...baseConversation,
+        ...(isResuming ? [] : [{ role: 'user' as const, content: options.storedMessage ?? message }]),
+        ...traceForStorage(history.slice(turnStart) as ConversationMessage[]),
+        { role: 'assistant' as const, content: reply },
+    ]);
 
     // 2. Contexto del usuario en el system prompt
     const contextLine = [
@@ -606,7 +655,7 @@ export async function askCoCo(
                 }
                 const result = MUTATING_TOOLS.has(tu.name)
                     ? await executeAuditedTool(tu, userCtx, 'user_confirmation')
-                    : await executeTool(tu.name, tu.input as Record<string, string>, userCtx);
+                    : await executeRead(tu, userCtx);
                 return {
                     toolUse: tu,
                     resolution: 'approved' as const,
@@ -615,11 +664,7 @@ export async function askCoCo(
             })
         );
 
-        const toolResults: Anthropic.ToolResultBlockParam[] = resolvedResults.map(resolved => ({
-            type: 'tool_result',
-            tool_use_id: resolved.toolUse.id,
-            content: JSON.stringify(resolved.result),
-        }));
+        const toolResults: Anthropic.ToolResultBlockParam[] = resolvedResults.map(resolved => toolResultBlock(resolved.toolUse.id, resolved.result));
         history.push({ role: 'user', content: toolResults });
 
         const summaries = resolvedResults
@@ -688,16 +733,26 @@ export async function askCoCo(
 
     // 4. Loop agéntico
     let rounds = 0;
-    let response: {
+    type ModelRound = {
         content: Anthropic.ContentBlock[];
         stop_reason: Anthropic.Message['stop_reason'];
-        usage: { input_tokens: number; output_tokens: number; cache_creation_input_tokens?: number | null; cache_read_input_tokens?: number | null };
+        usage: {
+            input_tokens: number; output_tokens: number;
+            cache_creation_input_tokens?: number | null; cache_read_input_tokens?: number | null;
+            cache_creation?: { ephemeral_5m_input_tokens?: number } | null;
+        };
     };
-    let useOpenAi = Boolean(process.env.OPENAI_API_KEY);
+    // Con OPENAI_API_KEY, OpenAI va primero. COCO_CHAT_PROVIDER=anthropic usa Claude
+    // en el chat sin quitar esa clave, que también ocupan otras funciones.
+    let useOpenAi = Boolean(process.env.OPENAI_API_KEY)
+        && !(process.env.COCO_CHAT_PROVIDER?.trim() === 'anthropic' && process.env.ANTHROPIC_API_KEY);
     // Si una ronda se corta por largo sin dejar texto (p. ej. a mitad de una
     // herramienta), se repite una sola vez pidiendo responder en texto.
     let lengthRetry = false;
     let lengthRetried = false;
+    // Rondas agotadas con consultas hechas: una última llamada, solo texto, para
+    // cerrar con lo obtenido. La vía que responde dentro del webhook no alcanza.
+    let wrapUp: 'no' | 'pending' | 'done' = 'no';
     // Saludos y preguntas de "dónde está" van al modelo liviano (lightTurn.ts).
     const lightTurn = isLightTurn({
         message,
@@ -709,9 +764,12 @@ export async function askCoCo(
     // Haiku 5.5 piensa por defecto: en lo simple no hace falta y no deja bloques de razonamiento en el historial.
     const lightOptions = lightTurn ? { thinking: { type: 'disabled' as const } } : {};
 
-    do {
-        const forceText = lengthRetry;
+    /** Una llamada al modelo: presupuesto, proveedor y registro de consumo. */
+    const askModel = async (): Promise<ModelRound> => {
+        const forceText = lengthRetry || wrapUp === 'pending';
         lengthRetry = false;
+        // La caché por ronda no sirve en saludos ni si la ronda siguiente cambia tool_choice.
+        const messages = lightTurn || forceText || (requiredTool && rounds === 0) ? history : withRoundCache(history);
         const toolChoice = forceText && !useOpenAi
             ? { tool_choice: { type: 'none' as const } }
             : requiredTool && rounds === 0 ? { tool_choice: { type: 'tool' as const, name: requiredTool } } : {};
@@ -733,12 +791,14 @@ export async function askCoCo(
         });
 
         const startedAt = Date.now();
+        let response: ModelRound;
         try {
         response = useOpenAi ? await askOpenAi({
             apiKey: process.env.OPENAI_API_KEY!,
             model,
             systemPrompt,
             history,
+            textOnly: forceText,
             tools: TOOL_DEFINITIONS.filter(tool => offeredTool(tool.name)) as { name: string; description: string; input_schema: Record<string, unknown> }[],
             requiredTool: rounds === 0 ? requiredTool : undefined,
         }) : await anthropic.messages.create({
@@ -746,7 +806,7 @@ export async function askCoCo(
             ...lightOptions,
             max_tokens: MAX_OUTPUT_TOKENS,
             system: systemBlocks,
-            messages: history,
+            messages,
             tools: TOOL_DEFINITIONS
                 .filter(tool => offeredTool(tool.name)) as unknown as Anthropic.Tool[],
             ...toolChoice,
@@ -764,7 +824,7 @@ export async function askCoCo(
                     estimatedPromptTokens, estimatedCompletionTokens,
                 });
                 response = await anthropic.messages.create({
-                    model: anthropicModel, ...lightOptions, max_tokens: MAX_OUTPUT_TOKENS, system: systemBlocks, messages: history,
+                    model: anthropicModel, ...lightOptions, max_tokens: MAX_OUTPUT_TOKENS, system: systemBlocks, messages,
                     tools: TOOL_DEFINITIONS.filter(tool => offeredTool(tool.name)) as unknown as Anthropic.Tool[],
                     ...toolChoice,
                 });
@@ -802,6 +862,7 @@ export async function askCoCo(
                 cacheReadTokens,
                 cacheWriteTokens,
                 cacheWriteTtl: '1h',
+                cacheWrite5mTokens: usage?.cache_creation?.ephemeral_5m_input_tokens ?? 0,
             }),
             status: 'success',
             metadata: {
@@ -812,9 +873,25 @@ export async function askCoCo(
                 cacheReadTokens,
             },
         });
+        return response;
+    };
+
+    let response: ModelRound;
+    do {
+        try {
+            response = await askModel();
+        } catch (error) {
+            // Lo aprobado ya se ejecutó. Si el modelo se cae después, se informa eso:
+            // decir que la acción "sigue pendiente" haría que la persona la repita.
+            if (!resumeSummary) throw error;
+            console.error('[CoCo] El modelo falló después de ejecutar una acción aprobada:', error);
+            const reason = isAiBudgetExceededError(error) ? error.reason : 'Tuve un problema para seguir con el resto.';
+            const reply = `${resumeSummary}\n\n${reason} Lo anterior ya quedó procesado: no hace falta repetirlo. Si faltaba algo más de tu pedido, escríbeme "sigue".`;
+            return { reply, updatedHistory: closedHistory(reply) };
+        }
 
         // Si Claude quiere usar herramientas
-        if (response.stop_reason === 'tool_use') {
+        if (response.stop_reason === 'tool_use' && wrapUp !== 'pending') {
             const toolUses = response.content.filter(
                 (b): b is Anthropic.ToolUseBlock => b.type === 'tool_use'
             );
@@ -860,12 +937,8 @@ export async function askCoCo(
                     };
                     const result = MUTATING_TOOLS.has(tu.name)
                         ? await executeAuditedTool(tu, userCtx, 'system_automation')
-                        : await executeTool(tu.name, tu.input as Record<string, string>, userCtx);
-                    return {
-                        type: 'tool_result' as const,
-                        tool_use_id: tu.id,
-                        content: JSON.stringify(result),
-                    };
+                        : await executeRead(tu, userCtx);
+                    return toolResultBlock(tu.id, result);
                 })
             );
 
@@ -878,18 +951,20 @@ export async function askCoCo(
         }
 
         rounds++;
-    } while ((response.stop_reason === 'tool_use' || lengthRetry) && rounds < maxToolRounds);
+        if (wrapUp === 'pending') wrapUp = 'done';
+        else if (response.stop_reason === 'tool_use' && rounds >= maxToolRounds && !userCtx.syncReply) {
+            wrapUp = 'pending';
+            const results = history[history.length - 1];
+            if (Array.isArray(results.content)) results.content.push({ type: 'text', text: WRAP_UP_NOTE });
+        }
+    } while (wrapUp === 'pending' || (wrapUp === 'no' && (response.stop_reason === 'tool_use' || lengthRetry) && rounds < maxToolRounds));
 
     // Se agotaron las rondas de herramientas sin que el modelo produjera una
     // respuesta final: mejor un mensaje honesto que un reply vacio y silencioso.
-    if (response.stop_reason === 'tool_use' && rounds >= maxToolRounds) {
-        return {
-            reply: 'Estoy procesando varias consultas para responderte bien y me tome mas tiempo del esperado. Intenta reformular tu pregunta de forma mas especifica.',
-            updatedHistory: history.map(historyMessage => ({
-                role: historyMessage.role,
-                content: withoutHeavyBlocks(historyMessage.content as string | object[]),
-            })),
-        };
+    if (response.stop_reason === 'tool_use') {
+        const unfinished = 'Alcancé a hacer varias consultas, pero no a terminar la respuesta. Escríbeme "sigue" y continúo desde ahí.';
+        const reply = resumeSummary ? `${resumeSummary}\n\n${unfinished}` : unfinished;
+        return { reply, updatedHistory: closedHistory(reply) };
     }
 
     // 5. Extraer texto final
@@ -926,19 +1001,8 @@ export async function askCoCo(
 
     if (resumeSummary) reply = reply ? `${resumeSummary}\n\n${reply}` : resumeSummary;
 
-    // 7. Actualizar historial con la respuesta final del asistente
-    const finalAssistantMessage: ConversationMessage = {
-        role: 'assistant',
-        content: reply, // Solo guardar la respuesta limpia en historial
-    };
-
-    const updatedHistory: ConversationMessage[] = [
-        ...baseConversation,
-        ...(isResuming ? [] : [{ role: 'user' as const, content: options.storedMessage ?? message }]),
-        finalAssistantMessage,
-    ];
-
-    return { reply, navigate, action, updatedHistory };
+    // 7. Actualizar historial: la respuesta limpia y lo que se consultó para llegar a ella.
+    return { reply, navigate, action, updatedHistory: closedHistory(reply) };
 }
 
 function textOf(content: Anthropic.ContentBlock[]): string {
