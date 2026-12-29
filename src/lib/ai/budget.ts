@@ -123,7 +123,9 @@ function anthropicCostCents(model: string, input: {
     const fresh = Math.max(0, (input.promptTokens ?? 0) - read - write);
     const writeFactor = input.cacheWriteTtl === '1h' ? 2 : 1.25;
     const shortWrite = Math.min(write, Math.max(0, input.cacheWrite5mTokens ?? 0));
-    const equivalentInput = fresh + read * 0.1 + shortWrite * 1.25 + (write - shortWrite) * writeFactor;
+    // Sonnet 5.6 lee la caché a US$0,10 por millón (5 % de la entrada); los demás, al 10 %.
+    const readFactor = /sonnet-5-6/.test(model) ? 0.05 : 0.1;
+    const equivalentInput = fresh + read * readFactor + shortWrite * 1.25 + (write - shortWrite) * writeFactor;
     return (equivalentInput / 1_000_000) * inCents + ((input.completionTokens ?? 0) / 1_000_000) * outCents;
 }
 

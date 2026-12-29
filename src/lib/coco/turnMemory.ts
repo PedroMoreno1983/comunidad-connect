@@ -88,6 +88,9 @@ export function traceForStorage(messages: ConversationMessage[]): ConversationMe
             role: message.role,
             content: blocksOf(message).flatMap((block): object[] => {
                 if (block.type === 'tool_use') return [{ type: 'tool_use', id: block.id, name: block.name, input: block.input }];
+                // La búsqueda que cargó la herramienta: sin ella habría que buscarla de nuevo.
+                if (block.type === 'server_tool_use') return [{ type: 'server_tool_use', id: block.id, name: block.name, input: block.input }];
+                if (block.type === 'tool_search_tool_result') return [{ type: 'tool_search_tool_result', tool_use_id: block.tool_use_id, content: block.content }];
                 if (block.type === 'tool_result') return [{
                     type: 'tool_result', tool_use_id: block.tool_use_id, content: storableResult(block.content),
                     ...(block.is_error ? { is_error: true } : {}),
@@ -133,9 +136,19 @@ export function splitForModel(conversation: ConversationMessage[], size: number)
     return { archived: conversation.slice(0, start), recent: conversation.slice(start) };
 }
 
+/**
+ * El razonamiento guardado con una tarjeta pendiente va atado a las
+ * instrucciones exactas de ese momento. Al retomarla cambian (hora, memoria,
+ * contexto) y Sonnet 5.6 rechaza la conversación: se envía sin él.
+ */
+function withoutThinking(message: ConversationMessage): ConversationMessage {
+    if (!Array.isArray(message.content)) return message;
+    return { ...message, content: (message.content as Block[]).filter(block => block.type !== 'thinking' && block.type !== 'redacted_thinking') };
+}
+
 /** Lo que se envía al modelo: pares completos y, si pasó un rato, sin datos que pudieron cambiar. */
 export function conversationForModel(conversation: ConversationMessage[], lastActivity?: string, now = Date.now()): ConversationMessage[] {
-    const complete = withCompletePairs(conversation);
+    const complete = withCompletePairs(conversation).map(withoutThinking);
     // Con una tarjeta pendiente se conserva todo: hay que retomarla tal como quedó.
     if (hasBlock(complete.at(-1), 'tool_use')) return complete;
     const last = Date.parse(lastActivity || '');

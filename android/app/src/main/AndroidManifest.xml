@@ -57,6 +57,10 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Notas de voz del chat de CoCo. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <!-- Bloqueo opcional con huella o rostro (BiometricPrompt). -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 </manifest>

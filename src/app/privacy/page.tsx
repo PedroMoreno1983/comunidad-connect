@@ -28,7 +28,7 @@ const sections = [
     },
     {
         title: '4. Inteligencia artificial y decisiones humanas',
-        body: 'Los mensajes enviados a CoCo pueden procesarse mediante proveedores externos de inteligencia artificial y generar memorias para dar continuidad. CoCo puede clasificar, resumir, recomendar o preparar acciones. Las decisiones con efectos relevantes deben permitir confirmación o intervención humana. Puedes oponerte a tratamientos basados en interés legítimo y solicitar revisión de una decisión automatizada.',
+        body: 'Los mensajes enviados a CoCo pueden procesarse mediante proveedores externos de inteligencia artificial y generar memorias para dar continuidad. Si grabas una nota de voz, el audio se envía a Google Gemini solo para transcribirlo y Convive no lo guarda; el texto se trata como cualquier otro mensaje. CoCo puede clasificar, resumir, recomendar o preparar acciones. Las decisiones con efectos relevantes deben permitir confirmación o intervención humana. Puedes oponerte a tratamientos basados en interés legítimo y solicitar revisión de una decisión automatizada.',
     },
     {
         title: '4 bis. Confidencialidad de tus conversaciones con CoCo',

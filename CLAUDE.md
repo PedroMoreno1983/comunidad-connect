@@ -48,7 +48,7 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=
 ANTHROPIC_API_KEY=       # Motor principal del agente CoCo
 OPENAI_API_KEY=          # Si está, el chat de CoCo usa OpenAI (gpt-5.4-mini, o COCO_OPENAI_MODEL) antes que Claude
 COCO_CHAT_PROVIDER=      # Opcional. 'anthropic' usa Claude en el chat de CoCo aunque exista OPENAI_API_KEY
-GEMINI_API_KEY=          # Legado / fallback + extracción de PDFs escaneados
+GEMINI_API_KEY=          # Legado / fallback + extracción de PDFs escaneados + notas de voz (chat y WhatsApp)
 DEEPSEEK_API_KEY=        # Opcional. Tareas simples de solo texto; sin ella caen a Claude Haiku
 NORMA_MCP_KEY=           # Investigación jurídica de CoCo en Norma (jurisprudencia, dictámenes CGR, UF/UTM). Sin ella, solo BCN
 
@@ -166,6 +166,7 @@ src/
 | `committee-digest.ts` | `CommitteeDigestService` (informe al comité) |
 | `parking-payouts.ts` | `ParkingPayoutService` (pagos a dueños de estacionamientos) |
 | `provider-directory.ts` | `providersService`, `serviceRequestsService` (directorio de proveedores y solicitudes del residente) |
+| `voice.ts` | `VoiceService` (notas de voz del chat de CoCo a texto) |
 | `_shared.ts` | Helpers internos usados por más de un dominio (`readApi`, `financeWrite`, `isUuid`, `textValue`, `nullableText`, `mapCocoCase`, `DbRow`). No se re-exporta. |
 
 Dónde agregar código nuevo:
@@ -304,6 +305,8 @@ El gateway IoT está en `coco-gateway.js` (Node.js standalone) para recibir dato
 **Cobertura agéntica.** La meta es que todo lo que se hace en la interfaz se pueda pedir conversando con CoCo. `src/lib/coco/agentCoverage.ts` clasifica cada acción que modifica datos (método de Service o ruta POST/PATCH/PUT/DELETE): `tool` (CoCo la hace), `gap` (le falta, con qué), `ui` / `read` / `system` (se queda fuera, con la razón). `tests/unit/coco-agent-coverage.test.ts` falla si una acción nueva no está clasificada. Al agregar una pantalla o ruta que escribe, decide ahí qué hace CoCo con ella; al cerrar una brecha, pásala de `gap` a `tool`.
 
 **Memoria del ciclo.** La sesión guarda lo conversado y, de los últimos dos turnos, también las llamadas a herramientas con sus resultados (`src/lib/coco/turnMemory.ts`), para que "reserva el segundo" use los identificadores ya consultados. Esos turnos tienen `content` en bloques y no se muestran: quien lea `conversation` para mostrar o contar debe filtrar los turnos de texto, y para cortar la ventana se usa `splitForModel`, no `slice`.
+
+**Herramientas diferidas.** Con Claude solo van cargadas las de `CORE_TOOLS` (`src/lib/coco/toolLoading.ts`); el resto viaja con `defer_loading` y el modelo la busca por nombre. Una herramienta nueva queda diferida sin hacer nada; súbela a `CORE_TOOLS` solo si se pide a diario, porque la paga cada mensaje. No es un control de permisos: eso sigue en `toolPolicy.ts`. El chat usa Sonnet 5.6, que rechaza `tool_choice` forzado, apagar el razonamiento y reenviar razonamiento si cambiaron las instrucciones.
 
 **Al agregar una herramienta a CoCo:** definición en `src/lib/coco/tools/definitions/<dominio>.ts`, ejecutor en `tools/executors/<dominio>.ts`, `describePendingAction` (`tools/pendingActions.ts`) si escribe, y **una línea en `src/lib/coco/toolPolicy.ts`** con su política: desde qué rol se ofrece, si escribe (`writes`, pide confirmación), su riesgo para el Agent Center, si depende de la administración (`neighborBlocked`) y su módulo. `MUTATING_TOOLS`, los sets de rol, `COCO_TOOL_RISK`, `NEIGHBOR_MODE_BLOCKED_TOOLS` y las herramientas de cada módulo se calculan desde esa tabla; `tests/unit/coco-tool-policy.test.ts` falla si una herramienta no tiene su línea. Si la función de base usa `auth.uid()`, CoCo (service role) necesita una variante `<dominio>_as(p_user_id, …)` con su wrapper `coco_*` solo para `service_role`.
 

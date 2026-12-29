@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect, type ClipboardEvent, type DragEvent } from "react";
 import Image from "next/image";
 import { Bot, Send, Sparkles, Calendar, DollarSign, Loader2, ArrowRight, ShieldCheck, Check, XCircle, MessageCircle, Paperclip, X, Plus, PanelLeft, ShoppingCart, Wrench, Store, FileText, ImageIcon, Upload } from "lucide-react";
+import { VoiceNoteButton } from "@/components/CoCo/VoiceNoteButton";
 import { familyScope, loadFamily, shoppingDraft } from "@/lib/supermarket/family";
 import { useAuth } from "@/lib/authContext";
 import { getApiUrl } from "@/lib/config";
@@ -842,7 +843,13 @@ export default function CoCoChatPage() {
                             onChange={(e) => setInput(e.target.value)}
                             placeholder={hasUnresolvedPending ? "Aprueba o rechaza la acción pendiente" : "Pregúntale a CoCo..."}
                             disabled={loading || historyLoading || hasUnresolvedPending}
-                            className="w-full h-14 pl-14 pr-16 rounded-full bg-[var(--cc-paper)] border border-[var(--cc-line-strong)] text-[var(--cc-ink)] placeholder:text-[var(--cc-ink-tertiary)] text-sm font-medium outline-none shadow-sm transition-all focus:border-[var(--cc-copper)] focus:ring-1 focus:ring-[var(--cc-copper)]"
+                            className="w-full h-14 pl-14 pr-28 rounded-full bg-[var(--cc-paper)] border border-[var(--cc-line-strong)] text-[var(--cc-ink)] placeholder:text-[var(--cc-ink-tertiary)] text-sm font-medium outline-none shadow-sm transition-all focus:border-[var(--cc-copper)] focus:ring-1 focus:ring-[var(--cc-copper)]"
+                        />
+                        <VoiceNoteButton
+                            onText={text => { setAttachmentNotice(null); setInput(previous => previous.trim() ? `${previous.trim()} ${text}` : text); }}
+                            onError={setAttachmentNotice}
+                            disabled={loading || historyLoading || hasUnresolvedPending}
+                            className={`absolute right-14 flex h-10 w-10 items-center justify-center rounded-full ${muted} hover:bg-[var(--cc-copper-tint)] hover:text-[var(--cc-ink)] disabled:opacity-40`}
                         />
                         <button
                             type="submit"

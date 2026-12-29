@@ -134,7 +134,7 @@ export async function POST(request: NextRequest) {
         if (process.env.ANTHROPIC_API_KEY) {
             try {
                 const response = await anthropic.messages.create({
-                    model: anthropicModelFor('coco.chat'),
+                    model: anthropicModelFor('admin-onboarding.guide'),
                     max_tokens: 950,
                     system: `${SYSTEM_PROMPT}\nDebes usar la herramienta actualizar_borrador en cada respuesta y devolver el borrador completo.`,
                     messages,

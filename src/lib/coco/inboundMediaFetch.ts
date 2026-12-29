@@ -4,16 +4,49 @@
  */
 
 import { extractPdfText } from '@/lib/coco/pdfText';
+import { transcribeAudio } from '@/lib/coco/transcribeAudio';
 import { MAX_INBOUND_BYTES, twilioMediaUrlAllowed, type InboundMediaRef, understandInboundMedia } from '@/lib/coco/inboundMedia';
 
-async function fetchTwilioMedia(url: string, accountSid: string, authToken: string): Promise<{ bytes: Buffer; contentType: string } | null> {
-    if (!twilioMediaUrlAllowed(url) || !accountSid || !authToken) return null;
-    const response = await fetch(url, {
-        redirect: 'manual',
-        headers: { Authorization: `Basic ${Buffer.from(`${accountSid}:${authToken}`).toString('base64')}` },
-        signal: AbortSignal.timeout(12_000),
-    });
-    if (!response.ok) return null;
+/**
+ * Twilio entrega el archivo con una redirección a su CDN. Solo se sigue hacia
+ * hosts de Twilio o el almacenamiento que usa, y sin la credencial.
+ */
+export function twilioRedirectAllowed(value: string): boolean {
+    try {
+        const url = new URL(value);
+        return url.protocol === 'https:' && (/(^|\.)(twilio\.com|twiliocdn\.com)$/i.test(url.hostname)
+            || (/^s3[a-z0-9.-]*\.amazonaws\.com$/i.test(url.hostname) && url.pathname.startsWith('/media.twiliocdn.com/')));
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * La cuenta va en la URL del archivo. El número compartido con Norma es de la
+ * cuenta de DataWise (COCO_TWILIO_AUTH_TOKEN); la vía directa, de TWILIO_*.
+ */
+export function twilioCredentialsFor(url: string, env: Record<string, string | undefined> = process.env): string | null {
+    const account = /\/Accounts\/(AC[0-9a-f]{32})\//i.exec(url)?.[1];
+    if (!account) return null;
+    const direct = env.TWILIO_ACCOUNT_SID?.trim();
+    const token = (account === direct ? env.TWILIO_AUTH_TOKEN : env.COCO_TWILIO_AUTH_TOKEN)?.trim();
+    return token ? `Basic ${Buffer.from(`${account}:${token}`).toString('base64')}` : null;
+}
+
+async function fetchTwilioMedia(url: string): Promise<{ bytes: Buffer; contentType: string } | null> {
+    const authorization = twilioCredentialsFor(url);
+    if (!twilioMediaUrlAllowed(url) || !authorization) return null;
+    const signal = AbortSignal.timeout(12_000);
+    let response = await fetch(url, { redirect: 'manual', headers: { Authorization: authorization }, signal });
+    for (let hop = 0; hop < 2 && response.status >= 300 && response.status < 400; hop += 1) {
+        const next = new URL(response.headers.get('location') || '', response.url || url).toString();
+        if (!twilioRedirectAllowed(next)) return null;
+        response = await fetch(next, { redirect: 'manual', signal });
+    }
+    if (!response.ok) {
+        console.error('[CoCo WhatsApp] Twilio no entregó el adjunto', response.status);
+        return null;
+    }
     const length = Number(response.headers.get('content-length') || 0);
     if (length > MAX_INBOUND_BYTES) return null;
     const bytes = Buffer.from(await response.arrayBuffer());
@@ -21,34 +54,10 @@ async function fetchTwilioMedia(url: string, accountSid: string, authToken: stri
     return { bytes, contentType: (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase() };
 }
 
-async function transcribeWithGemini(bytes: Buffer, contentType: string, apiKey: string): Promise<string | null> {
-    if (!apiKey) return null;
-    const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-        body: JSON.stringify({
-            contents: [{
-                parts: [
-                    { text: 'Transcribe este audio en español. Devuelve solo lo que se dice, sin comentarios ni formato.' },
-                    { inline_data: { mime_type: contentType || 'audio/ogg', data: bytes.toString('base64') } },
-                ],
-            }],
-        }),
-        signal: AbortSignal.timeout(20_000),
-    });
-    if (!response.ok) return null;
-    const payload = await response.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
-    const text = payload.candidates?.[0]?.content?.parts?.map(part => part.text || '').join(' ').trim();
-    return text || null;
-}
-
 export async function readWhatsAppAttachments(items: InboundMediaRef[]) {
-    const accountSid = process.env.TWILIO_ACCOUNT_SID?.trim() || '';
-    const authToken = process.env.TWILIO_AUTH_TOKEN?.trim() || '';
-    const geminiKey = process.env.GEMINI_API_KEY?.trim() || '';
     return understandInboundMedia(items, {
-        fetchMedia: url => fetchTwilioMedia(url, accountSid, authToken),
-        transcribe: (bytes, contentType) => transcribeWithGemini(bytes, contentType, geminiKey),
+        fetchMedia: url => fetchTwilioMedia(url),
+        transcribe: (bytes, contentType) => transcribeAudio(bytes, contentType),
         extractPdf: bytes => extractPdfText(bytes),
     });
 }

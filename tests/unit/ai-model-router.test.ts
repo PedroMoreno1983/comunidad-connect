@@ -40,7 +40,7 @@ describe('resolveAiModel', () => {
 
     it('asigna un modelo distinto por nivel', () => {
         expect(resolveAiModel('coco.chat.fallback').model).toBe('claude-haiku-5-5');
-        expect(resolveAiModel('coco.chat').model).toBe('claude-sonnet-5');
+        expect(resolveAiModel('coco.chat').model).toBe('claude-sonnet-5-6');
         expect(resolveAiModel('marketing.reel').model).toBe('claude-opus-5-5');
     });
 
@@ -70,7 +70,9 @@ describe('anthropicModelFor', () => {
         // Quien llama a esta función habla con el SDK de Anthropic: devolverle
         // un modelo de DeepSeek produciría un 404 en vez de un ahorro.
         process.env.AI_MODEL_COCO_CHAT = 'deepseek-v4-flash';
-        expect(anthropicModelFor('coco.chat')).toBe('claude-sonnet-5');
+        expect(anthropicModelFor('coco.chat')).toBe('claude-sonnet-5-6');
+        // Obliga una herramienta: Sonnet 5.6 lo rechaza.
+        expect(anthropicModelFor('admin-onboarding.guide')).toBe('claude-sonnet-5');
     });
 });
 

@@ -37,6 +37,8 @@
 	<true/>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Usamos Face ID para desbloquear Convive Connect si activas el bloqueo en tu perfil.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Convive usa el micrófono solo cuando grabas una nota de voz para CoCo.</string>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>

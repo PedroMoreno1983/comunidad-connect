@@ -243,3 +243,46 @@ describe('costo y proveedor', () => {
         expect(openai.create.mock.calls[1][0].tool_choice).toBe('none');
     });
 });
+
+describe('acciones pedidas, sin obligar la herramienta', () => {
+    const ask = 'Registra la visita de Paula';
+
+    it('nunca fuerza tool_choice con Claude, y manda esfuerzo y tope explícitos', async () => {
+        anthropic.create.mockResolvedValueOnce(call('v1', 'register_visitor', { visitor_name: 'Paula' }));
+        const result = await askCoCo(ask, null, user);
+        expect(result.pendingActions).toHaveLength(1);
+        expect(anthropic.calls[0]).toMatchObject({ model: 'claude-sonnet-5-6', output_config: { effort: 'medium' }, max_tokens: 8192 });
+        expect(anthropic.calls[0]).not.toHaveProperty('tool_choice');
+        expect(JSON.stringify((anthropic.calls[0] as unknown as { system: unknown }).system)).toContain('register_visitor: llámala');
+    });
+
+    it('si no la llama, insiste una vez y llega la tarjeta', async () => {
+        anthropic.create.mockResolvedValueOnce(text('Claro.')).mockResolvedValueOnce(call('v1', 'register_visitor', { visitor_name: 'Paula' }));
+        const result = await askCoCo(ask, null, user);
+        expect(anthropic.create).toHaveBeenCalledTimes(2);
+        expect(result.pendingActions).toHaveLength(1);
+        expect(JSON.stringify(result.updatedHistory.filter(turn => typeof turn.content === 'string'))).toContain(ask);
+    });
+
+    it('deja pasar la pregunta por un dato, pero nunca un "listo" sin tarjeta', async () => {
+        anthropic.create.mockResolvedValue(text('¿A qué hora llega Paula?'));
+        expect((await askCoCo(ask, null, user)).reply).toBe('¿A qué hora llega Paula?');
+        for (const lie of ['Listo, Paula quedó registrada. ¿Algo más?', 'Ya registré a Paula. ¿Te ayudo en otra cosa?', 'Paula está anotada.']) {
+            anthropic.create.mockResolvedValue(text(lie));
+            expect((await askCoCo(ask, null, user)).reply).toMatch(/No se realizaron cambios/);
+        }
+    });
+
+    it('una respuesta apoyada en una consulta vale aunque no haya tarjeta', async () => {
+        tools.execute.mockResolvedValue({ spots: [] });
+        anthropic.create.mockResolvedValueOnce(call('s1', 'search_parking')).mockResolvedValueOnce(text('Tu unidad no tiene visitas habilitadas ese día.'));
+        expect((await askCoCo(ask, null, user)).reply).toBe('Tu unidad no tiene visitas habilitadas ese día.');
+    });
+
+    it('si la búsqueda de herramientas queda en pausa, sigue; si el modelo se niega, responde algo', async () => {
+        anthropic.create.mockResolvedValueOnce({ content: [{ type: 'text', text: 'Busco…' }], stop_reason: 'pause_turn', usage }).mockResolvedValueOnce(text('Hay dos libres.'));
+        expect((await askCoCo('¿Qué hay libre para el domingo?', null, user)).reply).toBe('Hay dos libres.');
+        anthropic.create.mockResolvedValueOnce({ content: [], stop_reason: 'refusal', usage });
+        expect((await askCoCo('¿Qué hay libre para el domingo?', null, user)).reply).toMatch(/No puedo ayudarte/);
+    });
+});
