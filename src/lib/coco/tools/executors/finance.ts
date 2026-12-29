@@ -17,14 +17,21 @@ import { reportTransferForUnit } from '@/lib/finance/transferReport';
 import { supabaseAdmin } from '@/lib/supabase/supabaseAdmin';
 import { NOT_HANDLED, UserContext, forbidden, isAdmin, parsePesos, scopedCommunity, scopedUnit } from '../shared';
 
-/** Distingue "todos al día" de "todavía no se ha cobrado nada" cuando la deuda da $0. */
-async function emptyDebtNote(communityId: string) {
+/** Si la comunidad ya emitió algún cobro. undefined si no se pudo saber. */
+async function hasIssuedCharges(communityId: string): Promise<boolean | undefined> {
     const [bills, charges] = await Promise.all([
         supabaseAdmin.from('expenses').select('id', { count: 'exact', head: true }).eq('community_id', communityId),
         supabaseAdmin.from('unit_charges').select('id', { count: 'exact', head: true }).eq('community_id', communityId),
     ]);
-    if (bills.error || charges.error || typeof bills.count !== 'number' || typeof charges.count !== 'number') return {};
-    return bills.count + charges.count > 0
+    if (bills.error || charges.error || typeof bills.count !== 'number' || typeof charges.count !== 'number') return undefined;
+    return bills.count + charges.count > 0;
+}
+
+/** Distingue "todos al día" de "todavía no se ha cobrado nada" cuando la deuda da $0. */
+async function emptyDebtNote(communityId: string) {
+    const issued = await hasIssuedCharges(communityId);
+    if (issued === undefined) return {};
+    return issued
         ? { cobros_emitidos: true, nota: 'Hay cobros emitidos y ninguna unidad tiene saldo pendiente: están al día.' }
         : { cobros_emitidos: false, nota: 'La comunidad todavía no emite ningún cobro. Dilo así: el $0 no significa que las unidades estén al día. Para cobrar, primero se emite el gasto común en /admin/finanzas.' };
 }
@@ -34,13 +41,31 @@ export async function executeFinanceTool(name: string, input: Record<string, str
             case 'get_payment_status': {
                 if (!userCtx.community_id) return forbidden('No pude determinar tu comunidad.');
                 const unitId = await scopedUnit(userCtx, input.unit_id);
-                if (!unitId) return forbidden('No pude determinar tu unidad.');
+                if (!unitId) {
+                    // La administración suele no tener unidad propia (o una que ya no existe):
+                    // su pregunta por la deuda se responde con la de la comunidad.
+                    const askedOther = Boolean(input.unit_id) && input.unit_id !== userCtx.unit_id;
+                    if (!isAdmin(userCtx) || askedOther) return forbidden('No pude determinar tu unidad.');
+                    return {
+                        sin_unidad_propia: true,
+                        nota_unidad: 'Este perfil de administración no tiene una unidad propia válida, así que no hay deuda personal que mostrar. Dilo en una frase y entrega la situación de la comunidad.',
+                        comunidad: await executeFinanceTool('get_defaulters_list', { solo_totales: 'true', ...(input.month ? { month: input.month } : {}) }, userCtx),
+                    };
+                }
                 const monthFilter = (input.month || '').trim() || null;
                 if (monthFilter && !/^\d{4}-\d{2}$/.test(monthFilter)) {
                     return { error: 'El periodo debe usar el formato YYYY-MM.' };
                 }
                 const statement = await getUnitStatement(userCtx.community_id, unitId);
-                return summarizeAccountPaymentStatus(statement, monthFilter);
+                const summary = summarizeAccountPaymentStatus(statement, monthFilter);
+                // Sin ningún cobro en la cartola, "está al día" confunde si la comunidad aún no emite.
+                if (statement.chargeBalances.length === 0 && await hasIssuedCharges(userCtx.community_id) === false) {
+                    return {
+                        ...summary, al_dia: null, cobros_emitidos: false,
+                        resumen: 'La comunidad todavía no emite ningún cobro de gastos comunes. El $0 no significa que el gasto común esté pagado: dilo así.',
+                    };
+                }
+                return summary;
             }
 
             case 'request_payment_agreement': {
