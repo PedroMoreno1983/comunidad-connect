@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, Bot, HeartPulse, ShoppingBag, Store, Wrench, Zap } from "lucide-react";
+import { CoCoMark } from "@/components/CoCo/CoCoMark";
+import { ArrowRight, HeartPulse, ShoppingBag, Store, Wrench, Zap } from "lucide-react";
 import { Brand } from "@/components/cc/Brand";
 import { Eyebrow } from "@/components/cc/Eyebrow";
 import type { NeighborHomeProps, ResidentHomeQuickActionProps } from "@/lib/types";
@@ -54,7 +55,7 @@ export function NeighborHome({ firstName, buildingName, pendingValidation, initi
             <section className="mb-6 rounded-[22px] border p-5 sm:p-7" style={{ borderColor: "var(--cc-line-strong)", background: "var(--cc-paper)" }}>
                 <div className="mb-4 flex items-start gap-3">
                     <div className="grid shrink-0 place-items-center" style={{ width: 44, height: 44, borderRadius: 14, background: "var(--cc-carbon)", color: "var(--cc-copper-soft)" }}>
-                        <Bot size={20} />
+                        <CoCoMark size={20} />
                     </div>
                     <div>
                         <h2 className="text-[17px] font-semibold cc-text-primary">Pregúntale a CoCo</h2>

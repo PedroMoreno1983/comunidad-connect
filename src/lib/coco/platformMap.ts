@@ -173,7 +173,7 @@ export const PLATFORM_SCREENS: readonly PlatformScreen[] = [
         steps: ['Abre Convivencia y elige la pestaña', 'Mediación: redacta la petición CNV (hecho, sentimiento, necesidad, petición)', 'Iniciativas nuevas quedan pendientes hasta que Administración las valida'],
         keywords: ['convivencia', 'ruido', 'vecino', 'mediacion', 'cnv', 'banco de tiempo', 'abasto', 'compra colectiva', 'plaza social', 'huerto', 'reciclaje'] },
     { route: '/services', title: 'Directorio de servicios', module: 'Servicios', roles: ['resident', 'admin'],
-        does: 'Proveedores por categoría (gasfitería, electricidad, cerrajería, aseo) y tus solicitudes (?view=requests).',
+        does: 'Busca técnicos por categoría y consulta el estado de tus pedidos en Mis Solicitudes.',
         steps: ['Abre Directorio Servicios', 'Elige una categoría para consultar proveedores o Mis Solicitudes para ver tus pedidos', 'Revisa la ficha o el estado de la solicitud'],
         keywords: ['gasfiter', 'electricista', 'cerrajero', 'aseo', 'proveedor', 'servicio', 'mis solicitudes'] },
     { route: '/services/[category]', title: 'Servicios por categoría', module: 'Servicios', roles: ['resident', 'admin'],
@@ -502,12 +502,25 @@ function namedScreen(query: string, role: string | null | undefined, explicit = 
     return match && forProfile(match, role);
 }
 
+export function committeeGuideForMember(message: string) {
+    const screen = namedScreen(message, 'resident', true);
+    if (!screen?.roles.every(r => r === 'committee')) return;
+    const detail = screen.route === '/expenses/committee-review'
+        ? 'Allí puedes revisar los cobros y convenios que te asigne la administración, dejar una nota y aprobarlos o rechazarlos. Si no hay asignaciones, la lista estará vacía.'
+        : 'Allí encontrarás los resúmenes semanales que la administración haya aprobado y publicado.';
+    return { reply: 'Tu designación en el comité está vigente. En [Mis Gastos](/expenses), abre «' + screen.title + '». ' + detail, navigate: '/expenses' };
+}
+
 export function moduleHelp(message: string, role: string) {
     if (role !== 'admin' && /\b(?:laboratorio|laboratio|lab)\s+(?:de\s+)?lider\b/.test(normalize(message))) return { reply: 'Ese laboratorio es exclusivo de administración. No está disponible en tu perfil.', navigate: undefined };
     const screen = namedScreen(message, role, true);
     if (!screen) {
         if (['resident','concierge','admin'].includes(role)
             && ['resident','concierge','admin'].some(other => other !== role && namedScreen(message, other, true))) {
+            if (role === 'admin') {
+                const target = namedScreen(message, 'resident', true) ? 'residente' : 'conserjería';
+                return { reply: 'Esa pantalla no está disponible en administración. Para usarla, ingresa con un perfil de ' + target + '.', navigate: undefined };
+            }
             return { reply: 'Esa pantalla no está disponible con tu perfil. Puedes consultar a la administración de tu comunidad.', navigate: undefined };
         }
         return;

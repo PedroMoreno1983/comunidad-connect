@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { getCoCoNavigationForRole } from '@/lib/coco/navigation';
-import { PLATFORM_ALIASES, PLATFORM_SCREENS, buildPlatformContext, findScreen, moduleHelp, platformGuide, searchPlatformMap } from '@/lib/coco/platformMap';
+import { committeeGuideForMember, PLATFORM_ALIASES, PLATFORM_SCREENS, buildPlatformContext, findScreen, moduleHelp, platformGuide, searchPlatformMap } from '@/lib/coco/platformMap';
 
 const roles = ['admin', 'resident', 'concierge', 'committee'] as const;
 describe('CoCo guidance by profile', () => {
@@ -49,6 +49,16 @@ describe('CoCo guidance by profile', () => {
         expect(moduleHelp('¿Qué es Revisión del comité?', 'resident')?.reply).toContain('designación vigente');
         for (const role of roles) for (const path of ['/datawise/crm','/superadmin','/marketing/reels'])
             expect(getCoCoNavigationForRole(path,role)).toBeUndefined();
+    });
+    it('uses plain wording and separates verified membership from a resident role', () => {
+        expect(moduleHelp('¿Dónde está Supermercado?', 'admin')?.reply).toContain('perfil de residente');
+        expect(moduleHelp('¿Dónde está Técnicos?', 'resident')?.reply).toContain('Busca técnicos');
+        for (const name of ['Revisión del comité', 'Resumen semanal del comité']) {
+            const question = '¿Qué es ' + name + '?';
+            expect(committeeGuideForMember(question)?.reply).toContain('«' + name + '»');
+            expect(moduleHelp(question, 'resident')?.reply).not.toContain('está vigente');
+        }
+        expect(committeeGuideForMember('¿Qué es Mis Gastos?')).toBeUndefined();
     });
     it('separates instructions for the same page and never takes action', () => {
         expect(moduleHelp('¿Cómo reservo un quincho?', 'concierge')?.reply).toContain('sin crear reservas');

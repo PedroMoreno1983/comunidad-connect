@@ -1,5 +1,6 @@
 "use client";
 
+import { CoCoMark } from "@/components/CoCo/CoCoMark";
 import { useState, useRef, useEffect, type ClipboardEvent, type DragEvent } from "react";
 import Image from "next/image";
 import { Bot, Send, Sparkles, Calendar, DollarSign, Loader2, ArrowRight, ShieldCheck, Check, XCircle, MessageCircle, Paperclip, X, Plus, PanelLeft, ShoppingCart, Wrench, Store, FileText, ImageIcon, Upload } from "lucide-react";
@@ -614,14 +615,23 @@ export default function CoCoChatPage() {
                     <Plus className="h-4 w-4" />
                 </button>
             </div>
+            <button type="button" aria-label="Ir a escribirle a CoCo" title="Ir a escribirle a CoCo"
+                onClick={() => {
+                    const field = document.getElementById('coco-full-compose');
+                    field?.scrollIntoView({ block: 'center' });
+                    field?.focus();
+                }}
+                className="fixed right-3 top-[35dvh] z-30 grid h-11 w-11 place-items-center rounded-full bg-[var(--cc-copper)] text-[#fff5df] shadow-lg focus-visible:outline-offset-4 sm:right-6 lg:right-20 lg:h-14 lg:w-14 [--cc-coco-face:#70321f]">
+                <CoCoMark className="h-9 w-9 lg:h-11 lg:w-11" />
+            </button>
             {/* Main Chat Flow Container */}
-            <div className="flex-1 max-w-4xl w-full mx-auto px-4 py-8 sm:px-6 flex flex-col justify-between">
+            <div className="flex-1 max-w-4xl w-full mx-auto pl-4 pr-14 py-8 sm:pl-6 sm:pr-20 lg:pr-36 xl:pr-20 2xl:pr-6 flex flex-col justify-between">
                 
                 {/* Hero Greeting when chat is empty or just welcome message */}
                 {msgs.length <= 1 && msgs[0]?.text === WELCOME_MESSAGE.text ? (
                     <div className="py-12 text-center space-y-4 my-auto">
                         <div className={`inline-flex p-3 rounded-2xl text-[var(--cc-copper-text)] mb-2 ${surface}`}>
-                            <Bot className="h-10 w-10" />
+                            <CoCoMark className="h-10 w-10" />
                         </div>
                         <DisplayHeading size={42} style={{ color: "var(--cc-ink)" }}>
                             ¿En qué te <em className="text-italic-serif text-[var(--cc-copper-text)]">ayudo</em> hoy, {firstName}?
@@ -643,7 +653,7 @@ export default function CoCoChatPage() {
                                 <div key={msg.id} className={`flex gap-4 ${isAssistant ? "justify-start" : "justify-end animate-fade-in"}`}>
                                     {isAssistant && (
                                         <div className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 mt-1 ${surface}`}>
-                                            <Bot className="h-5 w-5 text-[var(--cc-copper-text)]" />
+                                            <CoCoMark className="h-5 w-5 text-[var(--cc-copper-text)]" />
                                         </div>
                                     )}
                                     <div className="flex flex-col gap-2 max-w-[80%] min-w-0">
@@ -738,7 +748,7 @@ export default function CoCoChatPage() {
                         {loading && (
                             <div className="flex gap-4 justify-start">
                                 <div className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 ${surface}`}>
-                                    <Bot className="h-5 w-5 text-[var(--cc-copper-text)]" />
+                                    <CoCoMark className="h-5 w-5 text-[var(--cc-copper-text)]" />
                                 </div>
                                 <div className={`rounded-2xl px-5 py-4 flex gap-1.5 items-center ${surface}`}>
                                     {[0, 150, 300].map(d => (
@@ -844,6 +854,7 @@ export default function CoCoChatPage() {
                             type="text"
                             value={input}
                             onChange={(e) => setInput(e.target.value)}
+                            id="coco-full-compose"
                             placeholder={hasUnresolvedPending ? "Aprueba o rechaza la acción pendiente" : "Pregúntale a CoCo..."}
                             disabled={loading || historyLoading || hasUnresolvedPending}
                             className="w-full h-14 pl-14 pr-28 rounded-full bg-[var(--cc-paper)] border border-[var(--cc-line-strong)] text-[var(--cc-ink)] placeholder:text-[var(--cc-ink-tertiary)] text-sm font-medium outline-none shadow-sm transition-all focus:border-[var(--cc-copper)] focus:ring-1 focus:ring-[var(--cc-copper)]"

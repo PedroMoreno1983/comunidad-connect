@@ -1,9 +1,10 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- CoCo can render generated/base64 case images and uploaded attachments. */
 
+import { CoCoMark } from "@/components/CoCo/CoCoMark";
 import { useState, useRef, useEffect } from "react";
 import { useRouter, usePathname } from "next/navigation";
-import { X, Send, Loader2, ChevronDown, Sparkles, Calendar, DollarSign, Hash, Paperclip, Bot, ShieldCheck, Check, XCircle, FileDown } from "lucide-react";
+import { X, Send, Loader2, ChevronDown, Sparkles, Calendar, DollarSign, Hash, Paperclip, ShieldCheck, Check, XCircle, FileDown } from "lucide-react";
 import { VoiceNoteButton } from "./VoiceNoteButton";
 import { useAuth } from "@/lib/authContext";
 import { getApiUrl } from "@/lib/config";
@@ -441,7 +442,7 @@ export default function CoCo() {
 
     return (
         <div
-            className={`fixed right-4 z-30 flex flex-col items-end gap-3 sm:right-6 lg:right-20 ${residentOffset ? "bottom-[calc(4.75rem+env(safe-area-inset-bottom))] lg:bottom-6" : "bottom-4 sm:bottom-6"}`}
+            className={`fixed right-4 z-[41] flex flex-col items-end gap-3 sm:right-6 lg:right-20 ${residentOffset ? "bottom-[calc(4.75rem+env(safe-area-inset-bottom))] lg:bottom-6" : "bottom-[calc(1rem+env(safe-area-inset-bottom))] sm:bottom-[calc(1.5rem+env(safe-area-inset-bottom))]"}`}
         >
             {open && (
                     <div
@@ -453,7 +454,7 @@ export default function CoCo() {
                         {/* Header */}
                         <div className="flex items-center gap-3 px-5 py-4 bg-slate-950 flex-shrink-0">
                             <div className="w-10 h-10 rounded-lg bg-white/10 backdrop-blur flex items-center justify-center flex-shrink-0">
-                                <Bot className="h-5 w-5 text-white" />
+                                <CoCoMark className="h-7 w-7 text-white [--cc-coco-face:#25201c]" />
                             </div>
                             <div className="flex-1 min-w-0">
                                 <p className="text-sm font-semibold text-white">CoCo</p>
@@ -474,7 +475,7 @@ export default function CoCo() {
                             {msgs.map(msg => (
                                 <div key={msg.id} className={`flex gap-2 w-full ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
                                     {msg.role === "assistant" && (
-                                        <div className="w-7 h-7 rounded-lg bg-slate-900 flex items-center justify-center flex-shrink-0 mt-1"><Bot className="h-4 w-4 text-white" /></div>
+                                        <div className="w-7 h-7 rounded-lg bg-slate-900 flex items-center justify-center flex-shrink-0 mt-1"><CoCoMark className="h-4 w-4 text-white [--cc-coco-face:#25201c]" /></div>
                                     )}
                                     <div className="flex flex-col gap-2 max-w-[80%] min-w-0">
                                         {msg.imageBase64 && (
@@ -567,7 +568,7 @@ export default function CoCo() {
                             )}
                             {loading && (
                                 <div className="flex gap-2">
-                                    <div className="w-7 h-7 rounded-lg bg-slate-900 flex items-center justify-center flex-shrink-0"><Bot className="h-4 w-4 text-white" /></div>
+                                    <div className="w-7 h-7 rounded-lg bg-slate-900 flex items-center justify-center flex-shrink-0"><CoCoMark className="h-4 w-4 text-white [--cc-coco-face:#25201c]" /></div>
                                     <div className="bg-surface rounded-lg px-4 py-3 border border-subtle flex gap-1.5">
                                         {[0, 150, 300].map(d => <span key={d} className="w-1.5 h-1.5 bg-brand-400 rounded-full animate-bounce" style={{ animationDelay: `${d}ms` }} />)}
                                     </div>
@@ -682,16 +683,29 @@ export default function CoCo() {
 
             {/* FAB */}
             <button
-                onClick={() => setOpen(o => !o)}
+                type="button"
+                aria-expanded={open}
+                title={open ? "Cerrar CoCo" : "Abrir CoCo"}
+                onClick={event => {
+                    if (residentOffset && !user.communityId) {
+                        router.push('/chat');
+                        return;
+                    }
+                    if (!open) {
+                        returnTo.current = event.currentTarget;
+                        requestAnimationFrame(() => composeField.current?.focus());
+                    }
+                    setOpen(o => !o);
+                }}
                 aria-label={open ? "Cerrar CoCo" : "Abrir CoCo"}
-                className="relative flex items-center justify-center rounded-lg text-2xl transition-transform hover:scale-105 active:scale-95"
+                className="relative flex items-center justify-center rounded-full text-2xl motion-safe:transition-transform motion-safe:hover:-translate-y-1 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--cc-copper)]"
                 style={{
                     width: 56, height: 56,
-                    background: "var(--cc-brand-500)",
-                    boxShadow: "0 10px 30px rgba(244,91,61,0.32)"
+                    background: "linear-gradient(145deg, #b86742, #864027)",
+                    boxShadow: "0 6px 18px #74361e38, inset 0 0 0 1px #ffffff35"
                 }}
             >
-                {open ? <X className="h-6 w-6 text-white" /> : <Bot className="h-6 w-6 text-white" />}
+                {open ? <X className="h-6 w-6 text-white" /> : <CoCoMark className="h-11 w-11 -translate-y-px text-[#fff5df] [--cc-coco-face:#70321f] [--cc-coco-beak:#cb632f]" />}
 
             </button>
         </div>

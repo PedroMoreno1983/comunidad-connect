@@ -34,6 +34,14 @@ export async function activeCommitteeMembers(communityId: string): Promise<Finan
     });
 }
 
+export async function isActiveCommitteeMember(communityId: string, residentId: string) {
+    const { data, error } = await getSupabaseAdmin().from('finance_committee_members')
+        .select('id').eq('community_id', communityId).eq('resident_id', residentId)
+        .is('ended_at', null).lte('starts_on', todayInChile()).maybeSingle();
+    if (error) throw error;
+    return Boolean(data);
+}
+
 export async function requireActiveCommitteeMember(communityId: string, residentId: string) {
     const members = await activeCommitteeMembers(communityId);
     if (!members.some(member => member.id === residentId)) {

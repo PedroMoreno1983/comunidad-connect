@@ -22,7 +22,8 @@ import { resolveAiModel } from '@/lib/ai/modelRouter';
 import { runDeepSeekToolLoop } from '@/lib/ai/deepseek';
 import { fallbackToolsForRole, isFallbackReadOnlyTool, type AnthropicStyleTool } from '@/lib/ai/toolBridge';
 import { TOOL_DEFINITIONS, describePendingAction, executeTool, isToolAllowedForRole } from '@/lib/coco/tools';
-import { moduleHelp, liderLabHelp, buildPlatformContext, describeScreen, isGroceryQuestion, searchPlatformMap } from '@/lib/coco/platformMap';
+import { isActiveCommitteeMember } from '@/lib/finance/committeeMembers';
+import { committeeGuideForMember, moduleHelp, liderLabHelp, buildPlatformContext, describeScreen, isGroceryQuestion, searchPlatformMap } from '@/lib/coco/platformMap';
 import { parseGroupShoppingList } from '@/lib/supermarket/groupDomain';
 import { shoppingListFromConversation } from '@/lib/coco/shoppingConversation';
 import { inferNavigation, isGoIntent, recentAssistantTexts } from '@/lib/coco/navigationIntent';
@@ -873,7 +874,11 @@ async function handleChat(req: NextRequest, turn: TurnRecord): Promise<NextRespo
             const canGuide = communityId && !rawImages.length && !rawDocuments.length
                 && !attachmentNames.length && !attachmentFailures.length && !quickQuote;
             if (canGuide) {
-                const guide = liderLabHelp(message, safeRole) ?? moduleHelp(message, safeRole);
+                let guide = liderLabHelp(message, safeRole) ?? moduleHelp(message, safeRole);
+                if (safeRole === 'resident' && communityId && guide?.navigate === '/expenses') {
+                    const memberGuide = committeeGuideForMember(message);
+                    if (memberGuide && await isActiveCommitteeMember(communityId, userId).catch(() => false)) guide = memberGuide;
+                }
                 if (guide && (!guide.navigate || getCoCoNavigationForRole(guide.navigate, safeRole))) {
                     await saveDeliveredTurn(selectedThreadKey, {
                         conversation: [...baseConversation, userTurn, { role: 'assistant', content: guide.reply }],

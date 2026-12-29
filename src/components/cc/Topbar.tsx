@@ -3,7 +3,8 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Search, Plus, Bot } from "lucide-react";
+import { CoCoMark } from "@/components/CoCo/CoCoMark";
+import { Search, Plus } from "lucide-react";
 import { NotificationCenter } from "@/components/NotificationCenter";
 import { Tag } from "./Tag";
 import { Button } from "./Button";
@@ -78,7 +79,7 @@ export function Topbar({
           className="flex items-center gap-1.5 rounded-md bg-paper text-[12px] font-semibold transition-colors hover:border-[var(--cc-line-strong)]"
           style={{ padding: "7px 10px", border: "1px solid var(--cc-line)", color: "var(--cc-ink)" }}
         >
-          <Bot size={15} color="var(--cc-copper)" />
+          <CoCoMark size={15} color="var(--cc-copper)" />
           <span className="hidden sm:inline">Preguntar a CoCo</span>
         </button>
         <NotificationCenter />

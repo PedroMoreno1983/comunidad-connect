@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { CoCoMark } from "@/components/CoCo/CoCoMark";
 import { usePathname } from "next/navigation";
-import { Bot, Calendar, CreditCard, Home, Store, UserCircle, Users, Wrench, Zap } from "lucide-react";
+import { Calendar, CreditCard, Home, Store, UserCircle, Users, Wrench, Zap } from "lucide-react";
 import { clsx } from "clsx";
 
 const items = [
@@ -59,7 +60,7 @@ export function ResidentBottomNav({ personal = false }: { personal?: boolean }) 
         aria-label="Abrir asistente CoCo"
         className="flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl text-[10px] font-semibold text-[var(--cc-sage)]"
       >
-        <Bot className="h-5 w-5" />
+        <CoCoMark className="h-5 w-5" />
         CoCo
       </button>}
     </nav>

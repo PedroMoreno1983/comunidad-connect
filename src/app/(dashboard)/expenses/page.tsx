@@ -59,11 +59,16 @@ export default function ExpensesPage() {
     const [documentLinks, setDocumentLinks] = useState<FinanceDocumentLink[]>([]);
     const [statement, setStatement] = useState<UnitStatement | null>(null);
 
+    const [memberKey, setMemberKey] = useState<string | null>(null);
     const [reviewer, setReviewer] = useState<string | null>(null);
     const residentKey = user?.role === 'resident' && user.communityId ? user.communityId + '/' + user.id : null;
     useEffect(() => {
         if (!residentKey) return;
         let active = true;
+        void fetch('/api/committee-digests?membership=1', { cache: 'no-store' })
+            .then(res => res.ok ? res.json() : null)
+            .then(result => { if (active) setMemberKey(result?.member === true ? residentKey : null); })
+            .catch(() => { if (active) setMemberKey(null); });
         const hasAssignments = async () => {
             const results = await Promise.allSettled([
                 FinanceCommitteeService.getAssigned(),
@@ -75,8 +80,11 @@ export default function ExpensesPage() {
         return () => { active = false; };
     }, [residentKey]);
 
-    const committeeLink = residentKey && reviewer === residentKey ? (
+    const committeeLink = residentKey && (reviewer === residentKey || memberKey === residentKey) ? (
+        <>
         <Link href="/expenses/committee-review" className="mb-4 block rounded-xl border p-3 text-sm font-semibold cc-text-primary" style={{ borderColor: 'var(--cc-line)' }}>Revisión del comité →</Link>
+        {memberKey === residentKey && <Link href="/expenses/committee-digest" className="mb-4 block rounded-xl border p-3 text-sm font-semibold cc-text-primary" style={{ borderColor: 'var(--cc-line)' }}>Resumen semanal del comité →</Link>}
+        </>
     ) : null;
     const targetUnitId = user?.unitId;
     const paymentReturnExpenseId = searchParams.get("payment") === "return"
