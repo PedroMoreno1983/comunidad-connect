@@ -315,10 +315,14 @@ export async function summarize(c: string, aggregate: boolean) {
       ' decisiones.',
   ];
   const projection = b.report.extra?.forecast;
+  if (projection?.selection) {
+    lines.push('Selección por horizonte con '+projection.selection.months+' períodos. Saldos actuales, estimación orientativa. El error de selección no garantiza resultados futuros.');
+    for (const p of projection.selection.points) lines.push(p.month+' · '+p.model+' · comparaciones '+p.folds+' · error absoluto medio CLP '+(p.mae??'sin datos')+' · promedio simple CLP '+(p.reference??'sin datos'));
+  }
   if (projection)
     lines.push(
       'Proyección orientativa del próximo ciclo a partir de ' +
-        projection.months +
+        (projection.selection?.months ?? projection.months) +
         ' períodos. ' +
         projection.scenarios
           .map(

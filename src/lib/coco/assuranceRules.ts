@@ -1,3 +1,4 @@
+import {selectFlow} from './flowSelection';
 import type {
   ControlOutlook,
   ControlDocument,
@@ -16,6 +17,7 @@ export function forecast(
     dueDate?: string | null;
   }[],
   includeSeries = false,
+  adaptive = false,
 ): ControlOutlook | null {
   const sums = new Map<string, { bill: number; cost: number; debt: number }>();
   const incomplete = new Set<string>();
@@ -34,10 +36,11 @@ export function forecast(
     const s = sums.get(x.month);
     if (s) s.cost += x.amount;
   }
-  const series = [...sums]
+  const history = [...sums]
     .filter(([m, s]) => !incomplete.has(m) && s.cost > 0 && s.bill > 0)
     .sort(([a], [b]) => a.localeCompare(b))
-    .slice(-6);
+    .slice(-12);
+  const series = history.slice(-6);
   const months = series.length;
   if (months < 2) return null;
   const total = (field: 'bill' | 'cost' | 'debt') =>
@@ -57,7 +60,9 @@ export function forecast(
       net: bill - unpaid - cost,
     };
   });
+  const chosen = adaptive && includeSeries ? selectFlow(today,history.map(([month,row])=>({month,...row}))) : undefined;
   return { months, period, cost, bill, arrears, rate, scenarios,
+    ...(chosen ? {...chosen.next, selection:{months:chosen.months,contiguous:chosen.contiguous,points:chosen.points}} : {}),
     ...(includeSeries ? {series:series.map(([month,row])=>({month,...row}))} : {}) };
 }
 export function rank(rows: ControlOverview[]) {

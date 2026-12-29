@@ -32,7 +32,17 @@ export async function outlook(
     for (const s of batch)
       charges.push(...s.chargeBalances.filter((x) => x.kind === 'gasto_comun'));
   }
-  return forecast(day, rows, charges, cycleEnabled(c));
+  if (!cycleEnabled(c)) return forecast(day, rows, charges);
+  // The document scan includes the current month. Complete the closed year
+  // separately so older expenses do not generate additional document alerts.
+  const start = new Date(day.slice(0,7)+'-01T00:00:00Z');
+  start.setUTCMonth(start.getUTCMonth()-12);
+  const month = start.toISOString().slice(0,7);
+  const oldest = await db().from('community_expenses').select('month,amount',{count:'exact'})
+    .eq('community_id',c).eq('month',month);
+  if(oldest.error || oldest.count!==oldest.data?.length) throw Error('Incomplete forecast history');
+  const history = rows.filter(x=>x.month>month).concat(oldest.data.map(x=>({month:x.month,amount:Number(x.amount)})));
+  return forecast(day, history, charges, true, true);
 }
 export async function documents(c: string): Promise<ControlDocument[]> {
   const r = await db()

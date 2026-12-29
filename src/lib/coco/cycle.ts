@@ -75,6 +75,7 @@ export function horizon(today: string, f?: ControlOutlook | null) {
     f.rate > 1
   )
     return [];
+  if (f.selection) return f.selection.points;
   const date = new Date(today.slice(0, 7) + '-01T00:00:00Z');
   const { trend } = costModel(f);
   const forecast = (delta: number, n: number) =>
@@ -277,7 +278,7 @@ export function cycle(b: ControlBoard, docs: ControlDocument[]): ControlCycle {
     memory,
     paths,
     quality,
-    ...costModel(b.report.extra?.forecast),
+    ...(b.report.extra?.forecast?.selection ? {trend:0,error:null} : costModel(b.report.extra?.forecast)),
     horizon: horizon(b.today, b.report.extra?.forecast),
   };
 }

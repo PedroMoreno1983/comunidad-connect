@@ -7,7 +7,12 @@ const labels = {
   dismissed: 'Descartado',
   closed: 'Cerrado',
 };
-export function ControlCyclePanel({ data, previous, date }: CycleProps) {
+export function ControlCyclePanel({
+  data,
+  previous,
+  date,
+  selection,
+}: CycleProps) {
   const { quality: q, memory, paths, horizon, trend, error } = data;
   const last = horizon.at(-1);
   const s = q.score;
@@ -55,7 +60,8 @@ export function ControlCyclePanel({ data, previous, date }: CycleProps) {
           Resultados anteriores · Casos {q.reviewed} · Reaperturas {q.reopened}
         </summary>
         <p>
-          Cerrados {q.closed} · Descartados {q.discarded} · Cierres documentales por revisar {q.unconfirmed}
+          Cerrados {q.closed} · Descartados {q.discarded} · Cierres documentales
+          por revisar {q.unconfirmed}
         </p>
         {memory.map((x) => (
           <div className="border-t py-2 break-words" key={x.id}>
@@ -85,9 +91,12 @@ export function ControlCyclePanel({ data, previous, date }: CycleProps) {
               varían el impago en diez puntos porcentuales.
             </p>
             <div className="my-2 grid gap-2 lg:grid-cols-3">
-              {horizon.map((m) => (
+              {horizon.map((m, i) => (
                 <div className="rounded-lg border p-3" key={m.month}>
                   <strong>{m.month}</strong>
+                  {selection && (
+                    <p className="font-medium">{selection.points[i].model}</p>
+                  )}
                   <p>Base {money(m.base)}</p>
                   <p>Mejor cobranza {money(m.better)}</p>
                   <p>Estrés {money(m.stress)}</p>
@@ -107,15 +116,45 @@ export function ControlCyclePanel({ data, previous, date }: CycleProps) {
                   ? 'Revisa la liquidez ante el escenario de estrés.'
                   : 'El escenario base cubre los egresos estimados.'}
             </p>
-            <p className="cc-text-secondary">
-              {error === null
-                ? 'Confianza baja. Se usan promedios hasta tener cuatro meses consecutivos con desglose.'
-                : 'Variación mensual aplicada a los egresos ' +
-                  money(trend) +
-                  ' · error absoluto medio retrospectivo de egresos ' +
-                  money(error) +
-                  '.'}
-            </p>
+            {selection ? (
+              <details className="mt-2">
+                <summary className="cursor-pointer font-medium">
+                  Selección automática · {selection.months} meses de historial
+                </summary>
+                <p>
+                  Se compara el error absoluto medio del flujo acumulado con el
+                  promedio simple de hasta seis meses. Menor es mejor.
+                </p>
+                {selection.points.map((p) => (
+                  <p key={p.month}>
+                    {p.month} · {p.folds} comparaciones ·{' '}
+                    {p.mae === null || p.reference === null
+                      ? 'Sin validación suficiente'
+                      : 'Modelo ' +
+                        money(p.mae) +
+                        ' · Promedio simple ' +
+                        money(p.reference)}
+                  </p>
+                ))}
+                <p>
+                  {!selection.contiguous
+                    ? 'Historial discontinuo o desactualizado. Se usa el promedio simple.'
+                    : 'Para cambiar se exigen tres comparaciones, dos victorias y más de 5 % de reducción del error.'}{' '}
+                  Los saldos históricos reflejan los pagos registrados hasta
+                  hoy. El error de selección no garantiza resultados futuros.
+                </p>
+              </details>
+            ) : (
+              <p className="cc-text-secondary">
+                {error === null
+                  ? 'Confianza baja. Se usan promedios hasta tener cuatro meses consecutivos con desglose.'
+                  : 'Variación mensual aplicada a los egresos ' +
+                    money(trend) +
+                    ' · error absoluto medio retrospectivo de egresos ' +
+                    money(error) +
+                    '.'}
+              </p>
+            )}
           </>
         ) : (
           <p>Se necesitan dos períodos vencidos con facturación y egresos.</p>
@@ -124,14 +163,17 @@ export function ControlCyclePanel({ data, previous, date }: CycleProps) {
       <div>
         <h4 className="font-semibold">Calidad de la revisión</h4>
         <p>
-          Totales comprobados {q.verified} de {q.expenses} · Alertas documentales {q.flags} · Egresos sin comprobar {q.gaps}.
+          Totales comprobados {q.verified} de {q.expenses} · Alertas
+          documentales {q.flags} · Egresos sin comprobar {q.gaps}.
         </p>
         <p>
-          Acuerdos sin acción o responsable {q.missingActions} · Plazos vencidos {q.overdue} · Cierres preparados {q.ready}.
+          Acuerdos sin acción o responsable {q.missingActions} · Plazos vencidos{' '}
+          {q.overdue} · Cierres preparados {q.ready}.
         </p>
         {s ? (
           <p>
-            Contraste de alertas de respaldo con los egresos · Aciertos {s.hits} · Omisiones {s.missed} · Alertas sin correspondencia {s.extra}.{' '}
+            Contraste de alertas de respaldo con los egresos · Aciertos {s.hits}{' '}
+            · Omisiones {s.missed} · Alertas sin correspondencia {s.extra}.{' '}
             {s.hits + s.extra
               ? 'Precisión ' +
                 Math.round((100 * s.hits) / (s.hits + s.extra)) +
@@ -146,8 +188,9 @@ export function ControlCyclePanel({ data, previous, date }: CycleProps) {
         )}
         {previous && date && (
           <p>
-            Último control automático · {date} · Totales comprobados {previous.verified} de{' '}
-            {previous.expenses} · Acuerdos incompletos {previous.missingActions}.
+            Último control automático · {date} · Totales comprobados{' '}
+            {previous.verified} de {previous.expenses} · Acuerdos incompletos{' '}
+            {previous.missingActions}.
           </p>
         )}
       </div>

@@ -204,7 +204,7 @@ export default function ControlPanel() {
             autoriza gastos. La administración queda a cargo de cada
             seguimiento.
           </p>
-          {a?.cycle && <ControlCyclePanel data={a.cycle} previous={b.run?.checks.quality} date={b.run && dateTime(b.run.finished)} />}
+          {a?.cycle && <ControlCyclePanel data={a.cycle} selection={a.forecast?.selection} previous={b.run?.checks.quality} date={b.run && dateTime(b.run.finished)} />}
           {extra && checks && (
             <div className="my-4 rounded-xl border p-4 text-sm">
               <h3 className="font-semibold">Supervisión diaria</h3>
@@ -251,7 +251,7 @@ export default function ControlPanel() {
                     {f ? (
                       <>
                         <p>
-                          Base de {f.months} períodos · {f.period} ·{' '}
+                          {f.selection ? 'Referencia de deuda de' : 'Base de'} {f.months} períodos · {f.period} ·{' '}
                           {f.months < 4
                             ? 'Confianza baja'
                             : 'Estimación orientativa'}
@@ -278,7 +278,7 @@ export default function ControlPanel() {
                           ))}
                         </div>
                         <p className="text-xs">
-                          Promedios de hasta seis períodos vencidos con egresos.
+                          {f.selection ? 'Estimación por modelo · '+f.selection.points[0].model+'.' : 'Promedios de hasta seis períodos vencidos con egresos.'}
                           Impago según saldos actuales, con variaciones de diez
                           puntos. Excluye caja inicial y reservas.
                         </p>

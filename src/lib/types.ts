@@ -29,7 +29,8 @@ export type ControlSupplier={name:string;expenses:string[];contracts:string[];of
 export type ControlExtra={score?:ReceiptScore;forecast?:ControlOutlook|null;suppliers:ControlSupplier[];bank:number;sample:number;matched:number;contracts:number;insights:Record<string,ControlInsight>;semantic:boolean}
 export type ControlRun={finished:string;origin:string;checks:{quality?:CycleQuality;overdue:number;dueSoon:number;ready:number;expired:number;issues:number}}
 
-export type ControlOutlook={series?:{month:string;cost:number;bill:number;debt:number}[];months:number;period:string;cost:number;bill:number;arrears:number;rate:number;scenarios:{name:string;percent:number;unpaid:number;net:number}[]}
+export type FlowPoint={month:string;base:number;better:number;stress:number;model:string;folds:number;mae:number|null;reference:number|null}
+export type ControlOutlook={selection?:{months:number;contiguous:boolean;points:FlowPoint[]};series?:{month:string;cost:number;bill:number;debt:number}[];months:number;period:string;cost:number;bill:number;arrears:number;rate:number;scenarios:{name:string;percent:number;unpaid:number;net:number}[]}
 export type ControlOverview={name:string;day:string;issues:number;overdue:number;gap:number|null;pending:boolean}
 export type ControlAttempt={origin:string;started:string;outcome:string;step:number}
 export type ControlDocument={kind:string;reference:string;digest:string;content:string}
@@ -39,4 +40,4 @@ export type ReceiptScore={hits:number;missed:number;extra:number}
 export type CycleQuality={gaps:number;flags:number;missingActions:number;unconfirmed:number;overdue:number;reopened:number;closed:number;discarded:number;ready:number;reviewed:number;expenses:number;verified:number;score?:ReceiptScore}
 export type ControlPath={id:string;detail:string;due:string|null;draft:ControlEvidence|null;next:string;returns:number}
 export type ControlCycle={memory:{id:string;title:string;returns:number;state:ControlEvent['state'];check:string;date:string;steps:number}[];paths:ControlPath[];quality:CycleQuality;trend:number;error:number|null;horizon:{month:string;base:number;better:number;stress:number}[]}
-export type CycleProps={data:ControlCycle;previous?:CycleQuality;date?:string}
+export type CycleProps={selection?:ControlOutlook['selection'];data:ControlCycle;previous?:CycleQuality;date?:string}
