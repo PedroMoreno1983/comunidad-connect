@@ -395,7 +395,7 @@ export function Sidebar({ role: propRole, activeHref: propActiveHref, user: prop
                   !allVisibleHrefs.some((h) => h !== n.href && h.length > n.href.length && (h === activeHref || activeHref.startsWith(`${h}/`)))
                 );
                 const Icon = n.icon;
-                const isPremium = "premium" in n && n.premium;
+                const isPremium = "premium" in n && n.premium === true;
                 return (
                   <Link
                     key={n.href}
