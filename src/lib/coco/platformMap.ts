@@ -205,6 +205,10 @@ export const PLATFORM_SCREENS: readonly PlatformScreen[] = [
     { route: '/agent-center', title: 'Agent Center', module: 'IA operativa', roles: ['admin'],
         does: 'CoCo propone acciones (p. ej. el cobro de una unidad puntual) y tú apruebas; trazabilidad.',
         keywords: ['agent center', 'agente', 'automatizar', 'cobro puntual', 'cobrar a una unidad'] },
+    { route: '/admin/laboratorio-lider', title: 'Laboratorio Líder', module: 'Supermercado', roles: ['admin'],
+        does: 'Es un espacio experimental exclusivo de administración para probar la búsqueda de productos y la carga del carro de Líder. También permite revisar métricas de carros asistidos de la comunidad.',
+        steps: ['Elige PC, Android o iPhone y abre el enlace o escanea el QR', 'Empieza con el carro vacío y comprueba los productos y cantidades sin finalizar la compra', 'Si Líder pide verificación, registra el bloqueo'],
+        keywords: ['laboratorio lider', 'laboratio lider', 'lab lider', 'laboratorio de lider'] },
     { route: '/admin/finanzas', title: 'Control Finanzas', module: 'Finanzas', roles: ['admin'],
         does: 'Recorrido del mes, del gasto común al cierre, y accesos a cada pantalla financiera.',
         keywords: ['finanzas', 'cobranza', 'morosidad', 'estado financiero'] },
@@ -459,4 +463,13 @@ export function platformGuide(query: string, role: string | null | undefined, cu
             ? {nota: 'Pregunta si se refiere a la cartola de salud o a la de gastos comunes antes de abrir una pantalla.'} : {}),
         ...(matches.length === 0 ? { nota: 'No hay una pantalla para eso en el perfil de esta persona. Dilo con honestidad y ofrece la más cercana o pedirle a Administración.' } : {}),
     };
+}
+
+export function liderLabHelp(message: string, role: string) {
+    if (role !== 'admin' || !/\b(?:laboratorio|laboratio|lab)\s+(?:de\s+)?lider\b/.test(normalize(message))) return;
+    const screen = findScreen('/admin/laboratorio-lider');
+    if (!screen) return;
+    const reply = 'El Laboratorio Líder es un espacio experimental exclusivo de administración para probar la búsqueda de productos y la carga del carro de Líder. También puedes revisar métricas de carros asistidos de tu comunidad.\n\n'
+        + screen.steps?.join('. ') + '. Buscar productos no los agrega al carro y la carga automática no está garantizada.\n\n[Abrir Laboratorio Líder](' + screen.route + ')';
+    return { reply, navigate: screen.route };
 }

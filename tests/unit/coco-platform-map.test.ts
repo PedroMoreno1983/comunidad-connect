@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+    liderLabHelp,
     PLATFORM_SCREENS,
     buildPlatformContext,
     findScreen,
@@ -91,4 +92,17 @@ describe('herramienta get_platform_guide', () => {
         expect(result.resultados[0]?.ruta).toBe('/amenities');
         expect(result.resultados[0]?.pasos.length).toBeGreaterThan(0);
     });
+});
+
+it('explains the Lider lab only to administrators', () => {
+    for (const question of ['¿Qué es el Laboratorio Líder?', 'laboratio lider', 'abre el lab de lider']) {
+        const answer = liderLabHelp(question, 'admin');
+        expect(answer?.navigate).toBe('/admin/laboratorio-lider');
+        expect(answer?.reply).toContain('sin finalizar la compra');
+        for (const role of ['resident','concierge','committee']) {
+            expect(liderLabHelp(question, role)).toBeUndefined();
+            expect(routes(searchPlatformMap(question,role))).not.toContain('/admin/laboratorio-lider');
+        }
+    }
+    expect(liderLabHelp('comprar leche en Líder','admin')).toBeUndefined();
 });

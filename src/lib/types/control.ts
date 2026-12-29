@@ -9,14 +9,14 @@ export type ControlInsight={action:string;owner:string;count:number;method:strin
 export type ControlSupplier={name:string;expenses:string[];contracts:string[];offers:string[];total:number}
 export type CollectionInput={
  at:string;
- bills:{id:string;month:string;amount:number;due_date:string;created_at:string;paid_at:string|null;status:string}[];
+ bills:{id:string;unit_id?:string|null;month:string;amount:number;due_date:string;created_at:string;paid_at:string|null;status:string}[];
  payments:{expense_id:string|null;amount:number;paid_at:string;created_at:string}[];
  reports:{expense_id:string;amount?:number;status:string;created_at:string;reviewed_at:string|null}[];
  bank:{amount:number;txn_date:string;status:string}[];
 };
 export type CollectionSignal={state:'empty'|'incomplete'|'unavailable'}|{
  state:'watch'|'covered'|'reconcile'|'rise'|'lag'|'limited'|'normal';due:string;asOf:string;lead:number;replay:boolean;
-assessment?:{smallGap?:boolean;level:'watch'|'unknown'|'low'|'medium'|'high';reconcile:boolean;scope:'covered'|'none'|'isolated'|'limited'|'broad';partial:boolean;rise:boolean;persistent:boolean;unusualPartial:boolean;spread:number|null};
+assessment?:{unitDelay?:boolean;earlySilence?:boolean;smallGap?:boolean;level:'watch'|'unknown'|'low'|'medium'|'high';reconcile:boolean;scope:'covered'|'none'|'isolated'|'limited'|'broad';partial:boolean;rise:boolean;persistent:boolean;unusualPartial:boolean;spread:number|null};
  comparisons:number;percent:number;typical:number|null;change:number|null;outstanding:number;
 };
 export type ControlExtra={collection?:CollectionSignal;score?:ReceiptScore;forecast?:ControlOutlook|null;suppliers:ControlSupplier[];bank:number;sample:number;matched:number;contracts:number;insights:Record<string,ControlInsight>;semantic:boolean}

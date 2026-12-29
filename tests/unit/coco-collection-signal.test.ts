@@ -358,6 +358,12 @@ it('watches a silent ledger and escalates on the eve unless payments start', () 
   const x = fixture();
   for (const b of x.bills.slice(0, 16))
     b.paid_at = b.paid_at!.replace('-04T', '-01T');
+  x.at = '2026-12-02T18:00:00Z';
+  expect(signal(x)).toMatchObject({
+    state: 'lag',
+    assessment: { level: 'high', earlySilence: true },
+  });
+  x.bills[0].paid_at = '2026-08-04T14:00:00Z';
   x.at = '2026-12-03T18:00:00Z';
   expect(signal(x)).toMatchObject({
     state: 'watch',
@@ -393,5 +399,31 @@ it('counts a small outstanding charge despite one atypical prior period', () => 
   x.bills[4].paid_at = null;
   expect(signal(x)).toMatchObject({
     assessment: { smallGap: false, level: 'low' },
+  });
+});
+
+it('compares repeated unit payments privately and ignores ambiguous history', () => {
+  const x = fixture();
+  x.bills.forEach((b, i) => {
+    b.unit_id = 'private-unit-' + (i % 4);
+    if (i < 16 && i % 4 === 3) b.paid_at = b.paid_at!.replace('-04T', '-01T');
+    if (i < 16 && i % 4 === 0) b.paid_at = null;
+  });
+  for (const b of x.bills.slice(-4, -1))
+    Object.assign(b, { status: 'paid', paid_at: x.at });
+  const result = signal(x);
+  expect(result).toMatchObject({
+    assessment: { level: 'medium', unitDelay: true, smallGap: false },
+  });
+  expect(JSON.stringify(result)).not.toContain('private-unit-');
+  x.bank.push({ status: 'pending', txn_date: '2026-12-04', amount: 100000 });
+  expect(signal(x)).toMatchObject({
+    state: 'reconcile',
+    assessment: { unitDelay: false },
+  });
+  x.bank = [];
+  x.bills[0].unit_id = x.bills[3].unit_id;
+  expect(signal(x)).toMatchObject({
+    assessment: { unitDelay: false, level: 'low' },
   });
 });

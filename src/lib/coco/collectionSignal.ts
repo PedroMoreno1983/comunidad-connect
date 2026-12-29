@@ -77,6 +77,9 @@ export function collectionSignal(input: CollectionInput): CollectionSignal {
   function metrics(rows: typeof bills, cut: string) {
     const amounts =
       rows === target ? pendingAt(cut) : new Map<string, number>();
+    const paidUnits = new Set<string>();
+    const openUnits = new Set<string>();
+    const seen = new Set<string>();
     let partial = 0,
       openCount = 0,
       disputed = 0;
@@ -95,6 +98,16 @@ export function collectionSignal(input: CollectionInput): CollectionSignal {
         ? b.amount
         : Math.max(0, Math.min(b.amount, paid));
       received += applied;
+      if (b.unit_id) {
+        // Ambiguous multiple charges cannot establish a per-unit cadence.
+        if (seen.has(b.unit_id)) {
+          paidUnits.delete(b.unit_id);
+          openUnits.delete(b.unit_id);
+        } else {
+          seen.add(b.unit_id);
+          (applied < b.amount ? openUnits : paidUnits).add(b.unit_id);
+        }
+      }
       if (applied < b.amount) {
         openCount++;
         if (amounts.has(b.id))
@@ -106,6 +119,8 @@ export function collectionSignal(input: CollectionInput): CollectionSignal {
       total,
       rate: received / total,
       received,
+      paidUnits,
+      openUnits,
       pending: amounts.size > 0,
       partial,
       openCount,
@@ -195,8 +210,9 @@ export function collectionSignal(input: CollectionInput): CollectionSignal {
     unexplained >= Math.max(current.pending ? 0.25 : 0.15, 2 * spread) - 1e-9;
   const strong = unexplained >= Math.max(0.35, 3 * spread) - 1e-9;
   const slower =
-    unusualPace && (persistent || (!current.pending && (rise || lead <= 2)));
-  const high = strong && (persistent || rise || lead <= 2) && !needsCheck;
+    unusualPace &&
+    (persistent || (!current.pending && lead <= 1 && current.rate < 0.6));
+  const high = strong && (persistent || lead <= 2) && !needsCheck;
   const isolated =
     lead <= 3 &&
     current.openCount === 1 &&
@@ -206,6 +222,7 @@ export function collectionSignal(input: CollectionInput): CollectionSignal {
 
   // A single missing charge can be invisible in the rounded percentage.
   // Require an unusual count at two cuts or a normally clear ledger.
+  const usualOpen = past ? median(prior.map((x) => x.openCount)) : 0;
   const smallGap =
     lead === 1 &&
     open &&
@@ -218,9 +235,30 @@ export function collectionSignal(input: CollectionInput): CollectionSignal {
       (!!past &&
         !past.pending &&
         history.filter((x) => x.openCount < current.openCount).length >=
-          history.length * 0.75 &&
-        past.openCount > median(prior.map((x) => x.openCount))));
-  const medium = slower || unusualPartial || isolated || smallGap;
+          history.length * 0.6 &&
+        (past.openCount > usualOpen ||
+          (past.openCount === usualOpen &&
+            past.rate + 0.01 < median(prior.map((x) => x.rate))))));
+  // Only signal the aggregate. Require two days of grace beyond a stable
+  // payment window, with enough paid peers to rule out a batch delay.
+  const unitDelay =
+    lead >= 1 &&
+    lead <= 3 &&
+    !needsCheck &&
+    typical !== null &&
+    current.rate >= 0.6 &&
+    current.openUnits.size > 0 &&
+    current.openCount <= Math.ceil(target.length / 4) &&
+    (() => {
+      const earlier = calendar(lead + 2);
+      return (
+        earlier.length >= 3 &&
+        [...current.openUnits].some((id) =>
+          earlier.every((period) => period.paidUnits.has(id)),
+        )
+      );
+    })();
+  const medium = slower || unusualPartial || isolated || smallGap || unitDelay;
   // A community-wide absence of postings may reflect batch processing.
   // Defer only while ambiguous, never beyond the due date.
   const resuming =
@@ -230,11 +268,20 @@ export function collectionSignal(input: CollectionInput): CollectionSignal {
     !past.pending &&
     median(prior.map((x) => x.rate)) >= 0.4 &&
     current.partial === 0 &&
-    target.length - current.openCount >= (target.length <= 6 ? 1 : 2);
+    current.received > 0;
+  const earlySilence =
+    current.received === 0 &&
+    !needsCheck &&
+    lead > 1 &&
+    lead <= 3 &&
+    persistent &&
+    typical !== null &&
+    typical >= 0.95 &&
+    rates.every((x) => x >= 0.8);
   const watch =
     !needsCheck &&
     (high || medium) &&
-    ((current.received === 0 && lead > 1) || resuming);
+    ((current.received === 0 && lead > 1 && !earlySilence) || resuming);
 
   const level = !open
     ? 'low'
@@ -276,6 +323,8 @@ export function collectionSignal(input: CollectionInput): CollectionSignal {
     assessment: {
       level,
       smallGap,
+      unitDelay,
+      earlySilence,
       reconcile: needsCheck,
       scope,
       partial: current.partial > 0,
@@ -341,8 +390,14 @@ export function describeCollection(s: CollectionSignal) {
               ? 'Sin registros de pago. Revisa posibles demoras de registro y vuelve a evaluar en la víspera.'
               : 'Se registraron los primeros pagos desde el corte anterior. Revisa el próximo corte.'
           : a.scope === 'none' && s.lead === 1
-            ? 'Sin pagos registrados en la víspera.'
+            ? 'Sin pagos registrados en la víspera. Comprueba si hubo demoras de registro.'
             : '',
+        a.earlySilence
+          ? 'Sin pagos registrados en dos cortes. La cobertura habitual a esta altura era casi completa.'
+          : '',
+        a.unitDelay
+          ? 'Hay cargos abiertos al menos dos días después del ritmo habitual de pago de su unidad.'
+          : '',
         a.smallGap && a.level === 'medium'
           ? 'Hay más cargos abiertos de lo habitual cerca del vencimiento.'
           : '',
