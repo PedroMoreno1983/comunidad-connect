@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Copy, MessageCircle } from "lucide-react";
+import { ChevronDown, Copy, MessageCircle, UserPlus } from "lucide-react";
 import { NeighborInviteService } from "@/lib/api";
 import type { InviteNeighborsButtonProps, NeighborInviteShare } from "@/lib/types";
 
@@ -22,7 +22,7 @@ export function InviteNeighborsButton({ variant = "primary" }: InviteNeighborsBu
 
     if (!invite) return null;
     const primary = variant === "primary";
-    return (
+    const actions = (
         <div className="flex flex-wrap items-center gap-2">
             <a href={invite.whatsappUrl} target="_blank" rel="noreferrer"
                 className="inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold"
@@ -35,5 +35,20 @@ export function InviteNeighborsButton({ variant = "primary" }: InviteNeighborsBu
                 <Copy className="h-3.5 w-3.5" /> {copied ? "Enlace copiado" : "Copiar enlace"}
             </button>
         </div>
+    );
+    if (primary) return actions;
+
+    return (
+        <details className="group mt-1 text-sm cc-text-secondary">
+            <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 rounded-lg px-2 font-medium hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current [&::-webkit-details-marker]:hidden">
+                <UserPlus size={16} aria-hidden />
+                Invitar vecinos
+                <ChevronDown size={16} aria-hidden className="group-open:rotate-180" />
+            </summary>
+            <div className="grid gap-2 px-2 pb-3 [&_a]:min-h-11 [&_button]:min-h-11">
+                <p>La administración confirmará que tus vecinos viven aquí.</p>
+                {actions}
+            </div>
+        </details>
     );
 }

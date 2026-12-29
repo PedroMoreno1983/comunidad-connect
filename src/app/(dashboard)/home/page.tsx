@@ -1,5 +1,6 @@
 ﻿"use client";
 import {CoCoFocus} from "@/components/home/CoCoFocus";
+import { InviteNeighborsButton } from "@/components/neighbor/InviteNeighborsButton";
 import {residentPriorities} from "@/lib/home/priorities";
 
 import { useState, useEffect } from "react";
@@ -83,6 +84,7 @@ export default function HomePage() {
         const name = user.name || "";
         return (
             <ErrorBoundary name="Inicio modo vecino">
+                {pendingValidation && <InviteNeighborsButton variant="secondary" />}
                 <NeighborHome
                     firstName={name ? name.split(" ")[0] : "vecino"}
                     buildingName={user.communityName || "tu comunidad"}
@@ -93,9 +95,18 @@ export default function HomePage() {
         );
     }
 
-    if (summaryStatus !== 'ready') {
-        return <CoCoFocus role="resident" items={[]} status={summaryStatus} retry={()=>refresh(n=>n+1)}/>;
-    }
+    const focus = (
+        <>
+            <CoCoFocus
+                role="resident"
+                status={summaryStatus === "ready" && user.unitId && !nextUp ? "error" : summaryStatus}
+                items={residentPriorities(nextUp, todayInChile())}
+                retry={() => refresh(n => n + 1)}
+            />
+            {summaryStatus !== "loading" && <InviteNeighborsButton variant="secondary" />}
+        </>
+    );
+    if (summaryStatus !== "ready") return focus;
 
     const firstName = user.name ? user.name.split(" ")[0] : "vecino";
     const initials = user.name
@@ -179,7 +190,7 @@ export default function HomePage() {
                     </div>
                 </section>
 
-                <CoCoFocus role="resident" status={user.unitId&&!nextUp?"error":"ready"} items={residentPriorities(nextUp,todayInChile())} retry={()=>refresh(n=>n+1)}/>
+                {focus}
                 {/* Lo próximo a la vista */}
                 {user.unitId && nextUp && (
                     <ErrorBoundary name="Lo próximo a la vista">
