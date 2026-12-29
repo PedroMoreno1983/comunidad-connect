@@ -32,6 +32,7 @@ export const PLATFORM_SCREENS: readonly PlatformScreen[] = [
     // ── Acceso ───────────────────────────────────────────────────────────────
     { route: '/login', title: 'Iniciar sesión', module: 'Acceso', roles: ['public'],
         does: 'Entrar con correo y contraseña o con una passkey registrada; recuperar la clave.',
+        steps: ['Ingresa con tu correo o una passkey registrada', 'Si olvidaste tu clave, elige recuperar acceso'],
         keywords: ['login', 'entrar', 'iniciar sesion', 'contrasena', 'clave', 'olvide', 'face id', 'huella', 'passkey'] },
     { route: '/forgot-password', title: 'Recuperar acceso', module: 'Acceso', roles: ['public'],
         does: 'Pedir al correo un código y el enlace a la página para ingresarlo.',
@@ -51,20 +52,25 @@ export const PLATFORM_SCREENS: readonly PlatformScreen[] = [
         keywords: ['registro', 'registrarme', 'crear cuenta', 'codigo de invitacion', 'invitacion'] },
     { route: '/support', title: 'Soporte', module: 'Acceso', roles: ['public', 'resident', 'admin', 'concierge'],
         does: 'Contacto directo con soporte de Convive (correo y WhatsApp).',
+        steps: ['Elige el canal de soporte', 'Revisa tu consulta antes de compartirla'],
         keywords: ['soporte', 'ayuda tecnica', 'contacto', 'error', 'falla de la app'] },
     { route: '/privacy', title: 'Política de privacidad', module: 'Acceso', roles: ['public', 'resident', 'admin', 'concierge'],
         does: 'Qué datos trata Convive y CoCo, con qué finalidad y cómo ejercer tus derechos.',
+        steps: ['Busca el tipo de dato que te interesa', 'Revisa los canales para ejercer tus derechos'],
         keywords: ['privacidad', 'politica', 'datos personales', 'ley 21719'] },
 
     // ── Inicio y comunidad ──────────────────────────────────────────────────
     { route: '/home', title: 'Inicio', module: 'Inicio', roles: ['resident'],
         does: 'Resumen del residente: lo que debe, reservas, encomiendas y accesos rápidos.',
+        steps: ['Revisa las prioridades de tu unidad', 'Abre el pendiente o consulta a CoCo'],
         keywords: ['inicio', 'dashboard', 'resumen', 'portada'] },
     { route: '/admin', title: 'Panel de administración', module: 'Inicio', roles: ['admin'],
         does: 'Resumen del edificio: residentes activos, cobranza del periodo y solicitudes abiertas.',
+        steps: ['Revisa las prioridades del edificio', 'Abre el módulo correspondiente o revisa las propuestas de CoCo'],
         keywords: ['inicio', 'panel', 'dashboard', 'resumen del edificio'] },
     { route: '/notifications', title: 'Notificaciones', module: 'Comunidad', roles: ['resident', 'admin'],
         does: 'Bandeja con todos tus avisos y alertas.',
+        steps: ['Localiza el aviso por fecha', 'Abre el aviso para leer el detalle'],
         keywords: ['notificaciones', 'alertas', 'bandeja', 'avisos recibidos'] },
     { route: '/feed', title: 'Comunicaciones', module: 'Comunidad', roles: ['resident'],
         does: 'Avisos oficiales de Administración y publicaciones de la comunidad, con filtros.',
@@ -80,10 +86,12 @@ export const PLATFORM_SCREENS: readonly PlatformScreen[] = [
         keywords: ['muro', 'social', 'publicar', 'post', 'vecinos', 'foto'] },
     { route: '/directorio', title: 'Directorio', module: 'Comunidad', roles: ['resident', 'admin', 'concierge'],
         does: 'Buscar vecinos, unidades y contactos que la comunidad comparte.',
+        steps: ['Busca el nombre o la unidad', 'Consulta solo los datos compartidos'],
         keywords: ['directorio', 'buscar vecino', 'contacto', 'telefono', 'unidad'] },
     { route: '/chat', title: 'CoCo pantalla completa', module: 'CoCo', roles: ['resident', 'admin', 'concierge'],
-        does: 'Conversación con CoCo a pantalla completa (lo mismo que el botón CoCo).',
-        keywords: ['coco', 'chat', 'asistente', 'ia'] },
+        does: 'Pregunta a CoCo por texto o graba una nota con el micrófono del chat. Revisa la transcripción antes de continuar.',
+        steps: ['Elige una conversación o inicia otra', 'Pregunta por texto o nota de voz', 'Revisa las propuestas antes de confirmar'],
+        keywords: ['preguntar a coco', 'nota de voz', 'coco', 'chat', 'asistente', 'ia'] },
     { route: '/profile', title: 'Mi perfil y privacidad', module: 'Ajustes', roles: ['resident', 'admin', 'concierge'],
         does: 'Datos personales, unidad, teléfono, avisos por WhatsApp, foto y privacidad.',
         steps: ['Abre Mi perfil (menú Ajustes)', 'Edita nombre, teléfono o foto', 'Activa o desactiva Notificaciones WhatsApp', 'Guarda'],
@@ -96,6 +104,7 @@ export const PLATFORM_SCREENS: readonly PlatformScreen[] = [
         keywords: ['gasto comun', 'gastos comunes', 'pagar', 'pago', 'cuanto debo', 'cartola', 'haulmer', 'comprobante', 'convenio', 'cuotas', 'boleta'] },
     { route: '/expenses/solidaridad', title: 'Apoyo mutuo', module: 'Convivencia', roles: ['resident'],
         does: 'Fondo solidario: conocerlo, postular de forma confidencial y sumarse a tareas vecinales.',
+        steps: ['Revisa las opciones de apoyo', 'Elige entre solicitar apoyo o colaborar'],
         keywords: ['fondo solidario', 'apoyo mutuo', 'solidaridad', 'ayuda economica', 'cesantia'] },
     { route: '/expenses/committee-review', title: 'Revisión del comité', module: 'Finanzas', roles: ['committee'],
         does: 'El comité aprueba o rechaza cobros y convenios que Administración le asigna.',
@@ -103,12 +112,15 @@ export const PLATFORM_SCREENS: readonly PlatformScreen[] = [
         keywords: ['comite', 'revision', 'aprobar', 'apruebo', 'aprobar convenio', 'revisar'] },
     { route: '/expenses/committee-digest', title: 'Resumen semanal del comité', module: 'Finanzas', roles: ['committee'],
         does: 'Resumen semanal de la gestión financiera para el comité.',
+        steps: ['Comprueba que tu designación esté vigente', 'Consulta el resumen de la semana'],
         keywords: ['comite', 'resumen semanal', 'informe semanal'] },
     { route: '/resident/consumo', title: 'Mi Consumo de Agua', module: 'Agua', roles: ['resident'],
         does: 'Lecturas y consumo de agua de tu unidad por mes.',
+        steps: ['Ubica el mes', 'Compara las lecturas y el consumo de tu unidad'],
         keywords: ['agua', 'consumo', 'lectura', 'medidor', 'boleta de agua'] },
-    { route: '/resident/servicios', title: 'Cuentas', module: 'Hogar', roles: ['resident'],
+    { route: '/resident/servicios', title: 'Cuentas', module: 'Hogar', roles: ['resident', 'admin'],
         does: 'Guarda cuentas de luz, agua, gas, internet, TAG y celular. Lee el vencimiento de la boleta y paga en el portal de la empresa.',
+        steps: ['Agrega la cuenta del servicio', 'Revisa el vencimiento de la boleta', 'Verifica el monto en el portal de la empresa'],
         keywords: ['luz', 'agua', 'gas', 'internet', 'autopista', 'tag', 'celular', 'cuenta de la luz', 'pagar luz', 'enel', 'cge', 'aguas andinas', 'metrogas', 'numero de cliente', 'vencimiento'] },
     { route: '/resident/ahorro', title: 'Mi ahorro familiar', module: 'Hogar', roles: ['resident'],
         does: 'Revisa el balance mensual de tus compras y configura comparaciones semanales en este dispositivo.',
@@ -120,9 +132,11 @@ export const PLATFORM_SCREENS: readonly PlatformScreen[] = [
         keywords: ['salud', 'planes de salud', 'isapre', 'fonasa', 'plan de salud', 'seguro complementario', 'seguro de salud', 'ges', 'caec', 'cargas', '7%', 'cambiarme de isapre', 'banmedica', 'colmena', 'consalud', 'cruz blanca', 'vida tres', 'nueva masvida', 'esencial'] },
     { route: '/embarcaciones', title: 'Embarcaciones', module: 'Hogar', roles: ['resident', 'admin'],
         does: 'Registro de lanchas, botes, kayaks y motos de agua por casa, en comunidades junto a un lago.',
+        steps: ['Verifica que tu comunidad tenga habilitado el módulo', 'Revisa las embarcaciones asociadas a tu unidad'],
         keywords: ['embarcacion', 'lancha', 'bote', 'kayak', 'moto de agua', 'muelle', 'matricula', 'lago'] },
     { route: '/resident/packages', title: 'Mis Encomiendas', module: 'Conserjería', roles: ['resident'],
         does: 'Paquetes que Conserjería recibió para tu unidad y si ya se retiraron.',
+        steps: ['Busca la encomienda de tu unidad', 'Comprueba si figura recibida o retirada'],
         keywords: ['encomienda', 'paquete', 'pedido', 'retirar', 'courier'] },
     { route: '/resident/invitations', title: 'Mis Invitaciones', module: 'Accesos', roles: ['resident'],
         does: 'Crear pases QR para visitas, compartirlos y ver la bitácora de ingresos.',
@@ -130,6 +144,7 @@ export const PLATFORM_SCREENS: readonly PlatformScreen[] = [
         keywords: ['invitar', 'invitacion', 'visita', 'qr', 'pase', 'acceso', 'invitado'] },
     { route: '/resident/cases', title: 'Mis Casos CoCo', module: 'Mantención', roles: ['resident'],
         does: 'Seguimiento de reclamos y reportes hechos a CoCo, con su estado.',
+        steps: ['Ubica el reporte o reclamo', 'Revisa su estado y seguimiento'],
         keywords: ['caso', 'reclamo', 'reporte', 'estado de mi reclamo', 'seguimiento'] },
 
     // ── Servicios de la comunidad ───────────────────────────────────────────
@@ -159,22 +174,27 @@ export const PLATFORM_SCREENS: readonly PlatformScreen[] = [
         keywords: ['convivencia', 'ruido', 'vecino', 'mediacion', 'cnv', 'banco de tiempo', 'abasto', 'compra colectiva', 'plaza social', 'huerto', 'reciclaje'] },
     { route: '/services', title: 'Directorio de servicios', module: 'Servicios', roles: ['resident', 'admin'],
         does: 'Proveedores por categoría (gasfitería, electricidad, cerrajería, aseo) y tus solicitudes (?view=requests).',
-        steps: ['Abre Directorio Servicios', 'Elige la categoría', 'Abre el perfil del proveedor y contáctalo'],
+        steps: ['Abre Directorio Servicios', 'Elige una categoría para consultar proveedores o Mis Solicitudes para ver tus pedidos', 'Revisa la ficha o el estado de la solicitud'],
         keywords: ['gasfiter', 'electricista', 'cerrajero', 'aseo', 'proveedor', 'servicio', 'mis solicitudes'] },
     { route: '/services/[category]', title: 'Servicios por categoría', module: 'Servicios', roles: ['resident', 'admin'],
         does: 'Lista de proveedores de una categoría.',
+        steps: ['Revisa la lista de la categoría', 'Abre la ficha del proveedor'],
         keywords: ['categoria', 'gasfiteria', 'electricidad'] },
     { route: '/services/provider/[id]', title: 'Perfil de proveedor', module: 'Servicios', roles: ['resident', 'admin'],
         does: 'Ficha, reseñas y contacto de un proveedor.',
+        steps: ['Consulta la ficha y las reseñas', 'Revisa las opciones de contacto'],
         keywords: ['proveedor', 'resenas', 'contactar proveedor'] },
     { route: '/services/my-requests/personal', title: 'Mis solicitudes personales', module: 'Servicios', roles: ['resident'],
         does: 'Cotizaciones de técnicos que pediste para tu casa. Al aceptar una, el técnico ve tu teléfono para coordinar la visita.',
+        steps: ['Abre tu solicitud', 'Compara las cotizaciones antes de compartir tu teléfono al aceptar'],
         keywords: ['mis solicitudes personales', 'cotizacion tecnico', 'aceptar cotizacion', 'tecnico a domicilio'] },
     { route: '/services/register', title: 'Registrarme como proveedor', module: 'Servicios', roles: ['resident'],
         does: 'Ofrecer tus servicios a la comunidad con un perfil verificable.',
+        steps: ['Completa el perfil de servicio', 'Verifica los datos antes de registrar la oferta'],
         keywords: ['ofrecer servicios', 'ser proveedor', 'registrarme como proveedor'] },
     { route: '/services/provider-dashboard', title: 'Panel proveedor', module: 'Servicios', roles: ['resident'],
         does: 'Solicitudes recibidas y perfil, si eres proveedor.',
+        steps: ['Comprueba que tengas perfil de proveedor', 'Consulta las solicitudes recibidas'],
         keywords: ['panel proveedor', 'solicitudes recibidas'] },
     { route: '/votaciones', title: 'Votaciones', module: 'Gobernanza', roles: ['resident', 'admin'],
         does: 'Residente vota en consultas activas; admin crea votaciones y ve resultados.',
@@ -182,6 +202,7 @@ export const PLATFORM_SCREENS: readonly PlatformScreen[] = [
         keywords: ['votar', 'votacion', 'encuesta', 'consulta', 'crear votacion', 'resultados'] },
     { route: '/votaciones/asambleas', title: 'Asambleas', module: 'Gobernanza', roles: ['resident', 'committee'],
         does: 'Citaciones, asistencia, poderes, votación y actas de asambleas (Ley 21.442).',
+        steps: ['Abre la citación', 'Revisa fecha, asistencia y opciones de participación'],
         keywords: ['asamblea', 'citacion', 'poder', 'acta', 'quorum'] },
 
     // ── Conserjería ─────────────────────────────────────────────────────────
@@ -199,21 +220,24 @@ export const PLATFORM_SCREENS: readonly PlatformScreen[] = [
         keywords: ['encomienda', 'paquete', 'registrar paquete', 'courier', 'entregar paquete'] },
     { route: '/staff/training', title: 'Aula Virtual IA', module: 'Capacitación', roles: ['admin', 'concierge'],
         does: 'Cursos para el equipo; admin crea y publica, conserjería estudia los de su rol.',
+        steps: ['Elige un curso disponible para tu rol', 'Revisa sus contenidos y tu avance'],
         keywords: ['curso', 'capacitacion', 'aula', 'formacion', 'training'] },
 
     // ── Administración ──────────────────────────────────────────────────────
     { route: '/agent-center', title: 'Agent Center', module: 'IA operativa', roles: ['admin'],
-        does: 'CoCo propone acciones (p. ej. el cobro de una unidad puntual) y tú apruebas; trazabilidad.',
-        keywords: ['agent center', 'agente', 'automatizar', 'cobro puntual', 'cobrar a una unidad'] },
+        does: 'Revisa propuestas y señales de recaudación. CoCo prepara. Tú decides.',
+        steps: ['Abre Revisar propuestas', 'Comprueba los antecedentes y el alcance', 'Decide si corresponde aprobar la acción'],
+        keywords: ['revisar propuestas', 'alertas de recaudación', 'señales de recaudación', 'agent center', 'agente', 'automatizar', 'cobro puntual', 'cobrar a una unidad'] },
     { route: '/admin/laboratorio-lider', title: 'Laboratorio Líder', module: 'Supermercado', roles: ['admin'],
         does: 'Espacio experimental de administración para probar la búsqueda de productos y la carga del carro de Líder; también muestra métricas de carros asistidos.',
         steps: ['Elige PC, Android o iPhone y abre el enlace o escanea el QR', 'Empieza con el carro vacío y comprueba los productos y cantidades sin finalizar la compra', 'Si Líder pide verificación, registra el bloqueo'],
         keywords: ['laboratorio lider', 'laboratio lider', 'lab lider', 'laboratorio de lider'] },
     { route: '/admin/finanzas', title: 'Control Finanzas', module: 'Finanzas', roles: ['admin'],
         does: 'Recorrido del mes, del gasto común al cierre, y accesos a cada pantalla financiera.',
+        steps: ['Ubica el período del gasto común', 'Abre la sección de emisión, cobranza o cierre'],
         keywords: ['finanzas', 'cobranza', 'morosidad', 'estado financiero'] },
     { route: '/admin/finanzas/egresos', title: 'Egresos y emisión', module: 'Finanzas', roles: ['admin'],
-        does: 'Cargar egresos y boletas de luz, agua y gas (las lee la IA), ver el prorrateo y emitir el gasto común.',
+        does: 'Carga hasta 10 boletas, facturas o planillas a la vez. Revisa los egresos y el prorrateo antes de emitir el gasto común.',
         steps: ['Carga cada egreso (o copia los del mes anterior)', 'Revisa el prorrateo por unidad', 'Emite con fecha de vencimiento'],
         keywords: ['egreso', 'emitir', 'emision', 'prorrateo', 'gasto comun', 'cobros del mes', 'cuenta de luz', 'boleta de luz', 'boleta de agua', 'boleta de gas', 'servicios basicos', 'conexion de luz y agua'] },
     { route: '/admin/finanzas/cobranza', title: 'Cobranza y pagos', module: 'Finanzas', roles: ['admin'],
@@ -222,27 +246,35 @@ export const PLATFORM_SCREENS: readonly PlatformScreen[] = [
         keywords: ['registrar pago', 'cobranza', 'cartola', 'multa', 'cargo extraordinario', 'interes', 'saldo'] },
     { route: '/admin/finanzas/rendicion', title: 'Rendición y fondo de reserva', module: 'Finanzas', roles: ['admin'],
         does: 'Cierre del periodo: cobrado vs recaudado vs egresos, fondo de reserva y tasas.',
+        steps: ['Revisa el período', 'Contrasta lo cobrado, lo recaudado y los egresos antes del cierre'],
         keywords: ['rendicion', 'cierre', 'fondo de reserva', 'tasa de interes', 'informe mensual'] },
     { route: '/admin/finanzas/presupuesto', title: 'Presupuesto anual', module: 'Finanzas', roles: ['admin'],
         does: 'Presupuesto aprobado en asamblea contra lo gastado.',
+        steps: ['Ubica el año', 'Compara el presupuesto aprobado con el gasto por partida'],
         keywords: ['presupuesto', 'anual'] },
     { route: '/admin/finanzas/conciliacion', title: 'Conciliación bancaria', module: 'Finanzas', roles: ['admin'],
         does: 'Cruzar la cartola del banco con los pagos y detectar depósitos sin imputar.',
+        steps: ['Revisa la cartola bancaria', 'Compara montos y fechas con los pagos', 'Verifica los depósitos sin asignar'],
         keywords: ['conciliacion', 'banco', 'cartola bancaria', 'deposito'] },
     { route: '/admin/finanzas/convenios', title: 'Convenios de pago', module: 'Finanzas', roles: ['admin'],
         does: 'Abrir un convenio de 2 a 36 cuotas por unidad y registrar el pago de cada cuota.',
+        steps: ['Elige la unidad', 'Revisa deuda, cuotas y vencimientos antes de registrar el acuerdo'],
         keywords: ['convenio', 'cuotas', 'repactar'] },
     { route: '/admin/finanzas/remuneraciones', title: 'Remuneraciones', module: 'Finanzas', roles: ['admin'],
         does: 'Personal, liquidación del mes y marcarla pagada.',
+        steps: ['Busca al trabajador y el mes', 'Revisa la liquidación antes de registrar el pago'],
         keywords: ['remuneraciones', 'sueldo', 'liquidacion', 'personal', 'conserje sueldo'] },
     { route: '/admin/finanzas/contabilidad', title: 'Libro diario', module: 'Finanzas', roles: ['admin'],
         does: 'Asientos y saldos por cuenta; asiento manual cuadrado.',
+        steps: ['Consulta los asientos del período', 'Comprueba los saldos y el equilibrio entre debe y haber'],
         keywords: ['contabilidad', 'libro diario', 'asiento'] },
     { route: '/admin/finanzas/certificado', title: 'Certificado', module: 'Finanzas', roles: ['admin'],
         does: 'Certificado imprimible del estado de cuenta de una unidad.',
+        steps: ['Selecciona la unidad', 'Verifica su estado de cuenta antes de imprimir'],
         keywords: ['certificado', 'no adeudar'] },
     { route: '/admin/finanzas/facturacion', title: 'Facturación electrónica', module: 'Finanzas', roles: ['admin'],
         does: 'Datos del emisor y documentos tributarios, en modo pruebas o producción.',
+        steps: ['Revisa los datos del emisor', 'Confirma si el entorno es de prueba o producción antes de emitir'],
         keywords: ['factura', 'boleta electronica', 'sii', 'emisor'] },
     { route: '/admin/finanzas/comite', title: 'Integrantes del comité', module: 'Finanzas', roles: ['admin'],
         does: 'Designar o retirar a los residentes que revisan cobros y convenios.',
@@ -258,21 +290,27 @@ export const PLATFORM_SCREENS: readonly PlatformScreen[] = [
         keywords: ['usuario', 'invitar residente', 'codigo de invitacion', 'acceso', 'dar de alta', 'conserje nuevo', 'codigo admin', 'codigo de administracion', 'nuevo administrador', 'traspasar administracion', 'invitar administrador'] },
     { route: '/admin/onboarding', title: 'Carga masiva', module: 'Copropiedad', roles: ['admin'],
         does: 'Subir planillas o documentos y que CoCo cree unidades y residentes.',
+        steps: ['Prepara la planilla de unidades y residentes', 'Revisa los datos detectados antes de confirmar la carga'],
         keywords: ['carga masiva', 'importar', 'excel', 'planilla', 'subir residentes'] },
     { route: '/admin/asambleas', title: 'Asambleas', module: 'Gobernanza', roles: ['admin'],
         does: 'Crear, citar, conducir y cerrar asambleas (Ley 21.442).',
+        steps: ['Revisa la fecha y la tabla de temas', 'Comprueba la convocatoria antes de citar', 'Al finalizar revisa el acta'],
         keywords: ['asamblea', 'citar', 'convocar', 'acta'] },
     { route: '/admin/consumo', title: 'Control hídrico', module: 'Agua', roles: ['admin'],
         does: 'Lecturas por unidad, cierre mensual y alertas de sobreconsumo.',
+        steps: ['Revisa las lecturas por unidad', 'Comprueba alertas de sobreconsumo antes del cierre mensual'],
         keywords: ['agua', 'lecturas', 'medidores', 'fuga', 'consumo'] },
     { route: '/admin/convivencia', title: 'Gestión de convivencia', module: 'Convivencia', roles: ['admin'],
         does: 'Validar iniciativas y coordinadores, casos escalados, compras comunitarias y apoyo mutuo.',
+        steps: ['Elige la iniciativa o el caso escalado', 'Revisa los antecedentes antes de decidir'],
         keywords: ['convivencia', 'validar iniciativa', 'coordinador', 'mediacion', 'caso escalado', 'fondo solidario'] },
     { route: '/admin/mantenimiento', title: 'Mantenimiento', module: 'Mantención', roles: ['admin'],
         does: 'Cola operativa: de la alerta a la tarea cerrada, incluidos los casos detectados por CoCo.',
+        steps: ['Ubica la alerta o tarea', 'Comprueba su estado antes de cerrar la tarea'],
         keywords: ['mantenimiento', 'mantencion', 'reparacion', 'ascensor', 'falla', 'tarea'] },
     { route: '/admin/operations', title: 'Centro operativo', module: 'Operación', roles: ['admin'],
         does: 'Eventos de las últimas 24 h, acciones registradas e integraciones.',
+        steps: ['Consulta los eventos recientes', 'Revisa el detalle de la acción o integración'],
         keywords: ['operaciones', 'auditoria', 'eventos', 'integraciones'] },
     { route: '/admin/coco-google', title: 'Google de CoCo', module: 'Operación', roles: ['admin'],
         does: 'Conecta o desconecta el Gmail y el Calendar del administrador. CoCo lee esa cuenta; enviar o crear pide confirmación.',
@@ -288,6 +326,7 @@ export const PLATFORM_SCREENS: readonly PlatformScreen[] = [
         keywords: ['memoria', 'recuerdo', 'reglamento', 'aprobar coco'] },
     { route: '/admin/whatsapp', title: 'WhatsApp CoCo', module: 'Comunidad', roles: ['admin'],
         does: 'Estado del canal WhatsApp y aviso a la comunidad con plantilla aprobada.',
+        steps: ['Comprueba el estado del canal', 'Revisa plantilla y destinatarios antes de aprobar cualquier envío'],
         keywords: ['whatsapp', 'twilio', 'aviso masivo'] },
 ];
 
@@ -345,7 +384,8 @@ export function platformRolesFor(role: string | null | undefined): PlatformRole[
     if (role === 'admin') return ['admin', 'public'];
     if (role === 'concierge') return ['concierge', 'public'];
     // El comité es un residente designado: se le muestran esas pantallas marcadas.
-    return ['resident', 'committee', 'public'];
+    if (role === 'resident' || role === 'committee') return ['resident', 'committee', 'public'];
+    return ['public'];
 }
 
 export function isScreenVisibleFor(screen: PlatformScreen, role: string | null | undefined): boolean {
@@ -380,7 +420,111 @@ export function isGroceryQuestion(message: string) {
         || /\b(el|al|del|mi|un|de)\s+super\b/.test(text) || /^super[?!.]*$/.test(text);
 }
 
+type Guidance = Pick<PlatformScreen, 'does' | 'steps'>;
+const variants: Record<string, Partial<Record<PlatformRole, Guidance>>> = {
+    '/votaciones': {
+        admin: { does: 'Crea votaciones y revisa la participación y los resultados.',
+            steps: ['Abre Gestión de votaciones', 'Para crear una consulta, revisa la pregunta, las opciones y el cierre antes de publicar', 'Para una consulta existente, revisa su estado y los votos'] },
+        resident: { does: 'Participa en consultas activas de tu comunidad.', steps: ['Elige una votación activa', 'Revisa las opciones y la fecha de cierre', 'Selecciona tu opción y confirma tu voto'] },
+    },
+    '/amenities': {
+        admin: { does: 'Administra los espacios comunes y consulta sus reservas.', steps: ['Revisa el espacio y su agenda', 'Para crear un tipo de espacio, define aforo, tarifa y duración'] },
+        concierge: { does: 'Conserjería puede consultar la ocupación, sin crear reservas.', steps: ['Elige el espacio y el día', 'Consulta los horarios ocupados y disponibles'] },
+        resident: { does: 'Reserva espacios disponibles en tu comunidad.', steps: ['Elige el espacio y el día', 'Comprueba la tarifa y la disponibilidad', 'Revisa el turno antes de confirmar'] },
+    },
+    '/marketplace': {
+        admin: { does: 'Modera las publicaciones de la comunidad.', steps: ['Busca la publicación', 'Revisa su contenido y estado antes de moderarla'] },
+    },
+    '/estacionamientos': {
+        admin: { does: 'Gestiona espacios, reglas y accesos de estacionamientos.', steps: ['Abre la vista de administración', 'Revisa las reglas y los espacios pendientes de aprobación'] },
+        concierge: { does: 'Verifica accesos de estacionamientos en portería.', steps: ['Abre la vista de portería', 'Comprueba la autorización y la patente antes de habilitar el acceso'] },
+    },
+    '/staff/training': {
+        admin: { does: 'Crea cursos para el equipo y revisa el avance.', steps: ['Abre el catálogo', 'Revisa el contenido del curso y los perfiles a los que se dirige antes de publicarlo'] },
+        concierge: { does: 'Consulta los cursos asignados a conserjería.', steps: ['Selecciona un curso disponible', 'Revisa los contenidos y tu avance'] },
+    },
+};
+
+function forProfile(screen: PlatformScreen, role?: string | null): PlatformScreen {
+    const variant = variants[screen.route]?.[role === 'committee' ? 'resident' : role as PlatformRole];
+    return variant ? { ...screen, ...variant } : screen;
+}
+
+// Labels that differ from the canonical page title, including tabs in the sidebar.
+const labels: Record<string, string[]> = {
+    '/admin': ['inicio'],
+    '/chat': ['preguntar a coco', 'chat de coco', 'notas de voz', 'nota de voz'],
+    '/agent-center': ['revisar propuestas', 'propuestas de coco', 'señales de recaudación', 'alertas de recaudación'],
+    '/concierge/visitors': ['visitas'],
+    '/services': ['directorio servicios', 'mis solicitudes', 'técnicos', 'servicios', 'perfil de proveedor', 'servicios por categoría'],
+    '/marketplace': ['mis publicaciones'],
+    '/comunicaciones': ['comunicaciones'],
+    '/concierge': ['bitácora', 'entrega de turno', 'incidencias', 'validar qr'],
+    '/admin/users': ['usuarios'],
+    '/admin/onboarding': ['carga masiva de datos'],
+    '/votaciones': ['gestión de votaciones'],
+    '/resident/supermercado/comparador': ['comparar precios entre supermercados', 'comparador'],
+    '/profile': ['mi perfil'],
+};
+
+const tasks: [RegExp, string][] = [
+    [/^(?:como |donde )?(?:creo|crear|publico) (?:una )?(?:votacion|encuesta)$/, '/votaciones'],
+    [/^(?:como |donde )?(?:voto|votar)(?: en (?:una )?(?:consulta|votacion))?$/, '/votaciones'],
+    [/^(?:como |donde )?(?:apruebo|reviso|veo) (?:las )?(?:propuestas de coco|alertas de impago|senales de recaudacion)$/, '/agent-center'],
+    [/^(?:como |donde )?(?:cargo|subo|cargar|subir) (?:una |las )?facturas?(?: de gastos)?$/, '/admin/finanzas/egresos'],
+    [/^(?:como |donde )?(?:reviso|veo|consulto) (?:la )?morosidad$/, '/admin/finanzas/cobranza'],
+    [/^(?:como |donde )?(?:reviso|veo|consulto) (?:las )?actas(?: de asamblea)?$/, '/admin/asambleas'],
+    [/^(?:como |donde )?(?:reviso|veo|consulto) (?:las )?actas(?: de asamblea)?$/, '/votaciones/asambleas'],
+    [/^(?:como |donde )?(?:comparo|comparar) (?:los )?precios (?:de|entre|en) (?:los )?supermercados$/, '/resident/supermercado/comparador'],
+    [/^(?:como |donde )?(?:le )?(?:mando|envio|grabo) (?:un audio|una nota de voz)(?: a coco)?$/, '/chat'],
+    [/^(?:como |donde )?(?:reservo|reservar|veo) (?:el |un )?(?:quincho|espacio comun)$/, '/amenities'],
+    [/^(?:como |donde )?(?:registro|registrar) (?:una )?(?:encomienda|paquete)$/, '/concierge/packages'],
+    [/^(?:como |donde )?(?:registro|registrar) (?:una )?visita$/, '/concierge/visitors'],
+    [/^(?:como |donde )?(?:valido|validar) (?:un |el )?qr$/, '/concierge'],
+];
+
+const helpPrefix = /^(?:(?:hola |oye )?coco )?(?:que es|que son|donde (?:esta|estan|veo|encuentro|queda)|para que sirve|como (?:uso|usar|funciona|accedo al?|entro al?|abro|llego al?)|explicame|muestrame|llevame al?|ir al?|abre) (?:la seccion |el modulo de |el |la |las |los |al )?/;
+function namedScreen(query: string, role: string | null | undefined, explicit = false) {
+    const text = normalize(query).replace(/[^a-z0-9]+/g, ' ').trim().replace(/ por favor$/, '');
+    if (!explicit || /^(como|donde) /.test(text)) {
+        for (const [pattern, route] of tasks) {
+            if (!pattern.test(text)) continue;
+            const target = findScreen(route);
+            if (target && isScreenVisibleFor(target, role)) return forProfile(target, role);
+        }
+    }
+    if (explicit && !helpPrefix.test(text)) return;
+    const name = text.replace(helpPrefix, '');
+    if (!name) return;
+    const match = PLATFORM_SCREENS.find(s => !s.route.includes('[') && !s.roles.every(r => r === 'public')
+        && isScreenVisibleFor(s, role) &&
+        (normalize(s.title) === name || labels[s.route]?.some(label => normalize(label) === name)));
+    return match && forProfile(match, role);
+}
+
+export function moduleHelp(message: string, role: string) {
+    if (role !== 'admin' && /\b(?:laboratorio|laboratio|lab)\s+(?:de\s+)?lider\b/.test(normalize(message))) return { reply: 'Ese laboratorio es exclusivo de administración. No está disponible en tu perfil.', navigate: undefined };
+    const screen = namedScreen(message, role, true);
+    if (!screen) {
+        if (['resident','concierge','admin'].includes(role)
+            && ['resident','concierge','admin'].some(other => other !== role && namedScreen(message, other, true))) {
+            return { reply: 'Esa pantalla no está disponible con tu perfil. Puedes consultar a la administración de tu comunidad.', navigate: undefined };
+        }
+        return;
+    }
+    if (screen.roles.every(r => r === 'committee') && role === 'resident') {
+        return { reply: 'Esta sección requiere una designación vigente en el comité. Si formas parte del comité, consulta tus opciones en [Mis Gastos](/expenses).', navigate: '/expenses' };
+    }
+    const steps = screen.steps?.map((step, i) => (i + 1) + '. ' + step).join('\n');
+    const reply = [screen.does, steps, '[Abrir ' + screen.title + '](' + screen.route + ')'].filter(Boolean).join('\n\n');
+    return { reply, navigate: screen.route };
+}
+
 export function searchPlatformMap(query: string, role: string | null | undefined, limit = 3): PlatformScreen[] {
+    if (role !== 'admin' && /\b(?:laboratorio|laboratio|lab)\s+(?:de\s+)?lider\b/.test(normalize(query))) return [];
+    const exact = namedScreen(query, role);
+    if (exact) return [exact].slice(0, limit);
+    if (['resident','concierge','admin'].some(other => other !== role && namedScreen(query, other, true))) return [];
     const qStems = [...new Set(stems(query))];
     if (qStems.length === 0) return [];
     const text = normalize(query);
@@ -394,6 +538,7 @@ export function searchPlatformMap(query: string, role: string | null | undefined
         // Quien pregunta ya tiene sesión: las pantallas solo públicas (login, registro) no son respuesta.
         .filter(screen => isScreenVisibleFor(screen, role) && !screen.route.includes('[')
             && !screen.roles.every(r => r === 'public'))
+        .map(s => forProfile(s, role))
         .map(screen => {
             let score = 0;
             if (health && screen.route === '/resident/salud') score += 18;
@@ -415,6 +560,7 @@ export function searchPlatformMap(query: string, role: string | null | undefined
 
 /** Texto compacto de una entrada (para prompt, respaldo local o resultado de herramienta). */
 export function describeScreen(screen: PlatformScreen, role?: string | null): string {
+    screen = forProfile(screen, role);
     const onlyCommittee = role !== 'admin' && role !== 'concierge'
         && screen.roles.includes('committee') && !screen.roles.includes('resident');
     const who = onlyCommittee ? ' (solo integrantes vigentes del comité)' : '';
@@ -428,13 +574,13 @@ export function describeScreen(screen: PlatformScreen, role?: string | null): st
  */
 export function buildPlatformContext(currentPage: string | null | undefined, role: string | null | undefined): string {
     const screen = findScreen(currentPage);
-    const roles = platformRolesFor(role).filter(r => r !== 'public').map(r => ROLE_LABEL[r]).join('/');
-    const here = screen
+    const roles = role && Object.hasOwn(ROLE_LABEL, role) ? ROLE_LABEL[role as PlatformRole] : 'público';
+    const here = screen && isScreenVisibleFor(screen, role)
         ? `El usuario está mirando ${describeScreen(screen, role)}`
-        : currentPage ? `El usuario está en ${currentPage} (pantalla sin ficha en el mapa).` : '';
+        : '';
     return [
         `**Mapa de la plataforma** (perfil: ${roles}). ${here}`,
-        'Para "¿cómo hago X?" o "¿dónde está X?" usa get_platform_guide y responde con pasos numerados concretos y un enlace interno en markdown, p. ej. [Abrir Mis Gastos](/expenses). No indiques pantallas que su rol no ve. Usa NAVEGAR solo si pide que lo lleves.',
+        'Para "¿cómo hago X?" o "¿dónde está X?" usa get_platform_guide y responde con pasos numerados concretos y un enlace interno en markdown, según el perfil. El comité requiere una designación vigente. No indiques pantallas que su rol no ve. Usa NAVEGAR solo si pide que lo lleves.',
     ].join('\n');
 }
 
@@ -450,7 +596,7 @@ export function platformGuide(query: string, role: string | null | undefined, cu
     const matches = searchPlatformMap(query, role);
     const base = siteUrl.replace(/\/+$/, '');
     return {
-        ...(current ? { pantalla_actual: `${current.title} (${current.route})` } : {}),
+        ...(current && isScreenVisibleFor(current, role) ? { pantalla_actual: `${current.title} (${current.route})` } : {}),
         resultados: matches.map(screen => ({
             titulo: screen.title,
             ruta: screen.route,

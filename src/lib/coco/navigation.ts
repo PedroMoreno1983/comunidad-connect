@@ -1,4 +1,4 @@
-import { PLATFORM_SCREENS } from "./platformMap";
+import { findScreen, isScreenVisibleFor, PLATFORM_SCREENS } from "./platformMap";
 import { isDashboardPathAllowedForRole } from "../roleAccess";
 
 // Whitelist for CoCo's NAVEGAR:/ruta directive. The model's raw text output
@@ -51,7 +51,7 @@ const COCO_NAV_LABELS: Record<string, string> = {
     // "/admin/training": Generador de Cursos oculto temporalmente (2026-07); fuera del nav de CoCo.
     // Legacy aliases kept for backwards compatibility with existing chat history.
     "/social": "Muro Social",
-    "/chat": "Comunidad",
+    "/chat": "Preguntar a CoCo",
     "/expenses": "Mis Gastos",
     "/feed": "Avisos Oficiales",
 };
@@ -95,11 +95,15 @@ export function getSafeCoCoNavigation(target?: string): string | undefined {
         }
         return target;
     }
-    return target in COCO_NAV_MAP && !COCO_HIDDEN_NAV_ROUTES.has(target) ? target : undefined;
+    return Object.hasOwn(COCO_NAV_MAP, target) && !COCO_HIDDEN_NAV_ROUTES.has(target) ? target : undefined;
 }
 
 /** A whitelisted route can still be unavailable to the current role. */
 export function getCoCoNavigationForRole(target: string | undefined, role: string | null | undefined): string | undefined {
     const safe = getSafeCoCoNavigation(target);
-    return safe && role && isDashboardPathAllowedForRole(safe.split("?")[0], role) ? safe : undefined;
+    if (!safe || !role || !isDashboardPathAllowedForRole(safe.split("?")[0], role)) return;
+    const screen = findScreen(safe);
+    if (!screen || !isScreenVisibleFor(screen, role)) return;
+    if (screen.roles.every(r => r === 'committee') && role !== 'committee') return;
+    return safe;
 }
