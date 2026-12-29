@@ -3,7 +3,7 @@
  * lo que escribe datos, lee adjuntos o retoma una acción pendiente sigue en Sonnet.
  */
 import { describe, expect, it } from 'vitest';
-import { isLightTurn } from '@/lib/coco/lightTurn';
+import { debtReadTool, isLightTurn } from '@/lib/coco/lightTurn';
 
 const turn = (message: string, extra: Partial<Parameters<typeof isLightTurn>[0]> = {}) =>
     isLightTurn({ message, resuming: false, attachments: 0, requiredTool: null, ...extra });
@@ -29,5 +29,25 @@ describe('turno liviano de CoCo', () => {
         expect(turn('hola', { attachments: 1 })).toBe(false);
         expect(turn('hola', { requiredTool: 'set_unit_owner' })).toBe(false);
         expect(turn(`hola ${'x'.repeat(200)}`)).toBe(false);
+    });
+});
+
+describe('una pregunta de deuda siempre se consulta', () => {
+    const admin = { role: 'admin', unit_id: null };
+    const resident = { role: 'resident', unit_id: 'u1' };
+    it('elige la consulta según quién pregunta', () => {
+        for (const message of ['Cuánto debo de gastos comunes?', '¿cuánto se debe de gastos comunes?', '¿Cuánto deben gastos comunes?', 'cuánto nos deben', 'cuánta deuda hay', 'estoy al día?']) {
+            expect(debtReadTool(message, admin), message).toBe('get_defaulters_list');
+        }
+        expect(debtReadTool('Transcripción del audio:\n¿Cuánto deben gastos comunes?', admin)).toBe('get_defaulters_list');
+        expect(debtReadTool('cuánto debo?', resident)).toBe('get_payment_status');
+        expect(debtReadTool('cuánto debo?', { role: 'admin', unit_id: 'u1' })).toBe('get_payment_status');
+        expect(debtReadTool('cuánto se debe?', { role: 'admin', unit_id: 'u1' })).toBe('get_defaulters_list');
+        expect(debtReadTool('cuánto debo?', { role: 'resident', unit_id: null })).toBeUndefined();
+    });
+    it('no se mete en otras preguntas', () => {
+        for (const message of ['cuánto debo de luz?', '¿cuánto debe la unidad 101?', 'cuánto debo esperar', 'qué debo hacer', '¿dónde veo mis gastos comunes?', 'registra que me deben 5000', 'hola']) {
+            expect(debtReadTool(message, admin), message).toBeUndefined();
+        }
     });
 });

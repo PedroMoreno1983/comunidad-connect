@@ -146,12 +146,16 @@ function withoutThinking(message: ConversationMessage): ConversationMessage {
     return { ...message, content: (message.content as Block[]).filter(block => block.type !== 'thinking' && block.type !== 'redacted_thinking') };
 }
 
+/** Pasó tanto rato que las cifras y estados ya dichos pueden haber cambiado. */
+export function isStaleConversation(lastActivity?: string, now = Date.now()): boolean {
+    const last = Date.parse(lastActivity || '');
+    return Number.isFinite(last) && now - last > TRACE_MAX_AGE_MS;
+}
+
 /** Lo que se envía al modelo: pares completos y, si pasó un rato, sin datos que pudieron cambiar. */
 export function conversationForModel(conversation: ConversationMessage[], lastActivity?: string, now = Date.now()): ConversationMessage[] {
     const complete = withCompletePairs(conversation).map(withoutThinking);
     // Con una tarjeta pendiente se conserva todo: hay que retomarla tal como quedó.
     if (hasBlock(complete.at(-1), 'tool_use')) return complete;
-    const last = Date.parse(lastActivity || '');
-    const stale = Number.isFinite(last) && now - last > TRACE_MAX_AGE_MS;
-    return stale ? complete.filter(message => !isTraceMessage(message)) : complete;
+    return isStaleConversation(lastActivity, now) ? complete.filter(message => !isTraceMessage(message)) : complete;
 }

@@ -20,7 +20,7 @@ const MAX_DAYS_AHEAD = 60;
 const text = (value: unknown, max: number) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
 const likeSafe = (value: string) => value.replace(/[%_\\]/g, ' ').trim();
 const chileDateTime = (value: unknown) => new Date(String(value)).toLocaleString('es-CL', {
-    timeZone: 'America/Santiago', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit',
+    timeZone: 'America/Santiago', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 });
 type Row = Record<string, unknown>;
 
@@ -65,11 +65,13 @@ export async function createVisitInvitation(
         valid_from: from.toISOString(), valid_to: to.toISOString(),
     });
     if (error) return { error: 'No se pudo crear el pase.' };
-    const validity = `del ${chileDateTime(from)} al ${chileDateTime(to)}`;
+    const validity = date === today
+        ? `desde ahora hasta el ${chileDateTime(to)}`
+        : `todo el ${from.toLocaleDateString('es-CL', { timeZone: 'America/Santiago', weekday: 'long', day: 'numeric', month: 'long' })}`;
     return {
         success: true, code, valid_from: from.toISOString(), valid_to: to.toISOString(),
         message: `Pase de ${guestName}: ${code}, válido ${validity} y para un solo ingreso. Lo ves en [Mis invitados](/resident/invitations).`,
-        message_to_share: `Hola ${guestName}, este es tu pase de visita de Convive: ${code}. Muéstralo en conserjería junto a tu documento. Sirve ${validity}.`,
+        message_to_share: `Hola ${guestName}, este es tu pase de visita de Convive: ${code}. Muéstralo en conserjería junto a tu documento. Sirve ${date === today ? `hasta el ${chileDateTime(to)}` : validity}.`,
     };
 }
 

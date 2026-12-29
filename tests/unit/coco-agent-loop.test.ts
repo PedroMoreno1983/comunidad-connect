@@ -45,7 +45,7 @@ vi.mock('@/lib/coco/memory', () => ({ loadCoCoMemoryContext: async () => '' }));
 vi.mock('@/lib/coco/proactive', () => ({ getProactiveContext: async () => '' }));
 const tools = vi.hoisted(() => ({ execute: vi.fn() }));
 vi.mock('@/lib/coco/tools', () => ({
-    TOOL_DEFINITIONS: ['search_parking', 'book_parking', 'register_visitor'].map(name => ({ name, description: name, input_schema: { type: 'object', properties: {} } })),
+    TOOL_DEFINITIONS: ['search_parking', 'book_parking', 'register_visitor', 'get_defaulters_list'].map(name => ({ name, description: name, input_schema: { type: 'object', properties: {} } })),
     MUTATING_TOOLS: new Set(['book_parking', 'register_visitor']),
     executeTool: tools.execute,
     describePendingAction: (name: string) => ({ title: name === 'register_visitor' ? 'Registrar visita' : 'Reservar estacionamiento', summary: '' }),
@@ -284,5 +284,31 @@ describe('acciones pedidas, sin obligar la herramienta', () => {
         expect((await askCoCo('¿Qué hay libre para el domingo?', null, user)).reply).toBe('Hay dos libres.');
         anthropic.create.mockResolvedValueOnce({ content: [], stop_reason: 'refusal', usage });
         expect((await askCoCo('¿Qué hay libre para el domingo?', null, user)).reply).toMatch(/No puedo ayudarte/);
+    });
+});
+
+describe('deuda preguntada horas después (29-12-2026)', () => {
+    const admin = { user_id: 'u1', role: 'admin', community_id: 'c1', unit_id: null, name: 'Pedro' };
+    const old = () => session([
+        { role: 'user', content: '¿Cuánto deben gastos comunes?' },
+        { role: 'assistant', content: 'Hoy no hay deuda: $0.' },
+    ] as ConversationMessage[], new Date(Date.now() - TRACE_MAX_AGE_MS - 60_000).toISOString());
+
+    it('si el modelo repite la cifra antigua, se le insiste y responde con la consulta', async () => {
+        tools.execute.mockResolvedValue({ deuda_total: 0, cobros_emitidos: false });
+        anthropic.create.mockResolvedValueOnce(text('Hoy no hay deuda ($0).'))
+            .mockResolvedValueOnce(call('d1', 'get_defaulters_list'))
+            .mockResolvedValueOnce(text('Todavía no se emite ningún cobro.'));
+        const result = await askCoCo('Cuánto debo de gastos comunes?', old(), admin);
+        expect(tools.execute).toHaveBeenCalledTimes(1);
+        expect(result.reply).toContain('no se emite ningún cobro');
+        expect(result.reply).not.toContain('Hoy no hay deuda');
+        expect(JSON.stringify(anthropic.calls[0])).toContain('hace más de media hora');
+        expect((anthropic.calls[0] as unknown as { model: string }).model).toMatch(/haiku/);
+    });
+    it('en una conversación reciente no se agrega el aviso', async () => {
+        anthropic.create.mockResolvedValue(text('Hola.'));
+        await askCoCo('hola', session(old().conversation), admin);
+        expect(JSON.stringify(anthropic.calls[0])).not.toContain('hace más de media hora');
     });
 });
