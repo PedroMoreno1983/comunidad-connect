@@ -1,6 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- CoCo can render generated/base64 case images and uploaded attachments. */
 
+import { useCoCoMotion } from "@/components/CoCo/useCoCoMotion";
 import { CoCoMark } from "@/components/CoCo/CoCoMark";
 import { useState, useRef, useEffect } from "react";
 import { useRouter, usePathname } from "next/navigation";
@@ -127,6 +128,7 @@ export default function CoCo() {
     const [statementPreview, setStatementPreview] = useState<BankTransactionInput[] | null>(null);
     const [depositSuggestions, setDepositSuggestions] = useState<DepositSuggestion[]>([]);
     const [loading, setLoading] = useState(false);
+    const { motion, noteTyping } = useCoCoMotion(loading);
     
     const composeField=useRef<HTMLInputElement>(null);
     const returnTo=useRef<HTMLElement|null>(null);
@@ -454,7 +456,7 @@ export default function CoCo() {
                         {/* Header */}
                         <div className="flex items-center gap-3 px-5 py-4 bg-slate-950 flex-shrink-0">
                             <div className="w-10 h-10 rounded-lg bg-white/10 backdrop-blur flex items-center justify-center flex-shrink-0">
-                                <CoCoMark className="h-7 w-7 text-white [--cc-coco-face:#25201c]" />
+                                <CoCoMark motion={motion} className="h-7 w-7 text-white [--cc-coco-face:#25201c]" />
                             </div>
                             <div className="flex-1 min-w-0">
                                 <p className="text-sm font-semibold text-white">CoCo</p>
@@ -568,7 +570,7 @@ export default function CoCo() {
                             )}
                             {loading && (
                                 <div className="flex gap-2">
-                                    <div className="w-7 h-7 rounded-lg bg-slate-900 flex items-center justify-center flex-shrink-0"><CoCoMark className="h-4 w-4 text-white [--cc-coco-face:#25201c]" /></div>
+                                    <div className="w-7 h-7 rounded-lg bg-slate-900 flex items-center justify-center flex-shrink-0"><CoCoMark motion="thinking" className="h-4 w-4 text-white [--cc-coco-face:#25201c]" /></div>
                                     <div className="bg-surface rounded-lg px-4 py-3 border border-subtle flex gap-1.5">
                                         {[0, 150, 300].map(d => <span key={d} className="w-1.5 h-1.5 bg-brand-400 rounded-full animate-bounce" style={{ animationDelay: `${d}ms` }} />)}
                                     </div>
@@ -660,7 +662,7 @@ export default function CoCo() {
                                   <button type="button" onClick={() => legalFileInputRef.current?.click()} disabled={loading || hasUnresolvedPending} className="px-1 text-[10px] font-semibold text-brand-600 disabled:opacity-40" aria-label="Adjuntar documento de dominio, urbanización o plano PDF">Documentos</button>
 
                                 <input
-                                    ref={composeField} aria-label="Pregunta para CoCo" value={input} onChange={e => setInput(e.target.value)}
+                                    ref={composeField} aria-label="Pregunta para CoCo" value={input} onChange={e => { noteTyping(e.target.value); setInput(e.target.value); }} onBlur={() => noteTyping("")}
                                      placeholder={hasUnresolvedPending || statementPreview ? "Resuelve la acción pendiente" : selectedImage || selectedStatement || selectedLegalDocument ? "Añade tu pregunta..." : "Pregúntale a CoCo..."}
                                     className="min-w-0 flex-1 px-3.5 py-2.5 rounded-lg bg-elevated text-sm font-medium outline-none focus:ring-2 focus:ring-brand-400/30"
                                 />
@@ -705,7 +707,8 @@ export default function CoCo() {
                     boxShadow: "0 6px 18px #74361e38, inset 0 0 0 1px #ffffff35"
                 }}
             >
-                {open ? <X className="h-6 w-6 text-white" /> : <CoCoMark className="h-11 w-11 -translate-y-px text-[#fff5df] [--cc-coco-face:#70321f] [--cc-coco-beak:#cb632f]" />}
+                <CoCoMark motion={motion} className="h-11 w-11 text-[#fff5df] [--cc-coco-face:#70321f] [--cc-coco-beak:#cb632f]" />
+                {open && <X className="absolute -right-1 -top-1 h-5 w-5 rounded-full bg-[#70321f] p-0.5 text-white ring-2 ring-white" />}
 
             </button>
         </div>

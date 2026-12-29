@@ -1,0 +1,27 @@
+.owl { transform-origin: 50% 60%; }
+@media (prefers-reduced-motion: no-preference) {
+  .owl[data-motion="typing"] { animation: listen 1s ease-in-out infinite; }
+  .owl[data-motion="typing"] [data-eyes] { animation: read 1s ease-in-out infinite; }
+  .owl[data-motion="thinking"] { animation: ponder 2.4s ease-in-out infinite; }
+  .owl[data-motion="thinking"] [data-eyes] { animation: glance 2.4s ease-in-out infinite; }
+}
+@keyframes listen {
+  0%, 100% { transform: rotate(0); }
+  35% { transform: translateY(3%) rotate(-9deg); }
+  73% { transform: rotate(5deg); }
+}
+@keyframes read {
+  0%, 100% { transform: translate(0, 0); }
+  30% { transform: translate(-2px, 1.6px); }
+  80% { transform: translate(2px, 1.6px); }
+}
+@keyframes ponder {
+  0%, 100% { transform: translateY(0); }
+  24%, 38% { transform: translateY(-4%) rotate(10deg); }
+  64%, 78% { transform: translateY(-3%) rotate(-8deg); }
+}
+@keyframes glance {
+  0%, 100% { transform: translate(0, 0); }
+  14%, 42% { transform: translate(1.5px, -2px); }
+  53%, 83% { transform: translate(-1.5px, -2px); }
+}

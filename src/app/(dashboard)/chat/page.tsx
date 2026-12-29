@@ -1,5 +1,6 @@
 "use client";
 
+import { useCoCoMotion } from "@/components/CoCo/useCoCoMotion";
 import { CoCoMark } from "@/components/CoCo/CoCoMark";
 import { useState, useRef, useEffect, type ClipboardEvent, type DragEvent } from "react";
 import Image from "next/image";
@@ -94,6 +95,7 @@ export default function CoCoChatPage() {
     useEffect(() => cancelPendingNavigation, []);
     const [input, setInput] = useState("");
     const [loading, setLoading] = useState(false);
+    const { motion, noteTyping } = useCoCoMotion(loading);
     const [historyLoading, setHistoryLoading] = useState(true);
     // Adjuntos del próximo mensaje: hasta MAX_CHAT_ATTACHMENTS, imágenes y documentos mezclados.
     const [attachments, setAttachments] = useState<ChatAttachmentDraft[]>([]);
@@ -622,7 +624,7 @@ export default function CoCoChatPage() {
                     field?.focus();
                 }}
                 className="fixed right-3 top-[35dvh] z-30 grid h-11 w-11 place-items-center rounded-full bg-[var(--cc-copper)] text-[#fff5df] shadow-lg focus-visible:outline-offset-4 sm:right-6 lg:right-20 lg:h-14 lg:w-14 [--cc-coco-face:#70321f]">
-                <CoCoMark className="h-9 w-9 lg:h-11 lg:w-11" />
+                <CoCoMark motion={motion} className="h-9 w-9 lg:h-11 lg:w-11" />
             </button>
             {/* Main Chat Flow Container */}
             <div className="flex-1 max-w-4xl w-full mx-auto pl-4 pr-14 py-8 sm:pl-6 sm:pr-20 lg:pr-36 xl:pr-20 2xl:pr-6 flex flex-col justify-between">
@@ -748,7 +750,7 @@ export default function CoCoChatPage() {
                         {loading && (
                             <div className="flex gap-4 justify-start">
                                 <div className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 ${surface}`}>
-                                    <CoCoMark className="h-5 w-5 text-[var(--cc-copper-text)]" />
+                                    <CoCoMark motion="thinking" className="h-5 w-5 text-[var(--cc-copper-text)]" />
                                 </div>
                                 <div className={`rounded-2xl px-5 py-4 flex gap-1.5 items-center ${surface}`}>
                                     {[0, 150, 300].map(d => (
@@ -853,7 +855,7 @@ export default function CoCoChatPage() {
                         <input
                             type="text"
                             value={input}
-                            onChange={(e) => setInput(e.target.value)}
+                            onChange={e => { noteTyping(e.target.value); setInput(e.target.value); }} onBlur={() => noteTyping("")}
                             id="coco-full-compose"
                             placeholder={hasUnresolvedPending ? "Aprueba o rechaza la acción pendiente" : "Pregúntale a CoCo..."}
                             disabled={loading || historyLoading || hasUnresolvedPending}
