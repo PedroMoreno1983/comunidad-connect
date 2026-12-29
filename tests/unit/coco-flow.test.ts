@@ -178,7 +178,49 @@ it('replays 24 demo forecasts with the same billing lag as production', () => {
   expect(selected.points.map((p) => p.base)).toEqual([
     -131233, -262466, -393699,
   ]);
+  expect(selected.points[2].quarter).toEqual({
+    missedCycle: -1002899, robust: false, worstError: 787400, debtMonths: 1,
+  });
   expect(selected.points.every((p) => p.model === 'Promedio simple')).toBe(
     true,
   );
+});
+
+it('keeps both short forecasts and stress separate when a full collection was missed', () => {
+  const h = series((i) => [800000, 800000, i === 8 ? 800000 : 0], 12);
+  const r = selectFlow(month(12) + '-28', h)!;
+  expect(r.points.map((p) => p.base)).toEqual([0, -266666, 0]);
+  expect(r.points[2].quarter).toMatchObject({
+    robust: true,
+    missedCycle: -800000,
+    debtMonths: 1,
+  });
+  expect(r.points.slice(0, 2).every((p) => !p.quarter)).toBe(true);
+});
+it.each([[11], [10], [2, 8], [7, 9], [8, 9, 10, 11]])(
+  'does not dismiss late or repeated arrears %j',
+  (...months) => {
+    const h = series(
+      (i) => [800000, 800000, months.includes(i) ? 800000 : 0],
+      12,
+    );
+    const r = selectFlow(month(12) + '-28', h)!;
+    expect(r.points[2].quarter?.robust).toBe(false);
+  },
+);
+it('does not discard expense shocks and does not double-count lost receipts', () => {
+  const h = series((i) => [800000, i === 8 ? 1400000 : 800000, 200000], 12);
+  const p = selectFlow(month(12) + '-28', h)!.points[2];
+  expect(p.quarter?.robust).toBe(false);
+  expect(p.quarter?.missedCycle).toBe(p.base - 600000);
+});
+it('does not claim a first default was predictable or change prior predictions', () => {
+  const h = series(() => [800000, 800000, 0], 12);
+  const p = selectFlow(month(12) + '-28', h)!.points[2];
+  expect(p.base).toBe(0);
+  expect(p.quarter).toMatchObject({
+    missedCycle: -800000,
+    worstError: 0,
+    debtMonths: 0,
+  });
 });

@@ -69,7 +69,34 @@ function predict(
       net: monthly.reduce((s, x) => s + x.bill - x.cost, 0) - unpaid,
     };
   });
-  return { ...monthly[0], scenarios };
+  // Replace just one month's expected receipts with zero, without
+  // charging its already expected arrears twice.
+  const missedCycle =
+    scenarios[0].net -
+    Math.max(...monthly.map((x) => x.bill - Math.round(x.bill * x.rate)));
+  return { ...monthly[0], scenarios, missedCycle };
+}
+
+// A single exceptional month should not keep distorting a whole quarter
+// once the next two observations have returned to the previous range.
+function recovered(rows: History) {
+  const recent = rows.slice(-6);
+  if (recent.length < 6) return false;
+  const rates = rows.map((r) => r.debt / r.bill);
+  const sorted = [...rates].sort((a, b) => a - b);
+  const middle = sorted[Math.floor(sorted.length / 2)];
+  const exceptional = rates.map((r) => r - middle);
+  const margin = recent.map((r) => r.bill - r.cost);
+  // Avoid confusing a spending shock or a structural deficit with arrears.
+  if (
+    Math.max(...margin) - Math.min(...margin) >
+    mean(recent.map((r) => r.bill)) * 0.05
+  )
+    return false;
+  return (
+    exceptional.filter((d) => Math.abs(d) > 0.05).length === 1 &&
+    exceptional.slice(-6, -2).some((d) => d >= 0.25)
+  );
 }
 
 export function selectFlow(today: string, history: History) {
@@ -114,7 +141,17 @@ export function selectFlow(today: string, history: History) {
     const wins = errors[best].filter((x, k) => x < errors[0][k]).length;
     const winner =
       folds >= 3 && wins >= 2 && scores[best] < scores[0] * 0.95 ? best : 0;
-    const model = models[winner],
+    // Only use the robust fallback when it did at least as well on
+    // prior windows. Never suppress a fresh or recurring deficit.
+    const robust =
+      winner === 0 &&
+      n === 3 &&
+      contiguous &&
+      folds >= 3 &&
+      recovered(rows) &&
+      scores[2] <= scores[winner];
+    const selected = robust ? 2 : winner;
+    const model = models[selected],
       projection = predict(rows, model, gap, n);
     const date = new Date(today.slice(0, 7) + '-01T00:00:00Z');
     date.setUTCMonth(date.getUTCMonth() + n);
@@ -123,12 +160,22 @@ export function selectFlow(today: string, history: History) {
       projection,
       point: {
         month: date.toISOString().slice(0, 7),
+        ...(n === 3
+          ? {
+              quarter: {
+                missedCycle: projection.missedCycle,
+                robust,
+                worstError: folds ? Math.max(...errors[selected]) : null,
+                debtMonths: rows.filter((x) => x.debt > 0).length,
+              },
+            }
+          : {}),
         base,
         better,
         stress,
         model,
         folds,
-        mae: folds ? Math.round(scores[winner]) : null,
+        mae: folds ? Math.round(scores[selected]) : null,
         reference: folds ? Math.round(scores[0]) : null,
       },
     };

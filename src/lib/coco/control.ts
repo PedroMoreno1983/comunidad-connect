@@ -317,6 +317,8 @@ export async function summarize(c: string, aggregate: boolean) {
   const projection = b.report.extra?.forecast;
   if (projection?.selection) {
     lines.push('Selección por horizonte con '+projection.selection.months+' períodos. Saldos actuales, estimación orientativa. El error de selección no garantiza resultados futuros.');
+    const quarter=projection.selection.points[2]?.quarter;
+    if(quarter) lines.push('Simulación trimestral si no se recauda el mes de mayor cobro previsto, flujo CLP '+quarter.missedCycle+'. No es el pronóstico base. Meses con deuda en la muestra '+quarter.debtMonths+'. Mayor error absoluto trimestral CLP '+(quarter.worstError??'sin datos')+'.');
     for (const p of projection.selection.points) lines.push(p.month+' · '+p.model+' · comparaciones '+p.folds+' · error absoluto medio CLP '+(p.mae??'sin datos')+' · promedio simple CLP '+(p.reference??'sin datos'));
   }
   if (projection)
