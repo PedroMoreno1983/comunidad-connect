@@ -30,6 +30,7 @@ import { NEIGHBOR_MODE_BLOCKED_TOOLS, NEIGHBOR_MODE_PROMPT } from '@/lib/neighbo
 import { LAKE_SEASON_NOTICES, disabledModulesOf, extraModulesOf, toolsBlockedByModules } from '@/lib/community/modules';
 import { estimatePdfTokens } from './pdfTokens';
 import { conversationForModel, traceForStorage, trimOldTraces } from './turnMemory';
+import type { CocoTurnSignal } from './turnOutcomes';
 import { personalPriceQuery, requestsReadOnly, reservationIntent } from './turnIntent';
 
 // Sin condominio solo hay datos propios y consultas públicas. No se heredan
@@ -479,6 +480,8 @@ export async function askCoCo(
         attachmentFailures?: AttachmentFailure[];
         /** Texto del mensaje que queda en el historial (el mensaje y los nombres de sus adjuntos). */
         storedMessage?: string;
+        /** Recibe lo que va pasando en el turno (herramientas, rechazos), para medir en qué quedó. */
+        onSignal?: (signal: CocoTurnSignal) => void;
     } = {}
 ): Promise<CoCoResponse> {
     const maxToolRounds = Math.max(1, Math.min(MAX_TOOL_ROUNDS, options.maxToolRounds ?? MAX_TOOL_ROUNDS));
@@ -659,6 +662,7 @@ export async function askCoCo(
                     if (ATTACHMENT_TOOLS.has(tu.name) && userCtx.user_id && typeof attachmentId === 'string') {
                         await discardChatAttachment(userCtx.user_id, attachmentId).catch(() => undefined);
                     }
+                    options.onSignal?.({ type: 'rejected' });
                     return {
                         toolUse: tu,
                         resolution: 'rejected' as const,
@@ -668,6 +672,7 @@ export async function askCoCo(
                 const result = MUTATING_TOOLS.has(tu.name)
                     ? await executeAuditedTool(tu, userCtx, 'user_confirmation')
                     : await executeRead(tu, userCtx);
+                options.onSignal?.({ type: 'tool', name: tu.name, ok: !resultFailed(result), writes: MUTATING_TOOLS.has(tu.name) });
                 return {
                     toolUse: tu,
                     resolution: 'approved' as const,
@@ -900,6 +905,7 @@ export async function askCoCo(
             console.error('[CoCo] El modelo falló después de ejecutar una acción aprobada:', error);
             const reason = isAiBudgetExceededError(error) ? error.reason : 'Tuve un problema para seguir con el resto.';
             const reply = `${resumeSummary}\n\n${reason} Lo anterior ya quedó procesado: no hace falta repetirlo. Si faltaba algo más de tu pedido, escríbeme "sigue".`;
+            options.onSignal?.({ type: 'unfinished' });
             return { reply, updatedHistory: closedHistory(reply) };
         }
 
@@ -951,6 +957,7 @@ export async function askCoCo(
                     const result = MUTATING_TOOLS.has(tu.name)
                         ? await executeAuditedTool(tu, userCtx, 'system_automation')
                         : await executeRead(tu, userCtx);
+                    options.onSignal?.({ type: 'tool', name: tu.name, ok: !resultFailed(result), writes: MUTATING_TOOLS.has(tu.name) });
                     return toolResultBlock(tu.id, result);
                 })
             );
@@ -991,6 +998,7 @@ export async function askCoCo(
     if (response.stop_reason === 'tool_use' || response.stop_reason === 'pause_turn') {
         const unfinished = 'Alcancé a hacer varias consultas, pero no a terminar la respuesta. Escríbeme "sigue" y continúo desde ahí.';
         const reply = resumeSummary ? `${resumeSummary}\n\n${unfinished}` : unfinished;
+        options.onSignal?.({ type: 'unfinished' });
         return { reply, updatedHistory: closedHistory(reply) };
     }
 
@@ -1023,6 +1031,7 @@ export async function askCoCo(
     }
 
     if (response.stop_reason === 'refusal' && !reply) {
+        options.onSignal?.({ type: 'unfinished' });
         reply = 'No puedo ayudarte con ese pedido. Si es sobre tu edificio o tu cuenta, cuéntamelo de otra forma y lo vemos.';
     }
 
@@ -1030,6 +1039,7 @@ export async function askCoCo(
     // respuesta apoyada en una consulta ("ese día no hay cupo"). Nunca decir que se hizo.
     const honestAnswer = !useOpenAi && !CLAIMS_DONE.test(reply) && (reply.includes('?') || ranTools);
     if (requiredTool && requiredTool === requiredMutation && !honestAnswer) {
+        options.onSignal?.({ type: 'unfinished' });
         reply = 'No pude preparar la accion solicitada con datos verificables. No se realizaron cambios; intenta nuevamente.';
     }
 

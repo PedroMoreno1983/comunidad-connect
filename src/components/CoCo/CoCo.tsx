@@ -15,6 +15,7 @@ import { COCO_NAV_MAP, getCoCoNavigationForRole } from "@/lib/coco/navigation";
 import { findScreen } from "@/lib/coco/platformMap";
 import { CoCoMarkdownLink } from "./CoCoMarkdownLink";
 import { LEGAL_DRAFT_MARKER, canDraftLegalDocuments } from "@/lib/coco/legalDraftMarker";
+import { CoCoFeedback } from "@/components/CoCo/CoCoFeedback";
 import type { BankTransactionInput, CoCoPendingAction, DepositSuggestion, ReconciliationData } from "@/lib/types";
 import { CommunityDocumentsService } from "@/lib/api";
 
@@ -25,6 +26,7 @@ interface Message {
     nav?: string;
     action?: string;
     imageBase64?: string;
+    outcomeId?: string;
     pendingActions?: CoCoPendingAction[];
     resolvedActions?: Record<string, "approved" | "rejected">;
     case?: {
@@ -232,6 +234,7 @@ export default function CoCo() {
         navigate?: string;
         action?: string;
         pendingActions?: CoCoPendingAction[];
+        outcomeId?: string;
         case?: Message["case"];
     }) => {
         const safeNavigate = getCoCoNavigationForRole(d.navigate, user?.role);
@@ -242,6 +245,7 @@ export default function CoCo() {
             nav: safeNavigate,
             action: d.action,
             pendingActions: d.pendingActions,
+            outcomeId: d.outcomeId,
             case: d.case?.created ? d.case : undefined,
         }]);
 
@@ -497,6 +501,7 @@ export default function CoCo() {
                                                 ))}
                                             </div>
                                         )}
+                                        {msg.role === "assistant" && msg.outcomeId && !loading && msg === msgs[msgs.length - 1] && <CoCoFeedback key={msg.outcomeId} outcomeId={msg.outcomeId} />}
                                         {msg.role === "assistant" && msg.case?.created && (
                                             <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-[11px] font-bold text-emerald-700 shadow-sm dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300">
                                                 Caso registrado: {msg.case.title || msg.case.id}

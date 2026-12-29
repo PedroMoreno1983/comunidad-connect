@@ -1,5 +1,5 @@
 // 2026-11-17: qué ve y qué no ve la administración de las conversaciones con CoCo.
-export const PRIVACY_POLICY_VERSION = '2026-11-17';
+export const PRIVACY_POLICY_VERSION = '2026-12-29';
 export const TERMS_VERSION = '2026-07-20';
 
 export const PRIVACY_CONTACT_EMAIL = process.env.NEXT_PUBLIC_PRIVACY_CONTACT_EMAIL

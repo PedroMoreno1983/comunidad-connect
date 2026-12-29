@@ -8,6 +8,7 @@ import { useToast } from "@/components/ui/Toast";
 import { Activity, Building2, Check, Copy, Search, Shield, UserRoundCheck, Wrench, Zap } from "lucide-react";
 import { Input } from "@/components/ui/Input";
 import CommercialOutreach from "@/components/admin/CommercialOutreach";
+import CocoResolutionPanel from "@/components/admin/CocoResolutionPanel";
 import NeighborBuildingsPanel from "@/components/admin/NeighborBuildingsPanel";
 import { Eyebrow, DisplayHeading } from "@/components/cc/Eyebrow";
 import type {
@@ -218,6 +219,8 @@ export default function SuperAdminDashboard() {
 
             {/* Outreach Campaign Section */}
             <CommercialOutreach />
+
+            <CocoResolutionPanel />
 
             <NeighborBuildingsPanel />
 
