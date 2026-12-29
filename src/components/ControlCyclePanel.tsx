@@ -52,17 +52,16 @@ export function ControlCyclePanel({ data, previous, date }: CycleProps) {
       </div>
       <details>
         <summary className="min-h-11 cursor-pointer font-semibold">
-          Resultados anteriores · {q.reviewed} casos · {q.reopened} reaperturas
+          Resultados anteriores · Casos {q.reviewed} · Reaperturas {q.reopened}
         </summary>
         <p>
-          {q.closed} cerrados · {q.discarded} descartados · {q.unconfirmed}{' '}
-          cierres documentales por revisar
+          Cerrados {q.closed} · Descartados {q.discarded} · Cierres documentales por revisar {q.unconfirmed}
         </p>
         {memory.map((x) => (
           <div className="border-t py-2 break-words" key={x.id}>
             <p>{x.title}</p>
             <p>
-              {labels[x.state]} · {x.steps} decisiones ·{' '}
+              {labels[x.state]} · Decisiones {x.steps} ·{' '}
               {new Date(x.date).toLocaleDateString('es-CL', {
                 timeZone: 'America/Santiago',
               })}
@@ -125,18 +124,14 @@ export function ControlCyclePanel({ data, previous, date }: CycleProps) {
       <div>
         <h4 className="font-semibold">Calidad de la revisión</h4>
         <p>
-          {q.verified} de {q.expenses} totales comprobados · {q.flags} alertas
-          documentales para {q.gaps} egresos sin comprobar.
+          Totales comprobados {q.verified} de {q.expenses} · Alertas documentales {q.flags} · Egresos sin comprobar {q.gaps}.
         </p>
         <p>
-          {q.missingActions} acuerdos sin acción o responsable · {q.overdue}{' '}
-          plazos vencidos · {q.ready} cierres preparados.
+          Acuerdos sin acción o responsable {q.missingActions} · Plazos vencidos {q.overdue} · Cierres preparados {q.ready}.
         </p>
         {s ? (
           <p>
-            Contraste de alertas de respaldo con los egresos · {s.hits}{' '}
-            aciertos, {s.missed} omisiones y {s.extra} alertas sin
-            correspondencia.{' '}
+            Contraste de alertas de respaldo con los egresos · Aciertos {s.hits} · Omisiones {s.missed} · Alertas sin correspondencia {s.extra}.{' '}
             {s.hits + s.extra
               ? 'Precisión ' +
                 Math.round((100 * s.hits) / (s.hits + s.extra)) +
@@ -151,9 +146,8 @@ export function ControlCyclePanel({ data, previous, date }: CycleProps) {
         )}
         {previous && date && (
           <p>
-            Último control automático · {date} · {previous.verified} de{' '}
-            {previous.expenses} comprobados y {previous.missingActions} acuerdos
-            incompletos.
+            Último control automático · {date} · Totales comprobados {previous.verified} de{' '}
+            {previous.expenses} · Acuerdos incompletos {previous.missingActions}.
           </p>
         )}
       </div>
