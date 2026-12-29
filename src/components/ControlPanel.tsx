@@ -214,7 +214,8 @@ export default function ControlPanel() {
                 {extra.collection && 'assessment' in extra.collection && extra.collection.assessment ? (
                   <>
                     <p>Se comparan entre 3 y 6 períodos con igual número de cargos, a la misma hora de Chile y a los mismos días del vencimiento. El margen de tolerancia aumenta si el ritmo habitual varía mucho.</p>
-                    <p>Una brecha desde 15 puntos, junto con persistencia, un alza de al menos 10 % o la cercanía al vencimiento, puede activar el nivel medio. También se revisan abonos parciales atípicos y saldos aislados cuando históricamente ya estaba todo cubierto.</p>
+                    <p>Una brecha desde 15 puntos, junto con persistencia, un alza de al menos 10 % o la cercanía al vencimiento, puede activar el nivel medio. También se revisan abonos parciales atípicos y saldos aislados. En la víspera se compara el número de cargos abiertos con el historial, aunque el monto pendiente sea pequeño.</p>
+                    <p>Sin pagos registrados, una demora puede quedar en observación hasta la víspera. Si entonces comienzan a entrar pagos completos, CoCo puede esperar hasta el vencimiento. La observación no cuenta como alerta media o alta.</p>
                     <p>El nivel alto requiere una brecha de al menos 35 puntos, otra señal y ninguna conciliación pendiente. Los comprobantes pendientes no se suman a la recaudación. Los niveles indican prioridad de revisión, sin estimar probabilidades individuales.</p>
                   </>
                 ) : <p>Informe anterior. Actualiza la revisión para ver el riesgo y la conciliación por separado.</p>}

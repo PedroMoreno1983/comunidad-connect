@@ -288,6 +288,10 @@ it('adjusts to historical dispersion and checks the prior day before escalating'
   y.bills
     .slice(0, 16)
     .forEach((b) => (b.paid_at = b.paid_at!.replace('-04T', '-01T')));
+  Object.assign(y.bills.at(-1)!, {
+    status: 'paid',
+    paid_at: '2026-12-01T16:00:00Z',
+  });
   y.at = '2026-12-01T18:00:00Z';
   expect(signal(y)).toMatchObject({
     assessment: { level: 'low', persistent: false },
@@ -311,15 +315,13 @@ it('caps unverified amounts per charge and keeps material uncovered gaps visible
   x.bills
     .slice(0, 16)
     .forEach((b) => (b.paid_at = b.paid_at!.replace('-04T', '-01T')));
-  x.reports = x.bills
-    .slice(-4)
-    .map((b) => ({
-      expense_id: b.id,
-      created_at: '2026-12-01T10:00:00Z',
-      reviewed_at: null,
-      status: 'pending',
-      amount: 1000,
-    }));
+  x.reports = x.bills.slice(-4).map((b) => ({
+    expense_id: b.id,
+    created_at: '2026-12-01T10:00:00Z',
+    reviewed_at: null,
+    status: 'pending',
+    amount: 1000,
+  }));
   expect(signal(x)).toMatchObject({
     assessment: { level: 'medium', reconcile: true },
   });
@@ -331,14 +333,12 @@ it('caps unverified amounts per charge and keeps material uncovered gaps visible
 });
 it('notices abnormal partial payments even without a large cash gap', () => {
   const x = fixture();
-  x.payments = x.bills
-    .slice(-4)
-    .map((b) => ({
-      expense_id: b.id,
-      amount: 95000,
-      paid_at: '2026-12-04',
-      created_at: x.at,
-    }));
+  x.payments = x.bills.slice(-4).map((b) => ({
+    expense_id: b.id,
+    amount: 95000,
+    paid_at: '2026-12-04',
+    created_at: x.at,
+  }));
   expect(signal(x)).toMatchObject({
     percent: 95,
     assessment: { level: 'medium', partial: true, unusualPartial: true },
@@ -352,4 +352,46 @@ it('labels historical levels without calling for action today', () => {
   const message = describeCollection(signal(x));
   expect(message).toContain('Alto (histórico)');
   expect(message).not.toContain('Revisa hoy');
+});
+
+it('watches a silent ledger and escalates on the eve unless payments start', () => {
+  const x = fixture();
+  for (const b of x.bills.slice(0, 16))
+    b.paid_at = b.paid_at!.replace('-04T', '-01T');
+  x.at = '2026-12-03T18:00:00Z';
+  expect(signal(x)).toMatchObject({
+    state: 'watch',
+    assessment: { level: 'watch', persistent: true },
+  });
+  expect(describeCollection(signal(x))).toContain('En observación');
+  x.at = '2026-12-04T18:00:00Z';
+  expect(signal(x)).toMatchObject({ assessment: { level: 'high' } });
+  Object.assign(x.bills.at(-1)!, { paid_at: x.at, status: 'paid' });
+  expect(signal(x)).toMatchObject({ state: 'watch', percent: 25 });
+  x.at = '2026-12-05T18:00:00Z';
+  expect(signal(x)).toMatchObject({
+    state: 'lag',
+    assessment: { level: 'high' },
+  });
+});
+it('counts a small outstanding charge despite one atypical prior period', () => {
+  const x = fixture();
+  x.bills[0].paid_at = null;
+  x.bills.at(-1)!.amount = 1000;
+  for (const b of x.bills.slice(-4, -1))
+    Object.assign(b, { paid_at: x.at, status: 'paid' });
+  expect(signal(x)).toMatchObject({
+    state: 'lag',
+    assessment: { level: 'medium', smallGap: true, scope: 'isolated' },
+  });
+  x.bank.push({ status: 'pending', amount: 1000, txn_date: '2026-12-04' });
+  expect(signal(x)).toMatchObject({
+    state: 'reconcile',
+    assessment: { smallGap: false, level: 'low' },
+  });
+  x.bank = [];
+  x.bills[4].paid_at = null;
+  expect(signal(x)).toMatchObject({
+    assessment: { smallGap: false, level: 'low' },
+  });
 });

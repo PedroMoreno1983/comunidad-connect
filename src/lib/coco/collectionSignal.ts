@@ -171,9 +171,11 @@ export function collectionSignal(input: CollectionInput): CollectionSignal {
   const comparableYesterday = target.every((b) =>
     visible(b.created_at, yesterday, time),
   );
-  const prior = gap >= 0.1 && comparableYesterday ? calendar(lead + 1) : [];
+  const prior =
+    (gap >= 0.1 || lead <= 2) && comparableYesterday ? calendar(lead + 1) : [];
   const past = prior.length >= 3 ? metrics(target, yesterday) : null;
   const persistent =
+    gap >= 0.1 &&
     !!past &&
     median(prior.map((x) => x.rate)) -
       (past.received + past.disputed) / past.total >=
@@ -198,19 +200,53 @@ export function collectionSignal(input: CollectionInput): CollectionSignal {
   const isolated =
     lead <= 3 &&
     current.openCount === 1 &&
-    !current.pending &&
+    !needsCheck &&
     rates.length >= 3 &&
     rates.every((x) => x >= 0.9999);
-  const medium = slower || unusualPartial || isolated;
+
+  // A single missing charge can be invisible in the rounded percentage.
+  // Require an unusual count at two cuts or a normally clear ledger.
+  const smallGap =
+    lead === 1 &&
+    open &&
+    !needsCheck &&
+    typical !== null &&
+    current.rate >= 0.6 &&
+    current.openCount <= Math.ceil(target.length / 4) &&
+    ((current.openCount === 1 &&
+      median(history.map((x) => x.openCount)) === 0) ||
+      (!!past &&
+        !past.pending &&
+        history.filter((x) => x.openCount < current.openCount).length >=
+          history.length * 0.75 &&
+        past.openCount > median(prior.map((x) => x.openCount))));
+  const medium = slower || unusualPartial || isolated || smallGap;
+  // A community-wide absence of postings may reflect batch processing.
+  // Defer only while ambiguous, never beyond the due date.
+  const resuming =
+    lead === 1 &&
+    current.rate < 0.5 &&
+    past?.received === 0 &&
+    !past.pending &&
+    median(prior.map((x) => x.rate)) >= 0.4 &&
+    current.partial === 0 &&
+    target.length - current.openCount >= (target.length <= 6 ? 1 : 2);
+  const watch =
+    !needsCheck &&
+    (high || medium) &&
+    ((current.received === 0 && lead > 1) || resuming);
+
   const level = !open
     ? 'low'
     : typical === null
       ? 'unknown'
-      : high
-        ? 'high'
-        : medium
-          ? 'medium'
-          : 'low';
+      : watch
+        ? 'watch'
+        : high
+          ? 'high'
+          : medium
+            ? 'medium'
+            : 'low';
   const alert = level === 'high' || level === 'medium';
   const scope = !open
     ? 'covered'
@@ -226,17 +262,20 @@ export function collectionSignal(input: CollectionInput): CollectionSignal {
     ? 'covered'
     : needsCheck
       ? 'reconcile'
-      : alert
-        ? 'lag'
-        : rise
-          ? 'rise'
-          : typical === null
-            ? 'limited'
-            : 'normal';
+      : level === 'watch'
+        ? 'watch'
+        : alert
+          ? 'lag'
+          : rise
+            ? 'rise'
+            : typical === null
+              ? 'limited'
+              : 'normal';
   return {
     state,
     assessment: {
       level,
+      smallGap,
       reconcile: needsCheck,
       scope,
       partial: current.partial > 0,
@@ -265,6 +304,7 @@ export function describeCollection(s: CollectionSignal) {
         ? 'Datos no disponibles. Repite la revisión.'
         : 'No hay suficientes cargos comparables emitidos antes del corte.';
   const actions = {
+    watch: 'En observación. Verifica el registro de pagos.',
     covered: 'El monto emitido figura cubierto.',
     reconcile:
       'Revisa las transferencias y los abonos por conciliar antes de interpretar el saldo.',
@@ -275,6 +315,7 @@ export function describeCollection(s: CollectionSignal) {
   };
   const a = s.assessment;
   const levels = {
+    watch: 'En observación',
     low: 'Bajo',
     medium: 'Medio',
     high: 'Alto',
@@ -293,6 +334,18 @@ export function describeCollection(s: CollectionSignal) {
           levels[a.level] +
           (s.replay ? ' (histórico)' : ''),
         scopes[a.scope] + (a.partial ? ' · con abonos parciales' : '') + '.',
+        a.level === 'watch'
+          ? s.replay
+            ? 'Los primeros pagos aparecieron en la víspera.'
+            : a.scope === 'none'
+              ? 'Sin registros de pago. Revisa posibles demoras de registro y vuelve a evaluar en la víspera.'
+              : 'Se registraron los primeros pagos desde el corte anterior. Revisa el próximo corte.'
+          : a.scope === 'none' && s.lead === 1
+            ? 'Sin pagos registrados en la víspera.'
+            : '',
+        a.smallGap && a.level === 'medium'
+          ? 'Hay más cargos abiertos de lo habitual cerca del vencimiento.'
+          : '',
         a.unusualPartial
           ? 'Más abonos parciales de lo habitual cerca del vencimiento.'
           : '',
@@ -303,7 +356,7 @@ export function describeCollection(s: CollectionSignal) {
         a.reconcile
           ? 'Conciliación pendiente. Verifica los abonos antes de interpretar el saldo.'
           : '',
-        s.replay
+        s.replay || a.level === 'watch'
           ? ''
           : a.level === 'high'
             ? 'Revisa hoy los ingresos registrados y la disponibilidad de caja.'
