@@ -1,4 +1,5 @@
 import 'server-only';
+import { cycle, cycleEnabled } from './cycle';
 import { createHash } from 'node:crypto';
 import { getSupabaseAdmin as db } from '@/lib/supabase/supabaseAdmin';
 import { getUnitStatement } from '@/lib/finance/collectionService';
@@ -31,7 +32,7 @@ export async function outlook(
     for (const s of batch)
       charges.push(...s.chargeBalances.filter((x) => x.kind === 'gasto_comun'));
   }
-  return forecast(day, rows, charges);
+  return forecast(day, rows, charges, cycleEnabled(c));
 }
 export async function documents(c: string): Promise<ControlDocument[]> {
   const r = await db()
@@ -148,6 +149,7 @@ export async function assurance(c: string, actor: string, b: ControlBoard) {
     });
   }
   b.assurance = {
+    ...(cycleEnabled(c) ? {cycle: cycle(b,docs)} : {}),
     portfolio: rank(portfolio),
     forecast: b.report.extra?.forecast ?? null,
     attempts: attempts.data,

@@ -15,6 +15,7 @@ export function forecast(
     outstandingAmount: number;
     dueDate?: string | null;
   }[],
+  includeSeries = false,
 ): ControlOutlook | null {
   const sums = new Map<string, { bill: number; cost: number; debt: number }>();
   const incomplete = new Set<string>();
@@ -56,7 +57,8 @@ export function forecast(
       net: bill - unpaid - cost,
     };
   });
-  return { months, period, cost, bill, arrears, rate, scenarios };
+  return { months, period, cost, bill, arrears, rate, scenarios,
+    ...(includeSeries ? {series:series.map(([month,row])=>({month,...row}))} : {}) };
 }
 export function rank(rows: ControlOverview[]) {
   return [...rows].sort(

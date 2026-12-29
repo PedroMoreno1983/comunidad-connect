@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import type { ControlBoard } from '@/lib/types';
+import { ControlCyclePanel } from './ControlCyclePanel';
 import { monitor, comparable } from '@/lib/coco/controlProgress';
 
 const path = '/api/agent-center/control';
@@ -203,6 +204,7 @@ export default function ControlPanel() {
             autoriza gastos. La administración queda a cargo de cada
             seguimiento.
           </p>
+          {a?.cycle && <ControlCyclePanel data={a.cycle} previous={b.run?.checks.quality} date={b.run && dateTime(b.run.finished)} />}
           {extra && checks && (
             <div className="my-4 rounded-xl border p-4 text-sm">
               <h3 className="font-semibold">Supervisión diaria</h3>
@@ -384,12 +386,13 @@ export default function ControlPanel() {
           {items.map(({ i, e, limit, open }) => {
             const tip = extra?.insights[i.id];
             const options = comparable(b.offers || [], i.id, b.today);
+            const draft = a?.cycle?.paths.find(p => p.id === i.id)?.draft;
             const need = tip?.count || 0;
             const canClose =
               !i.title.startsWith('Fuente modificada') &&
               options.length >= need;
             return (
-              <details key={i.id} className="border-t py-3 text-sm">
+              <details key={i.id} id={"caso-"+i.id} className="scroll-mt-24 border-t py-3 text-sm">
                 <summary className="cursor-pointer">
                   <strong>{e ? labels[e.state] : 'Por validar'}</strong> ·{' '}
                   {i.title}{' '}
@@ -473,6 +476,18 @@ export default function ControlPanel() {
                       <legend>
                         Cierre documental interno · Sin contratar ni pagar
                       </legend>
+                      {draft && <button type="button" className={button} onClick={(event)=>{
+                        const form=event.currentTarget.form;
+                        if(!form)return;
+                        const fields=['selected','approval','receipt','invoice','amount'] as const;
+                        const controls=fields.map(name=>form.elements.namedItem(name));
+                        if(controls.some(el=>!(el instanceof HTMLInputElement || el instanceof HTMLSelectElement)||el.value)){
+                          fail('Para conservar tus cambios, solo se completa un formulario de cierre vacío.');
+                          return;
+                        }
+                        controls.forEach((el,k)=>{if(el instanceof HTMLInputElement || el instanceof HTMLSelectElement) el.value=String(draft[fields[k]])});
+                        fail('');
+                      }}>Completar borrador con tres PDF · sin cerrar</button>}
                       <select
                         aria-label="Oferta aprobada"
                         name="selected"

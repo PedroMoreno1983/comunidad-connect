@@ -1,4 +1,5 @@
 import 'server-only';
+import { cycle, cycleEnabled } from './cycle';
 import OpenAI from 'openai';
 import { getSupabaseAdmin as db } from '@/lib/supabase/supabaseAdmin';
 import { todayInChile } from '@/lib/finance/chileDates';
@@ -233,12 +234,16 @@ export async function runReview(c: string, origin: string, automatic = true) {
       if (!b || b.day !== day || Date.parse(b.checked_at) < Date.parse(started))
         throw Error('Stale report');
       if (automatic) {
+        const quality = cycleEnabled(c)
+          ? cycle(b, await (await import('./assurance')).documents(c)).quality
+          : undefined;
         const result = await db()
           .from(table)
           .update({
             finished: new Date().toISOString(),
             checks: {
               ...monitor(b),
+              ...(quality ? { quality } : {}),
               net: b.report.extra?.forecast?.scenarios[0].net ?? null,
             },
           })

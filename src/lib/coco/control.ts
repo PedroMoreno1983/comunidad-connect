@@ -1,4 +1,5 @@
 import 'server-only';
+import { cycle, cycleEnabled, invoiceUsed, scoreReceipts } from './cycle';
 import { getSupabaseAdmin } from '@/lib/supabase/supabaseAdmin';
 import { todayInChile } from '@/lib/finance/chileDates';
 import type { ControlBoard, ControlEvent, ControlItem } from '@/lib/types';
@@ -130,7 +131,7 @@ export async function scan(c: string) {
   };
   const items = [...audit(rows), ...agreements, ...issues];
   const report = {
-    extra,
+    extra: cycleEnabled(c) ? {...extra,score:scoreReceipts(rows,items)} : extra,
     items: [...new Map(items.map((x) => [x.id, x])).values()],
     expenses: rows.length,
     minutes: minutes.length,
@@ -275,6 +276,7 @@ export async function decide(
     const verified = validateClose(evidence, await documents(c));
     if (!verified) return false;
     evidence.verified = verified;
+    if (cycleEnabled(c) && invoiceUsed(b, evidence)) return false;
   }
   const r = await db()
     .from('coco_control_events')
@@ -333,6 +335,13 @@ export async function summarize(c: string, aggregate: boolean) {
   if (!aggregate) {
     const extra = b.report.extra;
     const status = monitor(b);
+    if (cycleEnabled(c)) {
+      const {quality:q, paths, horizon} = cycle(b, await documents(c));
+      lines.push('Historial de casos · '+q.closed+' cerrados, '+q.discarded+' descartados, '+q.reopened+' reaperturas. Cierres para revisar · '+q.unconfirmed+'.');
+      lines.push('Calidad documental · '+q.verified+' de '+q.expenses+' totales comprobados. Acuerdos sin acción o responsable · '+q.missingActions+'.');
+      for (const p of paths.slice(0,5)) lines.push('Seguimiento interno pendiente de aprobación · '+p.next+' · plazo '+(p.due??'sin fecha'));
+      for (const m of horizon) lines.push(m.month+' · flujo acumulado estimado en CLP sin caja inicial, base '+m.base+', estrés '+m.stress+', mejor cobranza '+m.better+'.');
+    }
     if (extra) {
       lines.push(
         'Contratos ' +
