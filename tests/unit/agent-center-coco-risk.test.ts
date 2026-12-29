@@ -137,6 +137,8 @@ describe('que deja de pedir confirmacion con la politica de fabrica', () => {
             // activa nada; proponer y sumarse son reversibles y no comprometen pago.
             'add_community_deal_quote',
             'cancel_reminder',
+            // 2026-12-29: comentario propio en el muro, como create_social_post.
+            'comment_social_post',
             'create_claim',
             'create_reservation',
             'create_social_post',
@@ -147,7 +149,11 @@ describe('que deja de pedir confirmacion con la politica de fabrica', () => {
             // Reseña a un maestro (2026-11-14): contenido propio y público como un
             // post social, y se puede reescribir. No toca dinero ni a terceros.
             'rate_provider',
+            // 2026-12-29: ficha propia que su dueño puede quitar.
+            'register_boat',
             'register_package',
+            // 2026-12-29: cuenta privada del titular; solo guarda datos, no paga.
+            'register_utility_account',
             'register_visitor',
             'remember_community_fact',
             'remember_preference',

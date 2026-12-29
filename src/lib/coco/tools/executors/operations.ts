@@ -4,13 +4,15 @@ import 'server-only';
  * Ejecutores de herramientas de CoCo: operations. Movidos tal cual desde el switch
  * de executeTool (21-11-2026). Devuelven NOT_HANDLED si la herramienta no es de este dominio.
  */
+import { createVisitInvitation, listActiveVisitors, markPackagePickedUp, registerVisitorExit } from '../../accessTools';
 import { listOpenCases, updateCaseStatusForStaff } from '../../adminReviewTools';
 import { maybeCreateCoCoCase } from '../../caseService';
 import { assignResidentUnitForAdmin, decidePendingResidentForAdmin, listPendingResidentsForAdmin } from '../../residentAdminTools';
+import { listMyBoats, registerBoat } from '../../householdTools';
 import { deleteMyShoppingList, registerMyVehicle, updateMyName } from '../../residentDailyTools';
 import { applyResidentImport, previewResidentImport } from '../../residentImportTools';
 import { supabaseAdmin } from '@/lib/supabase/supabaseAdmin';
-import { NOT_HANDLED, UserContext, forbidden, isAdmin, isStaff, scopedCommunity, scopedUnit } from '../shared';
+import { NOT_HANDLED, UserContext, forbidden, isAdmin, isStaff, isUuid, scopedCommunity, scopedUnit } from '../shared';
 
 export async function executeOperationsTool(name: string, input: Record<string, string>, userCtx: UserContext): Promise<unknown> {
         switch (name) {
@@ -182,6 +184,32 @@ export async function executeOperationsTool(name: string, input: Record<string, 
                     .order('received_at', { ascending: false });
                 if (error) return { error: 'No se pudieron consultar las encomiendas.' };
                 return data ?? [];
+            }
+
+            case 'list_active_visitors':
+            case 'register_visitor_exit':
+            case 'mark_package_picked_up': {
+                if (!isStaff(userCtx)) return forbidden('Solo conserjería o administración gestionan visitas y encomiendas.');
+                const communityId = scopedCommunity(userCtx);
+                if (!communityId) return forbidden('No pude determinar la comunidad.');
+                if (name === 'list_active_visitors') return listActiveVisitors(supabaseAdmin, communityId);
+                const run = name === 'register_visitor_exit' ? registerVisitorExit : markPackagePickedUp;
+                return run(supabaseAdmin, communityId, input as Record<string, unknown>);
+            }
+
+            case 'create_visit_invitation': {
+                const communityId = scopedCommunity(userCtx);
+                const unitId = await scopedUnit(userCtx);
+                if (!communityId || !userCtx.user_id || !unitId) return forbidden('No pude determinar tu unidad.');
+                return createVisitInvitation(supabaseAdmin, { id: userCtx.user_id, communityId, unitId }, input as Record<string, unknown>);
+            }
+
+            case 'list_my_boats':
+            case 'register_boat': {
+                const communityId = scopedCommunity(userCtx);
+                if (!communityId || !userCtx.user_id) return forbidden('No pude identificarte en una comunidad.');
+                if (name === 'list_my_boats') return listMyBoats({ id: userCtx.user_id, role: userCtx.role || 'resident', communityId });
+                return registerBoat({ id: userCtx.user_id, communityId, unitId: isUuid(userCtx.unit_id) ? userCtx.unit_id! : null }, input as Record<string, unknown>);
             }
 
             case 'preview_resident_import':

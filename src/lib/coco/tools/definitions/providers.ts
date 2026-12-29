@@ -179,4 +179,57 @@ export const PROVIDERS_TOOL_DEFINITIONS = [
             required: ['attachment_id', 'provider_name', 'kind'],
         },
     },
+    // ── TÉCNICOS PARA CUENTAS PERSONALES (sin comunidad) ─────────────────────
+    {
+        name: 'list_personal_technicians',
+        description: 'Técnicos verificados de la Red Convive que atienden a personas sin comunidad vinculada.',
+        input_schema: {
+            type: 'object' as const,
+            properties: {
+                category: { type: 'string', enum: ['plumbing', 'electrical', 'locksmith', 'cleaning', 'general'] },
+            },
+            required: [],
+        },
+    },
+    {
+        name: 'list_my_technician_jobs',
+        description: 'Solicitudes del usuario a técnicos, con su estado y la cotización recibida.',
+        input_schema: {
+            type: 'object' as const,
+            properties: {},
+            required: [],
+        },
+    },
+    {
+        name: 'request_personal_technician',
+        description: 'Pide una cotización a un técnico para un trabajo a domicilio. No contrata ni cobra. El teléfono se comparte solo si después contrata: pregunta antes si lo autoriza. Usa antes list_personal_technicians. Requiere confirmación.',
+        input_schema: {
+            type: 'object' as const,
+            properties: {
+                provider_id: { type: 'string' },
+                provider_name: { type: 'string', description: 'Solo para la confirmación.' },
+                commune: { type: 'string' },
+                description: { type: 'string', description: 'Qué hay que hacer, 12 caracteres o más.' },
+                preferred_date: { type: 'string', description: 'AAAA-MM-DD' },
+                preferred_time: { type: 'string', description: 'HH:MM' },
+                phone: { type: 'string', description: 'Teléfono de contacto.' },
+                share_phone_on_hire: { type: 'boolean', description: 'true solo si la persona lo autorizó.' },
+            },
+            required: ['provider_id', 'provider_name', 'commune', 'description', 'preferred_date', 'preferred_time', 'phone', 'share_phone_on_hire'],
+        },
+    },
+    {
+        name: 'decide_technician_quote',
+        description: 'Acepta la cotización de un técnico (lo contrata y le comparte el teléfono) o cancela la solicitud. Usa antes list_my_technician_jobs y muestra monto, detalle y fecha. Requiere confirmación.',
+        input_schema: {
+            type: 'object' as const,
+            properties: {
+                job_id: { type: 'string' },
+                decision: { type: 'string', enum: ['hire', 'cancel'] },
+                provider_name: { type: 'string', description: 'Solo para la confirmación.' },
+                quote_amount: { type: 'integer', description: 'Monto exacto de la cotización vigente. Obligatorio para contratar.' },
+            },
+            required: ['job_id', 'decision', 'provider_name'],
+        },
+    },
 ] as const;

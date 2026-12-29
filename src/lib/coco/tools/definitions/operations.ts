@@ -109,6 +109,76 @@ export const OPERATIONS_TOOL_DEFINITIONS = [
         },
     },
     {
+        name: 'mark_package_picked_up',
+        description: 'Marca una encomienda como retirada cuando el residente ya se la llevó. Usa antes get_pending_packages para obtener su id. Requiere confirmación. SOLO conserjería y administración.',
+        input_schema: {
+            type: 'object' as const,
+            properties: {
+                package_id: { type: 'string', description: 'id que devolvió get_pending_packages.' },
+                package_description: { type: 'string', description: 'Qué encomienda es y de qué depto. Solo para la confirmación.' },
+            },
+            required: ['package_id', 'package_description'],
+        },
+    },
+    {
+        name: 'list_active_visitors',
+        description: 'Visitas que entraron y no tienen salida registrada: visitor_id, nombre, unidad y hora de ingreso. SOLO conserjería y administración.',
+        input_schema: {
+            type: 'object' as const,
+            properties: {},
+            required: [],
+        },
+    },
+    {
+        name: 'register_visitor_exit',
+        description: 'Registra que una visita salió del edificio, con la hora actual. Basta el nombre; si hay varias parecidas devuelve la lista. Requiere confirmación. SOLO conserjería y administración.',
+        input_schema: {
+            type: 'object' as const,
+            properties: {
+                visitor_name: { type: 'string' },
+                visitor_id: { type: 'string', description: 'Opcional: el que devolvió list_active_visitors o esta herramienta.' },
+            },
+            required: ['visitor_name'],
+        },
+    },
+    {
+        name: 'create_visit_invitation',
+        description: 'Crea un pase QR para que una visita entre una vez mostrando el código en conserjería. Sin visit_date vale 24 horas desde ahora; con otra fecha, ese día completo. Entrega el código y message_to_share para reenviarlo. Úsalo cuando el residente quiera invitar o dejar autorizada a una visita con código; register_visitor solo anota la visita en la bitácora. Requiere confirmación.',
+        input_schema: {
+            type: 'object' as const,
+            properties: {
+                guest_name: { type: 'string' },
+                guest_document: { type: 'string', description: 'RUT o documento de la visita. Conserjería lo compara al entrar: pídelo si falta, no lo inventes.' },
+                visit_date: { type: 'string', description: 'AAAA-MM-DD, hasta 60 días más. Omite si es para hoy.' },
+            },
+            required: ['guest_name', 'guest_document'],
+        },
+    },
+    {
+        name: 'list_my_boats',
+        description: 'Embarcaciones registradas en una comunidad junto al lago: las propias, o todas si es la administración.',
+        input_schema: {
+            type: 'object' as const,
+            properties: {},
+            required: [],
+        },
+    },
+    {
+        name: 'register_boat',
+        description: 'Registra una embarcación a nombre del usuario. Solo en comunidades junto a un lago con el módulo activo. Requiere confirmación.',
+        input_schema: {
+            type: 'object' as const,
+            properties: {
+                kind: { type: 'string', enum: ['lancha', 'velero', 'kayak', 'moto_agua', 'bote', 'otro'] },
+                name: { type: 'string' },
+                registration: { type: 'string', description: 'Matrícula, si tiene.' },
+                length_m: { type: 'number', description: 'Largo en metros.' },
+                notes: { type: 'string' },
+            },
+            required: ['kind'],
+        },
+    },
+    {
         name: 'update_unit_data',
         description: 'Modifica configuración de un departamento. SOLO administradores.',
         input_schema: {

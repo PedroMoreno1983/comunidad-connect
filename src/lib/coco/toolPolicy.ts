@@ -244,6 +244,29 @@ export const COCO_TOOL_POLICY: Record<string, CoCoToolPolicy> = {
     cancel_issued_billing: { roles: 'admin', writes: true, risk: 'write_high' }, // deshace esa emisión
     schedule_community_notice: { roles: 'admin', writes: true, risk: 'write_high' }, // aviso a toda la comunidad
     list_pending_bookings: { roles: 'admin', risk: 'read' },
+    // ── Últimas acciones de la interfaz (29-12-2026) ────────────────────────
+    create_visit_invitation: { roles: 'resident', residentOnly: true, writes: true, risk: 'write_high', neighborBlocked: true }, // autoriza el ingreso de un tercero
+    list_active_visitors: { roles: 'concierge', risk: 'read' },
+    // No hay pantalla para deshacer una salida ni un retiro: confirman siempre.
+    register_visitor_exit: { roles: 'concierge', writes: true, risk: 'write_high' },
+    mark_package_picked_up: { roles: 'concierge', writes: true, risk: 'write_high' },
+    list_social_posts: { roles: 'resident', risk: 'read' },
+    comment_social_post: { roles: 'resident', writes: true, risk: 'write_low' }, // como create_social_post
+    list_my_boats: { roles: 'resident', risk: 'read' },
+    register_boat: { roles: 'resident', writes: true, risk: 'write_low' }, // la quita su dueño en /embarcaciones
+    // Cuentas personales: privadas del titular, sea cual sea su rol.
+    list_my_utility_accounts: { roles: 'resident', risk: 'read' },
+    register_utility_account: { roles: 'resident', writes: true, risk: 'write_low' },
+    update_utility_account: { roles: 'resident', writes: true, risk: 'write_high' }, // no mueve plata, pero marcarla pagada calla el aviso de vencimiento
+    list_inbound_bills: { roles: 'admin', risk: 'read' },
+    register_inbound_bill: { roles: 'admin', writes: true, risk: 'write_high' }, // dinero: entra al gasto del mes
+    list_external_parking: { roles: 'resident', risk: 'read', neighborBlocked: true, module: 'parking' },
+    request_parking_access: { roles: 'resident', writes: true, risk: 'write_high', neighborBlocked: true, module: 'parking' }, // entrega nombre, teléfono y patente a otro condominio
+    // Solo para cuentas sin comunidad (PERSONAL_ONLY_TOOLS en agent.ts).
+    list_personal_technicians: { roles: 'resident', residentOnly: true, risk: 'read' },
+    list_my_technician_jobs: { roles: 'resident', residentOnly: true, risk: 'read' },
+    request_personal_technician: { roles: 'resident', residentOnly: true, writes: true, risk: 'write_high' },
+    decide_technician_quote: { roles: 'resident', residentOnly: true, writes: true, risk: 'write_high' }, // contratar compromete un pago y comparte el teléfono
     decide_booking: { roles: 'admin', writes: true, risk: 'write_high' }, // aprueba o anula una reserva
 };
 

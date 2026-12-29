@@ -4,6 +4,7 @@ import 'server-only';
  * Ejecutores de herramientas de CoCo: providers. Movidos tal cual desde el switch
  * de executeTool (21-11-2026). Devuelven NOT_HANDLED si la herramienta no es de este dominio.
  */
+import { decidePersonalTechnicianJob, listMyPersonalTechnicianJobs, listPersonalTechnicians, requestPersonalTechnicianForUser } from '../../householdTools';
 import { listServiceRequests, recordWaterReading, registerIncidentForStaff, updateServiceRequestStatusForUser } from '../../operationsTools';
 import { listProviderDocumentsForAdmin, rateProviderForUser, reviewProviderDocumentForAdmin, saveProviderAttachment } from '../../providerProfileTools';
 import { rankNearbyProviders } from '../../providerSearch';
@@ -149,6 +150,18 @@ export async function executeProvidersTool(name: string, input: Record<string, s
                         ? `Proveedor disponible sugerido: ${provider.name} (${provider.contact_phone}). Staff notificado para confirmar despacho.`
                         : `No encontré proveedor disponible para ${input.category}; staff notificado para gestión manual.`
                 };
+            }
+
+            case 'list_personal_technicians':
+            case 'list_my_technician_jobs':
+            case 'request_personal_technician':
+            case 'decide_technician_quote': {
+                if (!userCtx.user_id) return forbidden('No pude identificarte.');
+                const args = input as Record<string, unknown>;
+                if (name === 'list_personal_technicians') return listPersonalTechnicians(supabaseAdmin, args);
+                if (name === 'list_my_technician_jobs') return listMyPersonalTechnicianJobs(userCtx.user_id);
+                if (name === 'request_personal_technician') return requestPersonalTechnicianForUser(supabaseAdmin, userCtx.user_id, args);
+                return decidePersonalTechnicianJob(userCtx.user_id, args);
             }
 
             default:

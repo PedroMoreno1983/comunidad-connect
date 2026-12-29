@@ -126,3 +126,46 @@ export async function rateParkingBooking(admin: SupabaseClient, userId: string, 
     if (error) return { error: error.message || 'No se pudo guardar la calificación.' };
     return { success: true, message: `Guardé tu calificación de ${rating} ${rating === 1 ? 'estrella' : 'estrellas'}${label ? ` para "${label}"` : ''}. Gracias.` };
 }
+
+// ── Estacionar en otro condominio ────────────────────────────────────────────
+
+/** Condominios que arriendan a conductores externos y en qué va la solicitud de esta persona. */
+export async function listExternalParkingCommunities(admin: SupabaseClient, communityId: string, userId: string) {
+    const [{ data: spots, error }, { data: driver }] = await Promise.all([
+        admin.from('parking_spots').select('community_id, hourly_rate, communities!inner(name, address, parking_external_enabled)')
+            .eq('status', 'published').eq('allows_external', true).eq('communities.parking_external_enabled', true)
+            .neq('community_id', communityId).limit(200),
+        admin.from('parking_drivers').select('id').eq('user_id', userId).maybeSingle(),
+    ]);
+    if (error) return { error: 'No pude consultar los estacionamientos de otros condominios.' };
+    const { data: access } = driver
+        ? await admin.from('parking_community_access').select('community_id, status, review_reason').eq('driver_id', String(driver.id))
+        : { data: [] };
+    const accessOf = new Map(((access ?? []) as Row[]).map(row => [String(row.community_id), row]));
+    const communities = new Map<string, { nombre: string; direccion: string | null; cupos: number; desde_por_hora: number | null }>();
+    for (const spot of (spots ?? []) as unknown as Row[]) {
+        const community = spot.communities as { name?: string; address?: string } | null;
+        const entry = communities.get(String(spot.community_id)) ?? { nombre: community?.name ?? 'Condominio', direccion: community?.address ?? null, cupos: 0, desde_por_hora: null };
+        const rate = Number(spot.hourly_rate) || null;
+        entry.cupos += 1;
+        if (rate && (entry.desde_por_hora === null || rate < entry.desde_por_hora)) entry.desde_por_hora = rate;
+        communities.set(String(spot.community_id), entry);
+    }
+    const status: Record<string, string> = { approved: 'aprobado', pending: 'en revisión', rejected: 'rechazado' };
+    return {
+        vehiculo_registrado: Boolean(driver),
+        condominios: [...communities].slice(0, 20).map(([id, entry]) => {
+            const mine = accessOf.get(id);
+            return { community_id: id, ...entry, mi_acceso: mine ? status[String(mine.status)] ?? 'sin solicitar' : 'sin solicitar', ...(mine?.review_reason ? { motivo: mine.review_reason } : {}) };
+        }),
+        nota: communities.size ? undefined : 'Ningún otro condominio está arrendando a conductores externos por ahora.',
+    };
+}
+
+export async function requestParkingAccess(admin: SupabaseClient, userId: string, input: Record<string, unknown>) {
+    const communityId = text(input.community_id, 36);
+    if (!UUID.test(communityId)) return { error: 'Necesito el community_id que devuelve list_external_parking.' };
+    const { error } = await admin.rpc('coco_request_parking_community_access', { p_user_id: userId, p_community_id: communityId, p_message: text(input.message, 500) });
+    if (error) return { error: error.message || 'No se pudo enviar la solicitud.' };
+    return { success: true, message: 'Solicitud enviada. La administración de ese condominio revisará tu vehículo; cuando la apruebe podrás reservar en [Estacionamientos](/estacionamientos).' };
+}

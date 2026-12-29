@@ -4,6 +4,7 @@ import 'server-only';
  * Ejecutores de herramientas de CoCo: finance. Movidos tal cual desde el switch
  * de executeTool (21-11-2026). Devuelven NOT_HANDLED si la herramienta no es de este dominio.
  */
+import { listInboundBills, listMyUtilityAccounts, registerInboundBillForAdmin, registerUtilityAccount, updateUtilityAccount } from '../../householdTools';
 import { cancelPaymentAgreement, createPaymentAgreement, listPaymentAgreements, payAgreementInstallment } from '../../agreementTools';
 import { addChargeForAdmin, cancelChargeForAdmin, deleteExpenseForAdmin, deletePaymentForAdmin, getUnitAccount, listExpensesForAdmin } from '../../financeAdminTools';
 import { summarizeAccountPaymentStatus } from '../../paymentStatus';
@@ -15,6 +16,18 @@ import { getMonthlyReport } from '@/lib/finance/reportingService';
 import { reportTransferForUnit } from '@/lib/finance/transferReport';
 import { supabaseAdmin } from '@/lib/supabase/supabaseAdmin';
 import { NOT_HANDLED, UserContext, forbidden, isAdmin, parsePesos, scopedCommunity, scopedUnit } from '../shared';
+
+/** Distingue "todos al día" de "todavía no se ha cobrado nada" cuando la deuda da $0. */
+async function emptyDebtNote(communityId: string) {
+    const [bills, charges] = await Promise.all([
+        supabaseAdmin.from('expenses').select('id', { count: 'exact', head: true }).eq('community_id', communityId),
+        supabaseAdmin.from('unit_charges').select('id', { count: 'exact', head: true }).eq('community_id', communityId),
+    ]);
+    if (bills.error || charges.error || typeof bills.count !== 'number' || typeof charges.count !== 'number') return {};
+    return bills.count + charges.count > 0
+        ? { cobros_emitidos: true, nota: 'Hay cobros emitidos y ninguna unidad tiene saldo pendiente: están al día.' }
+        : { cobros_emitidos: false, nota: 'La comunidad todavía no emite ningún cobro. Dilo así: el $0 no significa que las unidades estén al día. Para cobrar, primero se emite el gasto común en /admin/finanzas.' };
+}
 
 export async function executeFinanceTool(name: string, input: Record<string, string>, userCtx: UserContext): Promise<unknown> {
         switch (name) {
@@ -77,6 +90,8 @@ export async function executeFinanceTool(name: string, input: Record<string, str
                     ...(month ? { mes: month, cuotas_pendientes: rows.reduce((n, row) => n + row.pendiente, 0) }
                         : { deuda_total: balances.totalDebt, deuda_vencida: balances.totalOverdue, unidades_vencidas: balances.unitsOverdue }),
                     unidades_con_saldo: rows.length,
+                    // $0 porque nadie debe no es lo mismo que $0 porque nunca se cobró.
+                    ...(!month && rows.length === 0 ? await emptyDebtNote(communityId) : {}),
                     ...(String(input.solo_totales) === 'true' ? {} : { detalle: rows }),
                 };
             }
@@ -227,6 +242,25 @@ export async function executeFinanceTool(name: string, input: Record<string, str
                     if (billingError instanceof BillingError) return { error: billingError.message };
                     throw billingError;
                 }
+            }
+
+            // ── CUENTAS PERSONALES: solo del titular, sin pasar por la comunidad ──
+            case 'list_my_utility_accounts':
+            case 'register_utility_account':
+            case 'update_utility_account': {
+                if (!userCtx.user_id) return forbidden('No pude identificarte.');
+                if (name === 'list_my_utility_accounts') return listMyUtilityAccounts(userCtx.user_id);
+                const run = name === 'register_utility_account' ? registerUtilityAccount : updateUtilityAccount;
+                return run(userCtx.user_id, input as Record<string, unknown>);
+            }
+
+            case 'list_inbound_bills':
+            case 'register_inbound_bill': {
+                if (!isAdmin(userCtx)) return { error: 'Solo la administración ve la bandeja de boletas.' };
+                const communityId = scopedCommunity(userCtx);
+                if (!communityId || !userCtx.user_id) return forbidden('No pude determinar tu comunidad.');
+                if (name === 'list_inbound_bills') return listInboundBills(communityId);
+                return registerInboundBillForAdmin(communityId, userCtx.user_id, input as Record<string, unknown>);
             }
 
             default:
