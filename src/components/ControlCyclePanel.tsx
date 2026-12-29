@@ -15,6 +15,7 @@ export function ControlCyclePanel({
 }: CycleProps) {
   const { quality: q, memory, paths, horizon, trend, error } = data;
   const last = horizon.at(-1);
+  const quarter = selection?.points[2]?.quarter;
   const s = q.score;
   return (
     <section
@@ -116,6 +117,38 @@ export function ControlCyclePanel({
                   ? 'Revisa la liquidez ante el escenario de estrés.'
                   : 'El escenario base cubre los egresos estimados.'}
             </p>
+            {quarter && (
+              <aside className="my-3 rounded-lg border p-3">
+                <h5 className="font-semibold">
+                  Riesgo de cobranza a tres meses
+                </h5>
+                <p>
+                  Si se pierde el mes de mayor recaudación prevista, el flujo
+                  acumulado sería {money(quarter.missedCycle)}. Es una
+                  simulación adicional al escenario base.
+                </p>
+                {quarter.worstError !== null && (
+                  <p>
+                    Mayor error absoluto en la comparación trimestral{' '}
+                    {money(quarter.worstError)}.
+                  </p>
+                )}
+                {quarter.debtMonths < 2 && (
+                  <p>
+                    Poca evidencia de morosidad. Hay menos de dos meses con
+                    deuda en la muestra. Un impago repentino puede quedar fuera
+                    del escenario base.
+                  </p>
+                )}
+                {quarter.robust && (
+                  <p>
+                    Se usa la mediana tras dos meses de recuperación porque el
+                    desvío fue aislado y la mediana no aumentó el error
+                    histórico.
+                  </p>
+                )}
+              </aside>
+            )}
             {selection ? (
               <details className="mt-2">
                 <summary className="cursor-pointer font-medium">
@@ -139,7 +172,7 @@ export function ControlCyclePanel({
                 <p>
                   {!selection.contiguous
                     ? 'Historial discontinuo o desactualizado. Se usa el promedio simple.'
-                    : 'Para cambiar se exigen tres comparaciones, dos victorias y más de 5 % de reducción del error.'}{' '}
+                    : 'En la selección habitual se exigen tres comparaciones, dos victorias y más de 5 % de reducción del error.'}{' '}
                   Los saldos históricos reflejan los pagos registrados hasta
                   hoy. El error de selección no garantiza resultados futuros.
                 </p>
