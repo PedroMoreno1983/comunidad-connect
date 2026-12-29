@@ -27,6 +27,8 @@ export interface AiTaskProfile {
     complexity: AiTaskComplexity;
     /** Usa tool calling en formato Anthropic: no puede salir de ese proveedor. */
     needsTools?: boolean;
+    /** Modelo Anthropic propio de la tarea, si no es el de su nivel. */
+    model?: string;
     /** Para qué sirve, en una línea. Se lee en el panel de consumo. */
     description: string;
 }
@@ -40,7 +42,15 @@ export const AI_TASKS = {
     'coco.chat': {
         complexity: 'standard',
         needsTools: true,
+        // Mismo precio que Sonnet 5. No acepta tool_choice forzado ni thinking
+        // apagado: agent.ts ya no usa ninguno de los dos con Claude.
+        model: 'claude-sonnet-5-6',
         description: 'Agente CoCo con herramientas del condominio',
+    },
+    'admin-onboarding.guide': {
+        complexity: 'standard',
+        needsTools: true,
+        description: 'Guía del alta de una comunidad; obliga una herramienta, que Sonnet 5.6 no admite',
     },
     'coco.chat.fallback': {
         complexity: 'light',
@@ -108,7 +118,7 @@ export type AiTaskName = keyof typeof AI_TASKS;
  * Precios por millón de tokens al 2026-12-16, entrada/salida:
  *   deepseek-v4-flash  $0.14 / $0.28
  *   claude-haiku-5-5   $0.10 / $0.50   (Haiku 4.5 costaba $1 / $5: 10× más)
- *   claude-sonnet-5    $2.00 / $10.00
+ *   claude-sonnet-5    $2.00 / $10.00  (Sonnet 5.6 cuesta lo mismo)
  *   claude-opus-5-5    $4.00 / $20.00  (Opus 5 costaba $5 / $25)
  */
 const ANTHROPIC_BY_COMPLEXITY: Record<AiTaskComplexity, string> = {
@@ -123,15 +133,21 @@ const ANTHROPIC_BY_COMPLEXITY: Record<AiTaskComplexity, string> = {
  * Haiku 5.5 piensa por defecto (effort medium) y el pensamiento cuenta contra
  * max_tokens: con los topes de 500-700 de los llamados livianos, la respuesta
  * podía llegar vacía. Apagado sí lo acepta (hasta effort high). Haiku 4.5 y
- * Sonnet 5 no necesitan nada. Opus 5.5 no deja apagarlo: se baja el esfuerzo.
+ * Sonnet 5 no necesitan nada. Opus 5.5 y Sonnet 5.6 no dejan apagarlo: se
+ * baja el esfuerzo.
  */
 export function anthropicCallOptions(model: string): {
     thinking?: { type: 'disabled' };
     output_config?: { effort: 'low' };
 } {
     if (/haiku-5/.test(model)) return { thinking: { type: 'disabled' } };
-    if (/opus-5-5/.test(model)) return { output_config: { effort: 'low' } };
+    if (/opus-5-5|sonnet-5-6/.test(model)) return { output_config: { effort: 'low' } };
     return {};
+}
+
+/** El modelo propio de la tarea o, si no tiene, el de su nivel. */
+function anthropicDefaultFor(profile: AiTaskProfile): string {
+    return profile.model ?? ANTHROPIC_BY_COMPLEXITY[profile.complexity];
 }
 
 const DEEPSEEK_LIGHT_MODEL = 'deepseek-v4-flash';
@@ -207,7 +223,7 @@ export function resolveAiModel(task: AiTaskName): ResolvedAiModel {
 
     return {
         provider: 'anthropic',
-        model: ANTHROPIC_BY_COMPLEXITY[complexity],
+        model: anthropicDefaultFor(profile),
         complexity,
         reason: 'needsTools' in profile && profile.needsTools
             ? 'usa herramientas en formato Anthropic'
@@ -219,5 +235,5 @@ export function resolveAiModel(task: AiTaskName): ResolvedAiModel {
 export function anthropicModelFor(task: AiTaskName): string {
     const override = envOverrideFor(task);
     if (override && providerForModel(override) === 'anthropic') return override;
-    return ANTHROPIC_BY_COMPLEXITY[AI_TASKS[task].complexity];
+    return anthropicDefaultFor(AI_TASKS[task]);
 }

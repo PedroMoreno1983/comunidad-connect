@@ -19,6 +19,7 @@ import { COCO_LEGAL_KNOWLEDGE } from './legal-knowledge';
 import { buildPlatformContext } from './platformMap';
 import type { ConversationMessage, SessionData } from './session-store';
 import { isLightTurn, LIGHT_COCO_MODEL } from '@/lib/coco/lightTurn';
+import { loadTools, withKnownReferences } from '@/lib/coco/toolLoading';
 import { enforceAiBudget, isAiBudgetExceededError, estimateAiCostCents, estimateTokensFromMessages, estimateTokensFromText, recordAiUsage } from '@/lib/ai/budget';
 import { anthropicModelFor } from '@/lib/ai/modelRouter';
 import { recordOperationEvent, sanitizeMetadata } from '@/lib/operations/audit';
@@ -73,6 +74,8 @@ const MODEL = anthropicModelFor('coco.chat');
  * antes de escribir texto y el chat mostraba "No pude responder" (18-11-2026).
  */
 const MAX_OUTPUT_TOKENS = 4096;
+/** Sonnet 5.6 siempre razona y eso cuenta en el tope: con 4096 podía quedar sin espacio para la respuesta. */
+const MAX_THINKING_OUTPUT_TOKENS = 8192;
 const CUT_OFF_NOTE = '\n\n_(La respuesta quedó cortada por su largo. Pídeme que continúe o que me enfoque en una parte.)_';
 const OPENAI_MODEL = process.env.COCO_OPENAI_MODEL || 'gpt-5.4-mini';
 // Rondas de tool use por mensaje. La web y el número compartido de Norma (+56 9 9947 4056,
@@ -83,6 +86,8 @@ export const SYNC_REPLY_MAX_TOOL_ROUNDS = 5;
 /** Con las rondas agotadas se responde con lo que ya se consultó, en vez de perderlo. */
 const WRAP_UP_NOTE = 'Ya usaste todas las consultas de este turno. Responde ahora en texto con lo que obtuviste: qué averiguaste, qué quedó sin hacer y cuál es el paso siguiente. No afirmes que hiciste algo sin un resultado exitoso.';
 /** Error que devuelve executeTool cuando la herramienta se cayó (no cuando rechazó el pedido). */
+/** Afirma que la acción se hizo. Sin tarjeta aprobada, eso es falso. */
+const CLAIMS_DONE = /\b(?:listo|hecho|qued[oó] |quedaron |ya est[aá] (?:registr|reserv|cread|public|guard|anot|envi|agend)|(?:registr|reserv|cre|publiqu|guard|envi|agend|anot)é(?![a-záéíóú]))/i;
 const TOOL_CRASHED = /^Error ejecutando herramienta /;
 
 export type CoCoImageMediaType = 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp';
@@ -583,6 +588,8 @@ export async function askCoCo(
     const agendaQuery = reservation === 'agenda' && !requiredMutation && offeredTool('list_community_agenda');
     const requiredTool = agendaQuery ? 'list_community_agenda'
         : requiredMutation && offeredTool(requiredMutation) ? requiredMutation : undefined;
+    const offeredTools = TOOL_DEFINITIONS.filter(tool => offeredTool(tool.name)) as { name: string; description: string; input_schema: Record<string, unknown> }[];
+    const loaded = loadTools(offeredTools);
     const volatileSystem = [
         personalAccount ? 'Cuenta personal sin comunidad vinculada. Puedes comparar productos por tienda. Para funciones del condominio explica cómo vincular una comunidad.' : '',
         agendaQuery ? 'Consulta la agenda y filtra por el período solicitado. Si también pregunta por votaciones activas, consulta list_active_polls antes de responder. No propongas una reserva.' : '',
@@ -596,20 +603,25 @@ export async function askCoCo(
         contextLine ? `**Contexto del usuario:** ${contextLine}` : '',
         options.turnContext || '',
         neighborMode ? NEIGHBOR_MODE_PROMPT : '',
+        // Claude ya no admite obligar una herramienta: se le indica y, si no la llama, se le insiste una vez.
+        requiredTool ? `Este mensaje se resuelve con la herramienta ${requiredTool}: llámala antes de responder. Si te falta un dato obligatorio que no está en la conversación, pregunta solo por ese dato. No digas que quedó hecho sin su resultado.` : '',
         userCtx.channel === 'whatsapp' ? WHATSAPP_CHANNEL_PROMPT : '',
     ].filter(Boolean);
 
     // Solo para estimar el presupuesto antes de la llamada.
     const systemPrompt = [COCO_SYSTEM_PROMPT, ...volatileSystem].join('\n\n');
+    const systemPromptTokens = estimateTokensFromText(systemPrompt) + estimateTokensFromText(loaded.index);
 
     // Prompt caching: COCO_SYSTEM_PROMPT es idéntico byte a byte en toda la app y
     // el orden de render es tools -> system -> messages, así que el breakpoint en
-    // este primer bloque cachea las TOOL_DEFINITIONS y el prompt maestro juntos.
+    // el último bloque fijo cachea juntos las herramientas cargadas, el prompt
+    // maestro y la lista de diferidas (igual para todos los de un mismo rol).
     const systemBlocks: Anthropic.TextBlockParam[] = [
         // 1 h y no 5 min: con poco tráfico por comunidad la caché corta expiraba entre
         // preguntas y cada una volvía a pagar el prefijo entero (escribir 1 h cuesta 2×, se
         // recupera con la segunda lectura dentro de la hora).
-        { type: 'text', text: COCO_SYSTEM_PROMPT, cache_control: { type: 'ephemeral', ttl: '1h' } },
+        ...(loaded.index ? [{ type: 'text' as const, text: COCO_SYSTEM_PROMPT }] : []),
+        { type: 'text', text: loaded.index || COCO_SYSTEM_PROMPT, cache_control: { type: 'ephemeral', ttl: '1h' } },
         ...volatileSystem.map(text => ({ type: 'text' as const, text })),
     ];
 
@@ -762,21 +774,33 @@ export async function askCoCo(
     });
     const anthropicModel = lightTurn ? LIGHT_COCO_MODEL : MODEL;
     // Haiku 5.5 piensa por defecto: en lo simple no hace falta y no deja bloques de razonamiento en el historial.
-    const lightOptions = lightTurn ? { thinking: { type: 'disabled' as const } } : {};
+    // El modelo grande razona siempre; el esfuerzo va explícito porque cada versión trae otro por defecto.
+    const modelOptions = lightTurn
+        ? { thinking: { type: 'disabled' as const }, max_tokens: MAX_OUTPUT_TOKENS }
+        : { output_config: { effort: 'medium' as const }, max_tokens: MAX_THINKING_OUTPUT_TOKENS };
+    // El modelo respondió sin llamar la herramienta que el mensaje pedía: se insiste una sola vez.
+    let toolNudge: 'no' | 'pending' | 'done' = 'no';
 
     /** Una llamada al modelo: presupuesto, proveedor y registro de consumo. */
     const askModel = async (): Promise<ModelRound> => {
         const forceText = lengthRetry || wrapUp === 'pending';
         lengthRetry = false;
-        // La caché por ronda no sirve en saludos ni si la ronda siguiente cambia tool_choice.
-        const messages = lightTurn || forceText || (requiredTool && rounds === 0) ? history : withRoundCache(history);
-        const toolChoice = forceText && !useOpenAi
-            ? { tool_choice: { type: 'none' as const } }
-            : requiredTool && rounds === 0 ? { tool_choice: { type: 'tool' as const, name: requiredTool } } : {};
+        const askClaude = () => {
+            const known = withKnownReferences(history, loaded.searchable);
+            return anthropic.messages.create({
+                model: anthropicModel,
+                ...modelOptions,
+                system: systemBlocks,
+                // La caché por ronda no sirve en saludos ni en la ronda de cierre.
+                messages: lightTurn || forceText ? known : withRoundCache(known),
+                tools: loaded.tools,
+                ...(forceText ? { tool_choice: { type: 'none' as const } } : {}),
+            });
+        };
         let provider = useOpenAi ? 'openai' : 'anthropic';
         let model = useOpenAi ? OPENAI_MODEL : anthropicModel;
-        const estimatedPromptTokens = estimateTokensFromText(systemPrompt) + estimateHistoryTokens(history);
-        const estimatedCompletionTokens = MAX_OUTPUT_TOKENS;
+        const estimatedPromptTokens = systemPromptTokens + estimateHistoryTokens(history);
+        const estimatedCompletionTokens = useOpenAi ? MAX_OUTPUT_TOKENS : modelOptions.max_tokens;
 
         await enforceAiBudget({
             communityId: userCtx.community_id,
@@ -799,18 +823,9 @@ export async function askCoCo(
             systemPrompt,
             history,
             textOnly: forceText,
-            tools: TOOL_DEFINITIONS.filter(tool => offeredTool(tool.name)) as { name: string; description: string; input_schema: Record<string, unknown> }[],
+            tools: offeredTools,
             requiredTool: rounds === 0 ? requiredTool : undefined,
-        }) : await anthropic.messages.create({
-            model: anthropicModel,
-            ...lightOptions,
-            max_tokens: MAX_OUTPUT_TOKENS,
-            system: systemBlocks,
-            messages,
-            tools: TOOL_DEFINITIONS
-                .filter(tool => offeredTool(tool.name)) as unknown as Anthropic.Tool[],
-            ...toolChoice,
-        });
+        }) : await askClaude();
         } catch (error) {
             const status = error && typeof error === 'object' && 'status' in error ? error.status : null;
             if (useOpenAi && status === 401 && process.env.ANTHROPIC_API_KEY) {
@@ -823,11 +838,7 @@ export async function askCoCo(
                     module: 'coco.chat', provider, model, actionType: 'chat',
                     estimatedPromptTokens, estimatedCompletionTokens,
                 });
-                response = await anthropic.messages.create({
-                    model: anthropicModel, ...lightOptions, max_tokens: MAX_OUTPUT_TOKENS, system: systemBlocks, messages,
-                    tools: TOOL_DEFINITIONS.filter(tool => offeredTool(tool.name)) as unknown as Anthropic.Tool[],
-                    ...toolChoice,
-                });
+                response = await askClaude();
             } else {
                 throw error;
             }
@@ -877,6 +888,8 @@ export async function askCoCo(
     };
 
     let response: ModelRound;
+    let again = false;
+    let ranTools = false;
     do {
         try {
             response = await askModel();
@@ -943,13 +956,27 @@ export async function askCoCo(
             );
 
             // Agregar resultados al historial para la siguiente ronda
+            ranTools = true;
             history.push({ role: 'user', content: toolResults });
+        } else if (response.stop_reason === 'pause_turn') {
+            // La búsqueda de herramientas quedó a medias del lado de Anthropic: se devuelve tal cual y sigue.
+            history.push({ role: 'assistant', content: response.content });
+        } else if (requiredTool && !useOpenAi && rounds === 0 && toolNudge === 'no' && response.stop_reason === 'end_turn') {
+            toolNudge = 'pending';
+            history.push(
+                { role: 'assistant', content: response.content },
+                { role: 'user', content: `[Aviso del sistema, no lo escribió la persona] No llamaste a ${requiredTool}. Si tienes los datos, llámala ahora. Si falta uno obligatorio, haz solo esa pregunta.` },
+            );
         } else if (response.stop_reason === 'max_tokens' && !lengthRetried && !useOpenAi && !textOf(response.content)) {
             lengthRetry = true;
             lengthRetried = true;
             history.push({ role: 'user', content: 'Tu respuesta anterior se cortó por largo antes de llegar al texto. Responde ahora directamente en texto, sin herramientas y en no más de 500 palabras: lo esencial, lo que falta y lo que hay que revisar.' });
         }
 
+        const nudging = toolNudge === 'pending';
+        if (nudging) toolNudge = 'done';
+        const paused = response.stop_reason === 'pause_turn';
+        again = nudging || paused || response.stop_reason === 'tool_use' || lengthRetry;
         rounds++;
         if (wrapUp === 'pending') wrapUp = 'done';
         else if (response.stop_reason === 'tool_use' && rounds >= maxToolRounds && !userCtx.syncReply) {
@@ -957,11 +984,11 @@ export async function askCoCo(
             const results = history[history.length - 1];
             if (Array.isArray(results.content)) results.content.push({ type: 'text', text: WRAP_UP_NOTE });
         }
-    } while (wrapUp === 'pending' || (wrapUp === 'no' && (response.stop_reason === 'tool_use' || lengthRetry) && rounds < maxToolRounds));
+    } while (wrapUp === 'pending' || (wrapUp === 'no' && again && rounds < maxToolRounds));
 
     // Se agotaron las rondas de herramientas sin que el modelo produjera una
     // respuesta final: mejor un mensaje honesto que un reply vacio y silencioso.
-    if (response.stop_reason === 'tool_use') {
+    if (response.stop_reason === 'tool_use' || response.stop_reason === 'pause_turn') {
         const unfinished = 'Alcancé a hacer varias consultas, pero no a terminar la respuesta. Escríbeme "sigue" y continúo desde ahí.';
         const reply = resumeSummary ? `${resumeSummary}\n\n${unfinished}` : unfinished;
         return { reply, updatedHistory: closedHistory(reply) };
@@ -995,7 +1022,14 @@ export async function askCoCo(
             : 'El documento me dio para una respuesta más larga de la que puedo escribir de una vez. Pídeme una parte concreta (por ejemplo, "qué dice sobre gastos comunes" o "qué falta") y te respondo.';
     }
 
-    if (requiredTool && requiredTool === requiredMutation) {
+    if (response.stop_reason === 'refusal' && !reply) {
+        reply = 'No puedo ayudarte con ese pedido. Si es sobre tu edificio o tu cuenta, cuéntamelo de otra forma y lo vemos.';
+    }
+
+    // Se pidió una acción y no hubo tarjeta: vale una pregunta por el dato que falta, o una
+    // respuesta apoyada en una consulta ("ese día no hay cupo"). Nunca decir que se hizo.
+    const honestAnswer = !useOpenAi && !CLAIMS_DONE.test(reply) && (reply.includes('?') || ranTools);
+    if (requiredTool && requiredTool === requiredMutation && !honestAnswer) {
         reply = 'No pude preparar la accion solicitada con datos verificables. No se realizaron cambios; intenta nuevamente.';
     }
 

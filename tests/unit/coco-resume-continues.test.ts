@@ -89,7 +89,9 @@ describe('CoCo selecciona herramientas y sigue después de una aprobación', () 
             stop_reason: 'tool_use', usage,
         }).mockResolvedValueOnce({ content: [{ type: 'text', text: 'Sin eventos.' }], stop_reason: 'end_turn', usage });
         const result = await askCoCo(message, null, { ...user, role: 'admin' });
-        expect(anthropic.calls[0]).toMatchObject({ tool_choice: { name: 'list_community_agenda' } });
+        // Sonnet 5.6 no admite obligar una herramienta: se le indica en las instrucciones.
+        expect(anthropic.calls[0]).not.toHaveProperty('tool_choice');
+        expect(JSON.stringify(anthropic.create.mock.calls[0][0].system)).toContain('list_community_agenda: llámala');
         expect(anthropic.create.mock.calls[0][0].tools).not.toContainEqual(expect.objectContaining({ name: 'create_reservation' }));
         expect(tools.execute.mock.calls.map(([name]) => name)).toEqual(['list_community_agenda', 'list_active_polls']);
         expect(result.pendingActions).toBeUndefined();

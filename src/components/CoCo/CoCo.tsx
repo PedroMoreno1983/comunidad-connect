@@ -4,6 +4,7 @@
 import { useState, useRef, useEffect } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { X, Send, Loader2, ChevronDown, Sparkles, Calendar, DollarSign, Hash, Paperclip, Bot, ShieldCheck, Check, XCircle, FileDown } from "lucide-react";
+import { VoiceNoteButton } from "./VoiceNoteButton";
 import { useAuth } from "@/lib/authContext";
 import { getApiUrl } from "@/lib/config";
 import { useToast } from "@/components/ui/Toast";
@@ -116,6 +117,7 @@ export default function CoCo() {
         message.pendingActions?.some(action => !message.resolvedActions?.[action.toolUseId]),
     );
     const [input, setInput] = useState("");
+    const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
     const [selectedImage, setSelectedImage] = useState<string | null>(null);
     const [selectedStatement, setSelectedStatement] = useState<File | null>(null);
     const [selectedLegalDocument, setSelectedLegalDocument] = useState<File | null>(null);
@@ -628,6 +630,7 @@ export default function CoCo() {
                             {selectedStatement && <div className="flex items-center justify-between px-3 pt-3 text-xs cc-text-secondary"><span className="truncate">Cartola: {selectedStatement.name}</span><button type="button" onClick={removeImage} aria-label="Quitar cartola"><X className="h-4 w-4" /></button></div>}
                               {selectedLegalDocument && <div className="flex items-center justify-between px-3 pt-3 text-xs cc-text-secondary"><span className="truncate">Documento legal: {selectedLegalDocument.name}</span><button type="button" onClick={removeImage} aria-label="Quitar documento legal"><X className="h-4 w-4" /></button></div>}
 
+                            {voiceNotice && <p role="alert" className="px-3 pt-3 text-xs text-[var(--cc-rose-text)]">{voiceNotice}</p>}
                             <form onSubmit={e => { e.preventDefault(); send(input, selectedImage); }} className="flex gap-2 p-3">
                                 {/* Hidden file input */}
                                 <input 
@@ -656,6 +659,12 @@ export default function CoCo() {
                                     className="min-w-0 flex-1 px-3.5 py-2.5 rounded-lg bg-elevated text-sm font-medium outline-none focus:ring-2 focus:ring-brand-400/30"
                                 />
                                 
+                                  <VoiceNoteButton
+                                      onText={text => { setVoiceNotice(null); setInput(previous => previous.trim() ? `${previous.trim()} ${text}` : text); }}
+                                      onError={setVoiceNotice}
+                                      disabled={loading || hasUnresolvedPending || Boolean(statementPreview)}
+                                      className="p-2.5 text-slate-400 hover:text-brand-500 hover:bg-brand-50 dark:hover:bg-slate-800 rounded-lg transition-colors disabled:opacity-40 flex-shrink-0"
+                                  />
                                   <button type="submit" disabled={(!input.trim() && !selectedImage && !selectedStatement && !selectedLegalDocument) || loading || hasUnresolvedPending || Boolean(statementPreview)}
                                     aria-label="Enviar mensaje a CoCo"
                                     className="p-2.5 bg-brand-500 rounded-lg text-white disabled:opacity-40 hover:bg-brand-600 transition-colors shadow-md flex-shrink-0">
