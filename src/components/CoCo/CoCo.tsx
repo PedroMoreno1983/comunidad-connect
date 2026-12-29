@@ -2,6 +2,7 @@
 /* eslint-disable @next/next/no-img-element -- CoCo can render generated/base64 case images and uploaded attachments. */
 
 import { useCoCoMotion } from "@/components/CoCo/useCoCoMotion";
+import { CoCoComposeField } from "./CoCoComposeField";
 import { CoCoFlight } from "./CoCoFlight";
 import { CoCoMark } from "@/components/CoCo/CoCoMark";
 import { useState, useRef, useEffect } from "react";
@@ -131,7 +132,7 @@ export default function CoCo() {
     const [loading, setLoading] = useState(false);
     const { motion, noteTyping } = useCoCoMotion(loading);
     
-    const composeField=useRef<HTMLInputElement>(null);
+    const composeField=useRef<HTMLTextAreaElement>(null);
     const returnTo=useRef<HTMLElement|null>(null);
     const bottomRef = useRef<HTMLDivElement>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
@@ -648,7 +649,12 @@ export default function CoCo() {
                               {selectedLegalDocument && <div className="flex items-center justify-between px-3 pt-3 text-xs cc-text-secondary"><span className="truncate">Documento legal: {selectedLegalDocument.name}</span><button type="button" onClick={removeImage} aria-label="Quitar documento legal"><X className="h-4 w-4" /></button></div>}
 
                             {voiceNotice && <p role="alert" className="px-3 pt-3 text-xs text-[var(--cc-rose-text)]">{voiceNotice}</p>}
-                            <form onSubmit={e => { e.preventDefault(); send(input, selectedImage); }} className="flex gap-2 p-3">
+                            <form onSubmit={e => { e.preventDefault(); send(input, selectedImage); }} className="flex flex-wrap items-center gap-2 p-3">
+                                <CoCoComposeField
+                                    ref={composeField} aria-label="Pregunta para CoCo" value={input} onChange={e => { noteTyping(e.target.value); setInput(e.target.value); }} onBlur={() => noteTyping("")}
+                                     placeholder={hasUnresolvedPending || statementPreview ? "Resuelve la acción pendiente" : selectedImage || selectedStatement || selectedLegalDocument ? "Añade tu pregunta..." : "Pregúntale a CoCo..."}
+                                    className="basis-full rounded-lg bg-elevated px-3.5 py-2.5 text-base font-medium leading-6 focus:ring-2 focus:ring-brand-400/30 sm:text-sm"
+                                />
                                 {/* Hidden file input */}
                                 <input 
                                     type="file" 
@@ -668,13 +674,8 @@ export default function CoCo() {
                                 >
                                     <Paperclip className="h-5 w-5" />
                                 </button>
-                                  <button type="button" onClick={() => legalFileInputRef.current?.click()} disabled={loading || hasUnresolvedPending} className="px-1 text-[10px] font-semibold text-brand-600 disabled:opacity-40" aria-label="Adjuntar documento de dominio, urbanización o plano PDF">Documentos</button>
+                                  <button type="button" onClick={() => legalFileInputRef.current?.click()} disabled={loading || hasUnresolvedPending} className="mr-auto min-h-10 px-1 text-xs font-semibold text-brand-600 disabled:opacity-40" aria-label="Adjuntar documento de dominio, urbanización o plano PDF">Documentos</button>
 
-                                <input
-                                    ref={composeField} aria-label="Pregunta para CoCo" value={input} onChange={e => { noteTyping(e.target.value); setInput(e.target.value); }} onBlur={() => noteTyping("")}
-                                     placeholder={hasUnresolvedPending || statementPreview ? "Resuelve la acción pendiente" : selectedImage || selectedStatement || selectedLegalDocument ? "Añade tu pregunta..." : "Pregúntale a CoCo..."}
-                                    className="min-w-0 flex-1 px-3.5 py-2.5 rounded-lg bg-elevated text-sm font-medium outline-none focus:ring-2 focus:ring-brand-400/30"
-                                />
                                 
                                   <VoiceNoteButton
                                       onText={text => { setVoiceNotice(null); setInput(previous => previous.trim() ? `${previous.trim()} ${text}` : text); }}

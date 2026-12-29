@@ -17,7 +17,7 @@ type ToolDefinition = { name: string; description: string; input_schema: Record<
 
 /** Siempre cargadas: lo que más se pide en cada rol. Agregar una aquí la paga cada mensaje. */
 export const CORE_TOOLS: ReadonlySet<string> = new Set([
-    'get_payment_status', 'list_my_claims', 'check_availability', 'get_pending_packages', 'list_active_polls',
+    'get_payment_status', 'list_my_claims', 'list_amenities', 'check_availability', 'get_pending_packages', 'list_active_polls',
     'list_services', 'get_platform_guide', 'search_community_documents', 'list_community_agenda', 'remember_preference',
     'create_reservation', 'create_claim', 'register_visitor', 'create_reminder',
     'get_defaulters_list', 'get_monthly_finance_report',

@@ -19,8 +19,19 @@ export const RENTALS_TOOL_DEFINITIONS = [
     },
     // ── MÓDULO: RESERVAS DE ESPACIOS COMUNES ────────────────────────────────
     {
+        name: 'list_amenities',
+        description: 'Lista todos los espacios comunes que se pueden reservar en la comunidad, con descripción, capacidad y tarifa por hora. Con una fecha, agrega los horarios ya ocupados de cada uno. Úsala cuando pregunten qué espacios hay o cuáles están libres.',
+        input_schema: {
+            type: 'object' as const,
+            properties: {
+                date: { type: 'string', description: 'Opcional. Fecha en formato YYYY-MM-DD para ver la ocupación' },
+            },
+            required: [],
+        },
+    },
+    {
         name: 'check_availability',
-        description: 'Consulta si un espacio común (piscina, quincho, gym, salón) está disponible en una fecha.',
+        description: 'Consulta si un espacio común determinado (piscina, quincho, gym, salón) está disponible en una fecha.',
         input_schema: {
             type: 'object' as const,
             properties: {
