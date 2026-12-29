@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { createHash, randomUUID } from 'node:crypto';
-import { DEMO_COMMUNITY_ID } from '@/lib/config';
+import { TEST_COMMUNITY_IDS } from '@/lib/config';
 import { getSupabaseAdmin } from '@/lib/supabase/supabaseAdmin';
 import type { CocoOutcomeCounts, CocoResolutionReport, CocoTopicKey, CocoTurnOutcome } from '@/lib/types';
 import { COCO_TOPICS, MIN_PEOPLE, classifyTopic } from './usageSignals';
@@ -171,7 +171,7 @@ function groupBy<K>(conversations: OutcomeRow[][], keyOf: (rows: OutcomeRow[]) =
 
 /** Cálculo puro (se prueba sin base). La comunidad demo no cuenta: ahí se hacen pruebas internas. */
 export function buildResolutionReport(rows: OutcomeRow[], names: Map<string, string>, days: number, truncated = false): CocoResolutionReport {
-    const conversations = splitConversations(rows.filter(row => row.community_id !== DEMO_COMMUNITY_ID));
+    const conversations = splitConversations(rows.filter(row => !row.community_id || !TEST_COMMUNITY_IDS.has(row.community_id)));
     const residents = conversations.filter(items => items[0].role === 'resident');
     const communities = [...groupBy(conversations, items => items[0].community_id)]
         .map(([id, items]) => ({ id: id ?? 'personal', name: id ? names.get(id) || 'Comunidad' : 'Cuentas personales', counts: countConversations(items) }))

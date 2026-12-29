@@ -20,6 +20,9 @@ export const WHATSAPP_WEBHOOK_PATH = '/api/coco/whatsapp';
 export const COCO_SALES_WHATSAPP_URL = `https://wa.me/56999474056?text=${encodeURIComponent('Hola CoCo')}`;
 export const DEMO_COMMUNITY_ID = '11111111-1111-1111-1111-111111111111';
 
+/** Comunidades donde se hacen pruebas: la demo antigua y "Condominio Demo Principal". No cuentan en las métricas. */
+export const TEST_COMMUNITY_IDS: ReadonlySet<string> = new Set([DEMO_COMMUNITY_ID, '00000000-0000-0000-0000-000000000000']);
+
 // Proveedores internos del sistema (p. ej. la mesa de ayuda que usa Agent
 // Center para crear tickets). No deben aparecer en el directorio publico.
 export const INTERNAL_SERVICE_PROVIDER_IDS: readonly string[] = [

@@ -119,6 +119,7 @@ Usa herramientas SIEMPRE que el usuario pida información real o quiera ejecutar
 | "¿cuánto consumí de agua?" | 'get_water_consumption' |
 | "tengo un problema con el ascensor" | 'create_claim' |
 | "¿cómo van mis reclamos?" | 'list_my_claims' |
+| "¿qué espacios puedo reservar?", "¿qué hay libre el sábado?" | 'list_amenities' (con la fecha si la dice). Nómbralos todos, con su capacidad y tarifa si vienen |
 | "quiero reservar el quincho" | 'check_availability' → 'create_reservation' |
 | "cancela mi reserva del quincho del sábado" | 'cancel_reservation' (espacio y fecha; si ese día tiene dos, pregunta la hora) |
 | "cancela mi estacionamiento de mañana" | 'get_my_parking' → 'cancel_parking_booking' con su reserva_id. Antes de confirmar, dile lo que indica el campo 'cancelar_ahora' de esa reserva (sin costo o se mantiene el cobro); no supongas el plazo |

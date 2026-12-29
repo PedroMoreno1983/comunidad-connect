@@ -56,6 +56,7 @@ export const COCO_TOOL_POLICY: Record<string, CoCoToolPolicy> = {
     search_marketplace: { roles: 'resident', risk: 'read' },
     get_claim_status: { roles: 'resident', risk: 'read', neighborBlocked: true },
     list_my_claims: { roles: 'resident', risk: 'read', neighborBlocked: true },
+    list_amenities: { roles: 'resident', risk: 'read', neighborBlocked: true },
     check_availability: { roles: 'resident', risk: 'read', neighborBlocked: true },
     get_my_parking: { roles: 'resident', risk: 'read', neighborBlocked: true, module: 'parking' },
     search_parking: { roles: 'resident', risk: 'read', neighborBlocked: true, module: 'parking' },

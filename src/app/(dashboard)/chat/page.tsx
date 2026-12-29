@@ -16,6 +16,7 @@ import remarkGfm from "remark-gfm";
 import { DisplayHeading } from "@/components/cc/Eyebrow";
 import { useRouter } from "next/navigation";
 import { COCO_NAV_MAP, getCoCoNavigationForRole } from "@/lib/coco/navigation";
+import { CoCoComposeField } from "@/components/CoCo/CoCoComposeField";
 import { CoCoFeedback } from "@/components/CoCo/CoCoFeedback";
 import { CoCoMarkdownLink } from "@/components/CoCo/CoCoMarkdownLink";
 import { CoCoThreadSidebar } from "@/components/CoCo/CoCoThreadSidebar";
@@ -842,35 +843,35 @@ export default function CoCoChatPage() {
                     {/* Input Bar: rounded pill with send button in copper */}
                     <form 
                         onSubmit={(e) => { e.preventDefault(); send(input); }}
-                        className="relative flex items-center max-w-3xl w-full mx-auto"
+                        className="relative mx-auto w-full max-w-3xl rounded-3xl border border-[var(--cc-line-strong)] bg-[var(--cc-paper)] pb-14 shadow-sm transition-colors focus-within:border-[var(--cc-copper)] focus-within:ring-1 focus-within:ring-[var(--cc-copper)]"
                     >
                         <input ref={fileInputRef} type="file" multiple accept={CHAT_FILE_ACCEPT} className="hidden" onChange={event => {
                             addFiles(Array.from(event.target.files || []));
                             event.target.value = '';
                         }} />
-                        <button type="button" onClick={() => fileInputRef.current?.click()} disabled={loading || historyLoading || hasUnresolvedPending || attachments.length >= MAX_CHAT_ATTACHMENTS} aria-label="Adjuntar archivos" title={`Adjunta hasta ${MAX_CHAT_ATTACHMENTS} archivos: documentos de hasta ${formatBytes(MAX_CHAT_DOCUMENT_BYTES)} e imágenes de hasta ${formatBytes(MAX_CHAT_IMAGE_BYTES)}`} className={`absolute left-2 z-10 flex h-10 w-10 items-center justify-center rounded-full ${muted} hover:bg-[var(--cc-copper-tint)] hover:text-[var(--cc-ink)] disabled:opacity-40`}>
+                        <button type="button" onClick={() => fileInputRef.current?.click()} disabled={loading || historyLoading || hasUnresolvedPending || attachments.length >= MAX_CHAT_ATTACHMENTS} aria-label="Adjuntar archivos" title={`Adjunta hasta ${MAX_CHAT_ATTACHMENTS} archivos: documentos de hasta ${formatBytes(MAX_CHAT_DOCUMENT_BYTES)} e imágenes de hasta ${formatBytes(MAX_CHAT_IMAGE_BYTES)}`} className={`absolute bottom-2 left-2 z-10 flex h-10 w-10 items-center justify-center rounded-full ${muted} hover:bg-[var(--cc-copper-tint)] hover:text-[var(--cc-ink)] disabled:opacity-40`}>
                             <Paperclip className="h-4 w-4" />
                         </button>
-                        <input
-                            type="text"
+                        <CoCoComposeField
+                            aria-label="Pregunta para CoCo"
                             value={input}
                             onChange={e => { noteTyping(e.target.value); setInput(e.target.value); }} onBlur={() => noteTyping("")}
                             id="coco-full-compose"
                             placeholder={hasUnresolvedPending ? "Aprueba o rechaza la acción pendiente" : "Pregúntale a CoCo..."}
                             disabled={loading || historyLoading || hasUnresolvedPending}
-                            className="w-full h-14 pl-14 pr-28 rounded-full bg-[var(--cc-paper)] border border-[var(--cc-line-strong)] text-[var(--cc-ink)] placeholder:text-[var(--cc-ink-tertiary)] text-sm font-medium outline-none shadow-sm transition-all focus:border-[var(--cc-copper)] focus:ring-1 focus:ring-[var(--cc-copper)]"
+                            className="rounded-3xl !bg-transparent px-5 pb-1 pt-4 text-base font-medium leading-6 text-[var(--cc-ink)] placeholder:text-[var(--cc-ink-tertiary)] sm:text-sm"
                         />
                         <VoiceNoteButton
                             onText={text => { setAttachmentNotice(null); setInput(previous => previous.trim() ? `${previous.trim()} ${text}` : text); }}
                             onError={setAttachmentNotice}
                             disabled={loading || historyLoading || hasUnresolvedPending}
-                            className={`absolute right-14 flex h-10 w-10 items-center justify-center rounded-full ${muted} hover:bg-[var(--cc-copper-tint)] hover:text-[var(--cc-ink)] disabled:opacity-40`}
+                            className={`absolute bottom-2 right-14 flex h-10 w-10 items-center justify-center rounded-full ${muted} hover:bg-[var(--cc-copper-tint)] hover:text-[var(--cc-ink)] disabled:opacity-40`}
                         />
                         <button
                             type="submit"
                             aria-label="Enviar"
                             disabled={!activeThreadId || loading || historyLoading || hasUnresolvedPending || (!input.trim() && !attachments.length)}
-                            className="absolute right-2 h-10 w-10 rounded-full bg-[var(--cc-copper)] text-white flex items-center justify-center hover:bg-[var(--cc-copper-deep)] transition-colors disabled:opacity-40 shadow-md"
+                            className="absolute bottom-2 right-2 h-10 w-10 rounded-full bg-[var(--cc-copper)] text-white flex items-center justify-center hover:bg-[var(--cc-copper-deep)] transition-colors disabled:opacity-40 shadow-md"
                         >
                             {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                         </button>

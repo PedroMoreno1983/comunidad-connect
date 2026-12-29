@@ -19,6 +19,46 @@ import { NOT_HANDLED, UserContext, forbidden, isAdmin, isIsoDate, isTime, isUuid
 export async function executeRentalsTool(name: string, input: Record<string, string>, userCtx: UserContext): Promise<unknown> {
         switch (name) {
             // ── RESERVAS ────────────────────────────────────────────────────
+            case 'list_amenities': {
+                const communityId = scopedCommunity(userCtx);
+                if (!communityId) return forbidden('No pude determinar la comunidad.');
+                if (input.date && !isIsoDate(input.date)) return { error: 'La fecha debe usar el formato YYYY-MM-DD.' };
+                const { data: amenities, error } = await supabaseAdmin
+                    .from('amenities')
+                    .select('id,name,description,max_capacity,hourly_rate')
+                    .eq('community_id', communityId)
+                    .eq('is_active', true)
+                    .order('name', { ascending: true });
+                if (error) return { error: 'No se pudieron consultar los espacios comunes.' };
+                if (!amenities?.length) return { spaces: [], note: 'La comunidad todavía no tiene espacios comunes para reservar.' };
+
+                let bookings: Array<{ amenity_id: string; start_time: string; end_time: string }> = [];
+                if (input.date) {
+                    const { data, error: bookingsError } = await supabaseAdmin
+                        .from('bookings')
+                        .select('amenity_id,start_time,end_time')
+                        .eq('community_id', communityId)
+                        .eq('date', input.date)
+                        .neq('status', 'cancelled')
+                        .order('start_time', { ascending: true });
+                    if (bookingsError) return { error: 'No se pudo consultar la disponibilidad.' };
+                    bookings = data ?? [];
+                }
+                return {
+                    ...(input.date ? { date: input.date } : {}),
+                    spaces: amenities.map(amenity => ({
+                        name: amenity.name,
+                        description: amenity.description,
+                        max_capacity: amenity.max_capacity || null,
+                        hourly_rate_clp: Number(amenity.hourly_rate) || 0,
+                        ...(input.date ? {
+                            occupied_slots: bookings.filter(booking => booking.amenity_id === amenity.id)
+                                .map(({ start_time, end_time }) => ({ start_time, end_time })),
+                        } : {}),
+                    })),
+                };
+            }
+
             case 'check_availability': {
                 const communityId = scopedCommunity(userCtx);
                 if (!communityId) return forbidden('No pude determinar la comunidad.');

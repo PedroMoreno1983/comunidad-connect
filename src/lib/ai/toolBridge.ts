@@ -52,6 +52,7 @@ export const FALLBACK_READ_ONLY_TOOLS: readonly string[] = [
     'search_marketplace',
     'get_claim_status',
     'list_my_claims',
+    'list_amenities',
     'check_availability',
     'list_active_polls',
     'get_pending_packages',

@@ -50,7 +50,7 @@ vi.mock('@/lib/coco/webChatProfile', () => ({
 }));
 vi.mock('@/lib/coco/agent', async importOriginal => ({ ...await importOriginal<typeof import('@/lib/coco/agent')>(), askCoCo: state.askCoCo }));
 
-import { DEMO_COMMUNITY_ID } from '@/lib/config';
+import { TEST_COMMUNITY_IDS } from '@/lib/config';
 import { COCO_TOOL_POLICY } from '@/lib/coco/toolPolicy';
 import { HANDOFF_TOOLS, buildResolutionReport, classifyTurn, conversationStatus, type CocoTurnSignal, type OutcomeRow } from '@/lib/coco/turnOutcomes';
 import { POST } from '@/app/api/coco/route';
@@ -132,8 +132,8 @@ describe('informe', () => {
         expect(report.topics).toEqual([]);
     });
 
-    it('la comunidad demo no cuenta', () => {
-        const report = buildResolutionReport(['a', 'b', 'c'].map(user => row(user, '10:00', { community_id: DEMO_COMMUNITY_ID })), new Map(), 30);
+    it.each([...TEST_COMMUNITY_IDS, '00000000-0000-0000-0000-000000000000'])('la comunidad de pruebas %s no cuenta', id => {
+        const report = buildResolutionReport(['a', 'b', 'c'].map(user => row(user, '10:00', { community_id: id })), new Map(), 30);
         expect(report.overall).toBeNull();
         expect(report.communities).toEqual([]);
     });
