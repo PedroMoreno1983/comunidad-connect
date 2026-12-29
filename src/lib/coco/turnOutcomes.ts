@@ -35,8 +35,9 @@ export function classifyTurn(input: { signals: CocoTurnSignal[]; pending?: boole
     const writes = tools.filter(tool => tool.writes);
     if (writes.some(tool => tool.ok && HANDOFF_TOOLS.has(tool.name))) return 'escalated';
     if (input.pending) return 'waiting';
-    if (input.signals.some(signal => signal.type === 'unfinished')) return 'failed';
+    // Una acción hecha sigue hecha aunque el modelo se corte después (por ejemplo, por el tope diario).
     if (writes.length) return writes[writes.length - 1].ok ? 'completed' : 'failed';
+    if (input.signals.some(signal => signal.type === 'unfinished')) return 'failed';
     if (input.signals.some(signal => signal.type === 'rejected')) return 'declined';
     if (tools.length && tools.every(tool => !tool.ok)) return 'failed';
     return 'answered';

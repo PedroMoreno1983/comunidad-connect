@@ -258,15 +258,24 @@ function isUuid(value?: string | null) {
  */
 export const ADMIN_DAILY_TOKEN_FLOOR = Number(process.env.AI_ADMIN_DAILY_TOKEN_LIMIT || 3_000_000);
 
+/**
+ * Piso diario por residente. Una consulta nueva a CoCo reserva ~23.500 tokens
+ * (instrucciones, herramientas y respuesta): con 100 mil un residente quedaba
+ * bloqueado a la tercera consulta (29-12-2026), y con los 20 mil de un edificio
+ * sin administrar, en la primera. El gasto lo limitan los topes de dinero por
+ * persona (día y semana) y los topes mensuales de la comunidad.
+ */
+export const RESIDENT_DAILY_TOKEN_FLOOR = Number(process.env.AI_RESIDENT_DAILY_TOKEN_FLOOR || 300_000);
+
 export function isAdminRole(role?: string | null) {
     return role === 'admin' || role === 'superadmin';
 }
 
 export function dailyLimitForRole(budget: Pick<AiBudget, 'staff_daily_token_limit' | 'resident_daily_token_limit'>, role?: string | null) {
     if (isAdminRole(role)) return Math.max(budget.staff_daily_token_limit, ADMIN_DAILY_TOKEN_FLOOR);
-    return role === 'concierge'
-        ? budget.staff_daily_token_limit
-        : budget.resident_daily_token_limit;
+    const limit = role === 'concierge' ? budget.staff_daily_token_limit : budget.resident_daily_token_limit;
+    // 0 significa sin tope de tokens.
+    return limit > 0 ? Math.max(limit, RESIDENT_DAILY_TOKEN_FLOOR) : limit;
 }
 
 function isHeavyAction(actionType?: AiActionType) {
