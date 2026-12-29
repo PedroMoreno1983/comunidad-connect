@@ -8224,3 +8224,16 @@ grant select on public.coco_control_access to service_role;
 grant select,insert on public.coco_control_documents to service_role;
 grant select,insert,update on public.coco_control_attempts to service_role;
 create unique index coco_invoice_used_once on public.coco_control_events(community_id,(evidence->'verified'->>'invoice')) where evidence->'verified'->>'invoice' is not null;
+
+-- Recibo de las acciones de CoCo para cuentas sin comunidad (20261229170000_coco_last_agent_gaps.sql).
+CREATE TABLE IF NOT EXISTS public.coco_personal_action_receipts (
+  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  request_id TEXT NOT NULL,
+  action TEXT NOT NULL,
+  result JSONB,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, request_id)
+);
+ALTER TABLE public.coco_personal_action_receipts ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.coco_personal_action_receipts FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE ON public.coco_personal_action_receipts TO service_role;

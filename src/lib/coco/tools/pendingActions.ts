@@ -336,6 +336,37 @@ export function describePendingAction(name: string, input: Record<string, unknow
             return { title: 'Enviar correo de Gmail', summary: `De tu Gmail a ${str('to')}: ${str('subject')}. Sale solo si confirmas.` };
         case 'create_calendar_event':
             return { title: 'Crear evento en Google Calendar', summary: `${str('title')} desde ${str('start')} hasta ${str('end')}.` };
+        case 'create_visit_invitation':
+            return { title: 'Crear pase de visita', summary: `${str('guest_name')} (documento ${str('guest_document')}), ${str('visit_date') ? `para el ${str('visit_date')}` : 'por 24 horas desde ahora'}. Sirve para un ingreso.` };
+        case 'register_visitor_exit':
+            return { title: 'Registrar salida de visita', summary: `${str('visitor_name') || 'La visita elegida'}, con la hora actual.` };
+        case 'mark_package_picked_up':
+            return { title: 'Marcar encomienda retirada', summary: `${str('package_description') || 'La encomienda elegida'}. Deja de aparecer como pendiente.` };
+        case 'comment_social_post':
+            return { title: 'Comentar en el muro', summary: `${str('post_summary') ? `En "${str('post_summary')}": ` : ''}${str('content')}` };
+        case 'register_boat':
+            return { title: 'Registrar embarcación', summary: [str('kind').replace('_', ' de '), str('name'), str('registration'), input.length_m ? `${input.length_m} m` : ''].filter(Boolean).join(' · ') };
+        case 'register_utility_account':
+            return { title: 'Guardar cuenta personal', summary: [str('alias') || str('company'), `n° ${str('customer_number')}`, str('bill_due_date') && `vence ${str('bill_due_date')}`, Number(input.bill_amount) > 0 && `$${Number(input.bill_amount).toLocaleString('es-CL')}`].filter(Boolean).join(' · ') };
+        case 'update_utility_account': {
+            const cambios = [
+                input.paid === true && 'marcar como pagada (no paga, solo lo registra)', input.paid === false && 'volver a pendiente',
+                str('bill_due_date') && `vence ${str('bill_due_date')}`, Number(input.bill_amount) > 0 && `monto $${Number(input.bill_amount).toLocaleString('es-CL')}`,
+                input.due_day && `vence cada día ${input.due_day}`, str('alias') && `nombre "${str('alias')}"`,
+                input.reminders_enabled === true && 'con avisos', input.reminders_enabled === false && 'sin avisos',
+            ].filter(Boolean);
+            return { title: 'Actualizar cuenta personal', summary: `${str('account_name') || 'Tu cuenta'}: ${cambios.join(', ') || 'sin cambios'}.` };
+        }
+        case 'register_inbound_bill':
+            return { title: 'Registrar boleta como egreso', summary: `${str('label')} por $${Number(input.amount || 0).toLocaleString('es-CL')} en ${str('month')}${str('provider') ? ` · ${str('provider')}` : ''}${str('prorate_method') === 'equal' ? ' · en partes iguales' : ''}.` };
+        case 'request_parking_access':
+            return { title: 'Pedir acceso a otro condominio', summary: `${str('community_name') || 'El condominio elegido'} recibirá tu nombre, teléfono y patente para decidir si puedes arrendar ahí.${str('message') ? ` Mensaje: ${str('message')}` : ''}` };
+        case 'request_personal_technician':
+            return { title: 'Pedir cotización a un técnico', summary: `${str('provider_name')}: ${str('description')} · ${str('commune')}, ${str('preferred_date')} a las ${str('preferred_time')}. Tu teléfono (${str('phone')}) se comparte solo si lo contratas.` };
+        case 'decide_technician_quote':
+            return str('decision') === 'hire'
+                ? { title: 'Contratar técnico', summary: `${str('provider_name')} por $${Number(input.quote_amount || 0).toLocaleString('es-CL')}. Podrá ver tu teléfono para coordinar.` }
+                : { title: 'Cancelar solicitud a técnico', summary: `${str('provider_name') || 'La solicitud elegida'}.` };
         default:
             return { title: name, summary: 'Acción propuesta por CoCo.' };
     }

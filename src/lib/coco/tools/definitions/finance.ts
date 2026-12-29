@@ -219,4 +219,75 @@ export const FINANCE_TOOL_DEFINITIONS = [
             required: ['run_id'],
         },
     },
+    // ── CUENTAS PERSONALES (luz, agua, gas…): privadas, solo del titular ────
+    {
+        name: 'list_my_utility_accounts',
+        description: 'Cuentas personales de luz, agua, gas, internet, TAG y celular del usuario: estado, vencimiento y monto. Son privadas: nadie más las ve. No son los gastos comunes (get_payment_status).',
+        input_schema: {
+            type: 'object' as const,
+            properties: {},
+            required: [],
+        },
+    },
+    {
+        name: 'register_utility_account',
+        description: 'Guarda una cuenta personal de servicios (luz, agua, gas, internet, TAG o celular) para avisar antes de que venza. No la paga. Requiere confirmación.',
+        input_schema: {
+            type: 'object' as const,
+            properties: {
+                service: { type: 'string', enum: ['electricity', 'water', 'gas', 'internet', 'highway', 'mobile'], description: 'highway = TAG o autopista; mobile = celular.' },
+                company: { type: 'string', description: 'Empresa, ej. Enel, Aguas Andinas, Metrogas.' },
+                customer_number: { type: 'string', description: 'N° de cliente que aparece en la boleta. No lo inventes.' },
+                alias: { type: 'string', description: 'Nombre propio, ej. Luz casa de la playa.' },
+                due_day: { type: 'integer', description: 'Día del mes en que suele vencer.' },
+                bill_due_date: { type: 'string', description: 'Vencimiento de la boleta actual, AAAA-MM-DD.' },
+                bill_amount: { type: 'integer', description: 'Monto de la boleta actual en pesos.' },
+            },
+            required: ['service', 'company', 'customer_number'],
+        },
+    },
+    {
+        name: 'update_utility_account',
+        description: 'Marca como pagada (o pendiente) una cuenta personal, carga el vencimiento y monto de una boleta nueva, o cambia su alias, día habitual y avisos. Solo registra: no paga nada. Usa antes list_my_utility_accounts. Requiere confirmación.',
+        input_schema: {
+            type: 'object' as const,
+            properties: {
+                account_id: { type: 'string' },
+                account_name: { type: 'string', description: 'nombre que devolvió la lista. Solo para la confirmación.' },
+                paid: { type: 'boolean', description: 'true: ya la pagó. false: deshacer.' },
+                bill_due_date: { type: 'string', description: 'AAAA-MM-DD' },
+                bill_amount: { type: 'integer' },
+                due_day: { type: 'integer' },
+                alias: { type: 'string' },
+                reminders_enabled: { type: 'boolean' },
+            },
+            required: ['account_id', 'account_name'],
+        },
+    },
+    {
+        name: 'list_inbound_bills',
+        description: 'Boletas de la comunidad que llegaron por correo y esperan revisión, con lo que leyó la IA (monto, mes, proveedor, advertencias) y la dirección para recibirlas. SOLO administradores.',
+        input_schema: {
+            type: 'object' as const,
+            properties: {},
+            required: [],
+        },
+    },
+    {
+        name: 'register_inbound_bill',
+        description: 'Registra como egreso del mes una boleta que llegó por correo. Usa antes list_inbound_bills y muestra los datos leídos con sus advertencias. Descartar una boleta se hace en Egresos. Requiere confirmación. SOLO administradores.',
+        input_schema: {
+            type: 'object' as const,
+            properties: {
+                bill_id: { type: 'string' },
+                label: { type: 'string', description: 'Descripción del egreso.' },
+                amount: { type: 'integer', description: 'Pesos.' },
+                month: { type: 'string', description: 'Mes del egreso, AAAA-MM.' },
+                provider: { type: 'string' },
+                category: { type: 'string', enum: ['water', 'electricity', 'gas', 'salaries', 'maintenance', 'security', 'other'] },
+                prorate_method: { type: 'string', enum: ['share', 'equal'], description: 'share: por alícuota. equal: partes iguales.' },
+            },
+            required: ['bill_id', 'label', 'amount', 'month'],
+        },
+    },
 ] as const;

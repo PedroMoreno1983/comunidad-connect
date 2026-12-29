@@ -153,6 +153,28 @@ export const COMMUNITY_TOOL_DEFINITIONS = [
             required: ['community_id', 'content', 'author_unit_id'],
         },
     },
+    {
+        name: 'list_social_posts',
+        description: 'Últimas publicaciones del muro de la comunidad con sus comentarios y post_id.',
+        input_schema: {
+            type: 'object' as const,
+            properties: {},
+            required: [],
+        },
+    },
+    {
+        name: 'comment_social_post',
+        description: 'Comenta una publicación del muro a nombre del usuario; la ve toda la comunidad. Usa antes list_social_posts. Requiere confirmación.',
+        input_schema: {
+            type: 'object' as const,
+            properties: {
+                post_id: { type: 'string' },
+                content: { type: 'string', description: 'Texto del comentario.' },
+                post_summary: { type: 'string', description: 'Autor y tema de la publicación. Solo para la confirmación.' },
+            },
+            required: ['post_id', 'content', 'post_summary'],
+        },
+    },
     // ── MÓDULO: VOTACIONES ───────────────────────────────────────────────────
     {
         name: 'list_active_polls',

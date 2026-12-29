@@ -27,11 +27,13 @@ vi.mock('@/lib/ai/budget', () => ({
     estimateTokensFromMessages: () => 10,
 }));
 vi.mock('@/lib/operations/audit', () => ({ recordOperationEvent: vi.fn(async () => ({ ok: true })), sanitizeMetadata: (value: unknown) => value }));
+const receipt = vi.hoisted(() => ({ insert: vi.fn() }));
 vi.mock('@/lib/supabase/supabaseAdmin', () => ({
     getSupabaseAdmin: () => ({
         from() {
             const builder = {
-                select: () => builder, update: () => builder, eq: () => builder,
+                select: () => builder, update: () => builder, eq: () => builder, match: () => builder,
+                insert: async (row: unknown) => receipt.insert(row) ?? { error: null },
                 maybeSingle: async () => ({ data: null, error: null }),
                 then(resolve: (value: { data: null; error: null; count: number }) => void) { resolve({ data: null, error: null, count: 0 }); },
             };
@@ -49,12 +51,14 @@ vi.mock('@/lib/coco/tools', async importOriginal => ({
     isToolOfferedFor: () => true,
 }));
 
-import { askCoCo } from '@/lib/coco/agent';
+import { PERSONAL_ONLY_TOOLS, askCoCo } from '@/lib/coco/agent';
 import { MUTATING_TOOLS } from '@/lib/coco/tools';
 import type { SessionData } from '@/lib/coco/session-store';
 
 const usage = { input_tokens: 10, output_tokens: 5 };
 const writes = [...MUTATING_TOOLS].sort();
+const personalWrites = writes.filter(name => PERSONAL_ONLY_TOOLS.has(name));
+const personal = { user_id: 'u1', role: 'resident', community_id: '', unit_id: null, name: 'Persona' };
 
 function asks(...calls: Array<{ id: string; name: string }>) {
     anthropic.create.mockResolvedValueOnce({
@@ -77,18 +81,43 @@ beforeEach(() => {
     delete process.env.OPENAI_API_KEY;
     anthropic.create.mockReset();
     spy.execute.mockReset();
+    receipt.insert.mockReset();
     spy.execute.mockResolvedValue({ success: true });
 });
 
 describe.each(['resident', 'concierge', 'admin'])('tarjeta de aprobación, rol %s', role => {
     const user = { user_id: 'u1', role, community_id: 'c1', unit_id: 'unit-1', name: 'Persona' };
 
-    it.each(writes)('%s: el modelo la pide y no se ejecuta nada hasta que la persona responda', async name => {
+    it.each(writes.filter(name => !PERSONAL_ONLY_TOOLS.has(name)))('%s: el modelo la pide y no se ejecuta nada hasta que la persona responda', async name => {
         asks({ id: 'toolu_read', name: 'get_resident_info' }, { id: 'toolu_w', name });
         const response = await askCoCo('Hazlo.', null, user);
 
         expect(spy.execute).not.toHaveBeenCalled();
         expect(response.pendingActions?.map(action => action.name)).toEqual([name]);
+    });
+});
+
+describe('cuenta personal sin comunidad', () => {
+    it.each(personalWrites)('%s: también pide aprobación', async name => {
+        asks({ id: 'toolu_w', name });
+        const response = await askCoCo('Hazlo.', null, personal);
+        expect(spy.execute).not.toHaveBeenCalled();
+        expect(response.pendingActions?.map(action => action.name)).toEqual([name]);
+    });
+
+    const approve = () => {
+        anthropic.create.mockResolvedValueOnce({ content: [{ type: 'text', text: 'Listo.' }], stop_reason: 'end_turn', usage });
+        return askCoCo('', paused('register_utility_account'), personal, { resolutions: { toolu_w: 'approved' } });
+    };
+    it('aprobada, abre el recibo personal y ejecuta una vez', async () => {
+        await approve();
+        expect(receipt.insert).toHaveBeenCalledWith({ user_id: 'u1', request_id: 'toolu_w', action: 'coco.tool.register_utility_account' });
+        expect(spy.execute).toHaveBeenCalledTimes(1);
+    });
+    it.each(['23505', '42P01'])('con error %s al abrir el recibo (repetida o sin tabla) no ejecuta', async code => {
+        receipt.insert.mockReturnValueOnce({ error: { code, message: 'x' } });
+        await approve();
+        expect(spy.execute).not.toHaveBeenCalled();
     });
 });
 
