@@ -16,7 +16,7 @@ import { formatChileNow } from './reminders';
 import { chileMonthISO } from '@/lib/agent-center/chileDate';
 import { getProactiveContext } from './proactive';
 import { COCO_LEGAL_KNOWLEDGE } from './legal-knowledge';
-import { buildPlatformContext } from './platformMap';
+import { buildPlatformContext, guideDestination, type PlatformGuideResult } from './platformMap';
 import type { ConversationMessage, SessionData } from './session-store';
 import { debtReadTool, isLightTurn, LIGHT_COCO_MODEL } from '@/lib/coco/lightTurn';
 import { loadTools, withKnownReferences } from '@/lib/coco/toolLoading';
@@ -786,6 +786,8 @@ export async function askCoCo(
     }
 
     // 4. Loop agéntico
+    let activeGuide: PlatformGuideResult | undefined;
+    let otherToolUsed = false;
     let rounds = 0;
     type ModelRound = {
         content: Anthropic.ContentBlock[];
@@ -960,6 +962,7 @@ export async function askCoCo(
                     }
                 }
             }
+            otherToolUsed ||= toolUses.some(t => t.name !== 'get_platform_guide');
             const mutatingUses = toolUses.filter(tu => allowedInTurn(tu.name) && MUTATING_TOOLS.has(tu.name));
 
             if (mutatingUses.length > 0 && userCtx.role !== 'system') {
@@ -995,6 +998,9 @@ export async function askCoCo(
                     const result = MUTATING_TOOLS.has(tu.name)
                         ? await executeAuditedTool(tu, userCtx, 'system_automation')
                         : await executeRead(tu, userCtx);
+                    if (tu.name === 'get_platform_guide' && result && typeof result === 'object' && 'resultados' in result && Array.isArray(result.resultados)) {
+                        activeGuide = result as PlatformGuideResult;
+                    }
                     options.onSignal?.({ type: 'tool', name: tu.name, ok: !resultFailed(result), writes: MUTATING_TOOLS.has(tu.name) });
                     return toolResultBlock(tu.id, result);
                 })
@@ -1045,7 +1051,7 @@ export async function askCoCo(
 
     // 6. Extraer comando de navegación y acción (UI)
     const navMatch = rawText.match(/NAVEGAR:(\/[a-zA-Z0-9/_-]+)/);
-    const navigate = navMatch?.[1];
+    let navigate = navMatch?.[1];
     
     const actMatch = rawText.match(/CMD:([A-Z_]+)/);
     let action = actMatch?.[1];
@@ -1084,6 +1090,13 @@ export async function askCoCo(
     if (resumeSummary) reply = reply ? `${resumeSummary}\n\n${reply}` : resumeSummary;
 
     // 7. Actualizar historial: la respuesta limpia y lo que se consultó para llegar a ella.
+    if (activeGuide && !otherToolUsed && !action) {
+        const guide = activeGuide;
+        const destination = guideDestination(guide, navigate, reply);
+        const entry = guide.resultados.find(s => s.ruta === destination);
+        if (entry && !reply.includes('](' + entry.ruta + ')')) reply += '\n\n[Abrir ' + entry.titulo + '](' + entry.ruta + ')';
+        navigate = destination;
+    }
     return { reply, navigate, action, updatedHistory: closedHistory(reply) };
 }
 

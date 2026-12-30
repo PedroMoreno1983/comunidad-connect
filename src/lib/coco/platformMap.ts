@@ -537,6 +537,7 @@ export function moduleHelp(message: string, role: string) {
 
 export function searchPlatformMap(query: string, role: string | null | undefined, limit = 3, currentPage?: string | null): PlatformScreen[] {
     if (role !== 'admin' && /\b(?:laboratorio|laboratio|lab)\s+(?:de\s+)?lider\b/.test(normalize(query))) return [];
+    if (restrictedTopic(normalize(query), role)) return [];
     const exact = namedScreen(query, role);
     if (exact) return [exact].slice(0, limit);
     if (['resident','concierge','admin'].some(other => other !== role && namedScreen(query, other, true))) return [];
@@ -605,11 +606,13 @@ export function buildPlatformContext(currentPage: string | null | undefined, rol
         : '';
     return [
         `**Mapa de la plataforma** (perfil: ${roles}). ${here}`,
-        'Para "¿cómo hago X?" o "¿dónde está X?" usa get_platform_guide y responde con pasos numerados concretos y un enlace interno en markdown, según el perfil. El comité requiere una designación vigente. No indiques pantallas que su rol no ve. Usa NAVEGAR solo si pide que lo lleves.',
+        'Para "¿cómo hago X?" o "¿dónde está X?" usa get_platform_guide y responde con pasos numerados concretos y un enlace interno en markdown, según el perfil. Para consultas de ubicación, recomienda el módulo pertinente aunque falte un paso específico, aclarando qué no está documentado. Prioriza principal cuando corresponda. Sin resultados no recomiendes alternativas. El comité requiere una designación vigente. No indiques pantallas que su rol no ve. Usa NAVEGAR solo si pide que lo lleves.',
     ].join('\n');
 }
 
 export interface PlatformGuideResult {
+    criterio?: string;
+    principal?: string;
     pantalla_actual?: string;
     resultados: { titulo: string; ruta: string; url: string; hace: string; pasos: readonly string[]; solo_comite?: boolean }[];
     nota?: string;
@@ -619,8 +622,12 @@ export interface PlatformGuideResult {
 export function platformGuide(query: string, role: string | null | undefined, currentPage?: string | null, siteUrl = ''): PlatformGuideResult {
     const current = findScreen(currentPage);
     const matches = searchPlatformMap(query, role, 3, currentPage);
+    const scores = conceptScores(normalize(query));
+    const top = matches[0]?.route;
     const base = siteUrl.replace(/\/+$/, '');
     return {
+        criterio: 'La primera ruta es la recomendación jerarquizada por tarea y perfil. Si corresponde al tema, úsala como destino y primer enlace aunque la operación exacta no esté documentada. Indica ese límite. Si otra opción es claramente mejor, úsala. No inventes funciones. Si ninguna es pertinente o falta permiso, no des ruta ni enlace.',
+        ...(top && (scores.get(top) ?? 0) >= 13 ? { principal: top } : {}),
         ...(current && isScreenVisibleFor(current, role) ? { pantalla_actual: `${current.title} (${current.route})` } : {}),
         resultados: matches.map(screen => ({
             titulo: screen.title,
@@ -633,7 +640,7 @@ export function platformGuide(query: string, role: string | null | undefined, cu
         ...(matches[0]?.route.startsWith('/admin/finanzas/') ? {nota: 'Distingue pagos de personal, cobros a unidades y egresos. Confirma período y destinatario si faltan. La guía no acredita saldos, pagos, trámites ni permisos de ejecución.'} : {}),
         ...(matches.some(m => m.route === '/expenses') && matches.some(m => m.route === '/resident/salud') && /cartola/i.test(query) && !/isapre|fonasa|salud/i.test(query)
             ? {nota: 'Pregunta si se refiere a la cartola de salud o a la de gastos comunes antes de abrir una pantalla.'} : {}),
-        ...(matches.length === 0 ? { nota: 'No hay una pantalla para eso en el perfil de esta persona. Dilo con honestidad y ofrece la más cercana o pedirle a Administración.' } : {}),
+        ...(matches.length === 0 ? { nota: 'No hay una pantalla para eso en el perfil de esta persona. Explica el límite sin sugerir pantallas alternativas. Si hace falta, pide aclaración.' } : {}),
     };
 }
 
@@ -644,4 +651,25 @@ export function liderLabHelp(message: string, role: string) {
     const reply = 'El Laboratorio Líder es un espacio experimental exclusivo de administración para probar la búsqueda de productos y la carga del carro de Líder. También puedes revisar métricas de carros asistidos de tu comunidad.\n\n'
         + screen.steps?.join('. ') + '. Buscar productos no los agrega al carro y la carga automática no está garantizada.\n\n[Abrir Laboratorio Líder](' + screen.route + ')';
     return { reply, navigate: screen.route };
+}
+
+/** Solo recomendaciones. El cliente conserva el control de la navegación y la aprobación. */
+export function guideDestination(guide: PlatformGuideResult, raw: string | undefined, reply: string) {
+    if (!guide.resultados.length || guide.nota?.startsWith('Pregunta si')) return;
+    const allowed = new Set(guide.resultados.map(s => s.ruta));
+    const route = raw?.trim().match(/^\[[^\]]*\]\((\/[\w/-]+)\)$/)?.[1] ?? raw?.trim();
+    if (route && allowed.has(route)) return route;
+    const link = reply.match(/\]\((\/[\w/-]+)\)/)?.[1];
+    if (link && allowed.has(link)) return link;
+    if (!route && !link && guide.principal && allowed.has(guide.principal)
+        && !/no (?:hay|veo|puedo|tienes|existe)|sin acceso|¿/i.test(reply)) return guide.principal;
+}
+
+function restrictedTopic(text: string, role: string | null | undefined) {
+    if (role !== 'concierge' && /\b(turno activo|turnos? de conserjeria|pantalla de turnos de conserjeria)\b/.test(text)) return true;
+    if (role !== 'committee' && role !== 'admin' &&
+        /\b(revision del comite|resumen semanal del comite|aprobar cobros como comite|comite.*revision de cobros)\b/.test(text)) return true;
+    if (role !== 'resident' && role !== 'committee' && /\bmis gastos\b/.test(text)) return true;
+    if (role !== 'admin' && /\b(control finanzas|cobranza y pagos|remuneraciones|nomina de trabajadores|panel administrativo de cobranza|cartera de morosos)\b/.test(text)) return true;
+    return role === 'concierge' && /\bsupermercado\b/.test(text);
 }
