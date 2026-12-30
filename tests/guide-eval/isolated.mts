@@ -30,6 +30,7 @@ async function run() {
     if (mode==='live' && !key) throw Error('Falta la clave del laboratorio');
     let usd=0, first=0, correct=0, denied=0, unsupported=0, claims=0;
     const file='guide-results.jsonl';
+    let completed=0;
     const done=new Set<number>();
     if(process.env.GUIDE_RESUME==='yes' && mode==='live'){
         for(const line of readFileSync(file,'utf8').trim().split(/\r?\n/)){
@@ -44,7 +45,7 @@ async function run() {
             if(c.expected.includes(prev.answer.ruta)) correct++;
         }
     } else writeFileSync(file,'');
-    let cursor=0,stop=false,held=0,completed=0;
+    let cursor=0,stop=false,held=0;
     async function worker(){
     while (!stop && cursor<rows.length) {
         const c=rows[cursor++];
