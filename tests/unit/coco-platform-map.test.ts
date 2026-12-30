@@ -49,7 +49,7 @@ describe('mapa de la plataforma de CoCo', () => {
     });
 
     it('marca las pantallas del comité al residente', () => {
-        const guide = platformGuide('revisión del comité aprobar cobro', 'resident', '/expenses', 'https://conviveconnect.com');
+        const guide = platformGuide('revisión del comité aprobar cobro', 'committee', '/expenses', 'https://conviveconnect.com');
         const hit = guide.resultados.find(r => r.ruta === '/expenses/committee-review');
         expect(hit?.solo_comite).toBe(true);
         expect(hit?.url).toBe('https://conviveconnect.com/expenses/committee-review');
@@ -105,4 +105,16 @@ it('explains the Lider lab only to administrators', () => {
         }
     }
     expect(liderLabHelp('comprar leche en Líder','admin')).toBeUndefined();
+});
+
+it('prioriza la tarea financiera y distingue términos locales', () => {
+    for (const [query, key] of [['Pago de cotizaciones previsionales','remuneraciones'], ['Registrar un pago con cheque','cobranza'], ['Repactar deuda','convenios'], ['Prorratear GGCC','egresos']]) {
+        expect(searchPlatformMap(query,'admin')[0]?.route).toBe('/admin/finanzas/'+key);
+    }
+});
+it('limita contexto y sugerencias al perfil habilitado', () => {
+    expect(platformGuide('qué puedo hacer acá','resident','/expenses?period=1').resultados[0]?.ruta).toBe('/expenses');
+    expect(platformGuide('qué puedo hacer acá','resident','/admin/users').pantalla_actual).toBeUndefined();
+    expect(platformGuide('aprobar cobro comité','resident').resultados.some(r=>r.solo_comite)).toBe(false);
+    expect(platformGuide('dónde está MisGastos','resident','/amenities').resultados[0]?.ruta).toBe('/expenses');
 });

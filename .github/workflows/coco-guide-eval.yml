@@ -1,0 +1,37 @@
+name: CoCo guide evaluation
+on:
+  workflow_dispatch:
+    inputs:
+      live:
+        type: boolean
+        description: "Usar gpt-5.4-mini para 1100 casos aislados (hasta USD 10)"
+        required: true
+        default: false
+permissions:
+  contents: read
+concurrency: coco-guide-eval
+jobs:
+  audit:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 130
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Evaluar solo el mapa de ayuda
+        env:
+          GUIDE_EVAL: ${{ inputs.live && 'live' || 'offline' }}
+          COCO_BENCH_OPENAI_KEY: ${{ inputs.live && secrets.COCO_BENCH_OPENAI_KEY || '' }}
+        run: node node_modules/vitest/vitest.mjs run tests/unit/coco-guide-eval.test.ts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: guide-results
+          path: guide-results.jsonl
+          retention-days: 7

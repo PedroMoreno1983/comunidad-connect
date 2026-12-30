@@ -1,3 +1,4 @@
+import { closeTitle, conceptScores } from './guideIntent';
 /**
  * platformMap.ts — Mapa de conocimiento de Convive Connect para CoCo.
  *
@@ -384,7 +385,8 @@ export function platformRolesFor(role: string | null | undefined): PlatformRole[
     if (role === 'admin') return ['admin', 'public'];
     if (role === 'concierge') return ['concierge', 'public'];
     // El comité es un residente designado: se le muestran esas pantallas marcadas.
-    if (role === 'resident' || role === 'committee') return ['resident', 'committee', 'public'];
+    if (role === 'resident') return ['resident', 'public'];
+    if (role === 'committee') return ['resident', 'committee', 'public'];
     return ['public'];
 }
 
@@ -503,7 +505,7 @@ function namedScreen(query: string, role: string | null | undefined, explicit = 
 }
 
 export function committeeGuideForMember(message: string) {
-    const screen = namedScreen(message, 'resident', true);
+    const screen = namedScreen(message, 'committee', true);
     if (!screen?.roles.every(r => r === 'committee')) return;
     const detail = screen.route === '/expenses/committee-review'
         ? 'Allí puedes revisar los cobros y convenios que te asigne la administración, dejar una nota y aprobarlos o rechazarlos. Si no hay asignaciones, la lista estará vacía.'
@@ -513,7 +515,7 @@ export function committeeGuideForMember(message: string) {
 
 export function moduleHelp(message: string, role: string) {
     if (role !== 'admin' && /\b(?:laboratorio|laboratio|lab)\s+(?:de\s+)?lider\b/.test(normalize(message))) return { reply: 'Ese laboratorio es exclusivo de administración. No está disponible en tu perfil.', navigate: undefined };
-    const screen = namedScreen(message, role, true);
+    const screen = namedScreen(message, role, true) ?? (role === 'resident' ? namedScreen(message, 'committee', true) : undefined);
     if (!screen) {
         if (['resident','concierge','admin'].includes(role)
             && ['resident','concierge','admin'].some(other => other !== role && namedScreen(message, other, true))) {
@@ -533,11 +535,18 @@ export function moduleHelp(message: string, role: string) {
     return { reply, navigate: screen.route };
 }
 
-export function searchPlatformMap(query: string, role: string | null | undefined, limit = 3): PlatformScreen[] {
+export function searchPlatformMap(query: string, role: string | null | undefined, limit = 3, currentPage?: string | null): PlatformScreen[] {
     if (role !== 'admin' && /\b(?:laboratorio|laboratio|lab)\s+(?:de\s+)?lider\b/.test(normalize(query))) return [];
     const exact = namedScreen(query, role);
     if (exact) return [exact].slice(0, limit);
     if (['resident','concierge','admin'].some(other => other !== role && namedScreen(query, other, true))) return [];
+    const current = findScreen(currentPage);
+    const plain = normalize(query).replace(/[^a-z0-9]+/g, ' ').trim();
+    if (current && isScreenVisibleFor(current, role) && current.roles.some(r => r !== 'public')
+        && /^(?:que (?:puedo hacer|hago|hay) (?:aqui|aca|en esta pantalla)|como (?:uso|funciona) (?:esto|esta pantalla))$/.test(plain))
+        return [forProfile(current,role)].slice(0,limit);
+    const title = plain.replace(helpPrefix,'').replace(/ por favor$/, '').replaceAll(' ', '');
+    const intents = conceptScores(plain);
     const qStems = [...new Set(stems(query))];
     if (qStems.length === 0) return [];
     const text = normalize(query);
@@ -553,7 +562,9 @@ export function searchPlatformMap(query: string, role: string | null | undefined
             && !screen.roles.every(r => r === 'public'))
         .map(s => forProfile(s, role))
         .map(screen => {
-            let score = 0;
+            let score = intents.get(screen.route) ?? 0;
+            if ([screen.title, ...(labels[screen.route] ?? [])].some(label =>
+                closeTitle(title,normalize(label).replace(/[^a-z0-9]/g,'')))) score += 28;
             if (health && screen.route === '/resident/salud') score += 18;
             if (groceries && screen.route === '/resident/supermercado') score += 12;
             for (const kw of screen.keywords) {
@@ -564,6 +575,7 @@ export function searchPlatformMap(query: string, role: string | null | undefined
             }
             for (const s of new Set(stems(screen.title))) if (hits(qStems, s)) score += 2;
             for (const s of new Set(stems(`${screen.does} ${(screen.steps ?? []).join(' ')}`))) if (hits(qStems, s)) score += 1;
+            if (score >= 3 && current?.route === screen.route) score += 2;
             return { screen, score };
         })
         .filter(item => item.score >= 3)
@@ -606,7 +618,7 @@ export interface PlatformGuideResult {
 /** Resultado de la herramienta get_platform_guide. */
 export function platformGuide(query: string, role: string | null | undefined, currentPage?: string | null, siteUrl = ''): PlatformGuideResult {
     const current = findScreen(currentPage);
-    const matches = searchPlatformMap(query, role);
+    const matches = searchPlatformMap(query, role, 3, currentPage);
     const base = siteUrl.replace(/\/+$/, '');
     return {
         ...(current && isScreenVisibleFor(current, role) ? { pantalla_actual: `${current.title} (${current.route})` } : {}),
@@ -618,6 +630,7 @@ export function platformGuide(query: string, role: string | null | undefined, cu
             pasos: screen.steps ?? [],
             ...(screen.roles.includes('committee') && !screen.roles.includes('resident') && role !== 'admin' ? { solo_comite: true } : {}),
         })),
+        ...(matches[0]?.route.startsWith('/admin/finanzas/') ? {nota: 'Distingue pagos de personal, cobros a unidades y egresos. Confirma período y destinatario si faltan. La guía no acredita saldos, pagos, trámites ni permisos de ejecución.'} : {}),
         ...(matches.some(m => m.route === '/expenses') && matches.some(m => m.route === '/resident/salud') && /cartola/i.test(query) && !/isapre|fonasa|salud/i.test(query)
             ? {nota: 'Pregunta si se refiere a la cartola de salud o a la de gastos comunes antes de abrir una pantalla.'} : {}),
         ...(matches.length === 0 ? { nota: 'No hay una pantalla para eso en el perfil de esta persona. Dilo con honestidad y ofrece la más cercana o pedirle a Administración.' } : {}),

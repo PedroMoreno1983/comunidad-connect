@@ -499,7 +499,7 @@ export function buildLocalCoCoFallback(
     // Una pregunta de reglas ("¿cómo corto el agua a un moroso?") sigue al bloque legal.
     const asksRules = /\b(ley|legal|reglamento|moros[oa]s?|morosidad|multa|sanci[oó]n|cortar|suspend\w*|c[aá]mara|datos personales|rut)\b/.test(text);
     const howTo = !asksRules && /\b(c[oó]mo|d[oó]nde|en qu[eé] (pantalla|parte|secci[oó]n|m[oó]dulo))\b/.test(text)
-        ? searchPlatformMap(message, context.role, 1)[0]
+        ? searchPlatformMap(message, context.role, 1, context.currentPage)[0]
         : undefined;
     if (howTo) {
         return {
@@ -641,7 +641,7 @@ export function buildLocalCoCoFallback(
         };
     }
 
-    const closest = searchPlatformMap(message, context.role, 1)[0];
+    const closest = searchPlatformMap(message, context.role, 1, context.currentPage)[0];
     if (closest) {
         return {
             reply: `Esto es lo más cercano en la plataforma: ${describeScreen(closest, context.role)}\n\n[Abrir ${closest.title}](${closest.route})`,

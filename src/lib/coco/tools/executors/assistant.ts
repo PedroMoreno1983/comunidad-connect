@@ -121,8 +121,15 @@ export async function executeAssistantTool(name: string, input: Record<string, s
             }
 
             case 'get_platform_guide': {
+                const communityId = scopedCommunity(userCtx);
                 const query = (input.query || '').trim().slice(0, 300);
                 if (!query) return { error: 'Dime qué quieres hacer o encontrar.' };
+                if (userCtx.role === 'resident' && communityId && userCtx.user_id &&
+                    (/comit[eé]/i.test(query) || userCtx.currentPage?.startsWith('/expenses/committee-'))) {
+                    const { isActiveCommitteeMember } = await import('@/lib/finance/committeeMembers');
+                    if (await isActiveCommitteeMember(communityId, userCtx.user_id).catch(() => false))
+                        return platformGuide(query, 'committee', userCtx.currentPage, PUBLIC_SITE_URL);
+                }
                 return platformGuide(query, userCtx.role, userCtx.currentPage, PUBLIC_SITE_URL);
             }
 
