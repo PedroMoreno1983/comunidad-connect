@@ -9,6 +9,7 @@ on:
         default: false
 permissions:
   contents: read
+  actions: read
 concurrency: coco-guide-eval
 jobs:
   audit:
@@ -26,8 +27,14 @@ jobs:
         run: |
           cp src/lib/coco/guideIntent.ts tests/guide-eval/guideIntent.mts
           sed "s|'./guideIntent'|'./guideIntent.mts'|" src/lib/coco/platformMap.ts > tests/guide-eval/platformMap.mts
+      - uses: actions/download-artifact@v4
+        with:
+          name: guide-results
+          github-token: ${{ github.token }}
+          run-id: 52825764109
       - name: Evaluar solo el mapa de ayuda
         env:
+          GUIDE_RESUME: 'yes'
           GUIDE_EVAL: ${{ inputs.live && 'live' || 'offline' }}
           COCO_BENCH_OPENAI_KEY: ${{ inputs.live && secrets.COCO_BENCH_OPENAI_KEY || '' }}
         run: node tests/guide-eval/isolated.mts
