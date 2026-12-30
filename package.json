@@ -108,10 +108,11 @@
       "archiver": "7.0.1",
       "unzipper": "0.12.5",
       "archiver-utils": {
-        "glob": "14.0.7"
+        "glob": "14.0.7",
+        "minimatch": "11.0.25"
       },
       "readdir-glob": {
-        "minimatch": "11.0.10"
+        "minimatch": "11.0.25"
       }
     },
     "source-map-js": "1.2.2",
