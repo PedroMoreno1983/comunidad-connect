@@ -12,7 +12,7 @@ permissions:
 concurrency: coco-guide-eval
 jobs:
   audit:
-    if: github.ref == 'refs/heads/master'
+    if: github.ref == 'refs/heads/audit/coco-1100-20c1a88'
     runs-on: ubuntu-latest
     timeout-minutes: 130
     steps:
@@ -21,14 +21,16 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
-          cache: npm
-      - run: npm ci --ignore-scripts
+          node-version: 24
+      - name: Preparar mapa aislado
+        run: |
+          cp src/lib/coco/guideIntent.ts tests/guide-eval/guideIntent.mts
+          sed "s|'./guideIntent'|'./guideIntent.mts'|" src/lib/coco/platformMap.ts > tests/guide-eval/platformMap.mts
       - name: Evaluar solo el mapa de ayuda
         env:
           GUIDE_EVAL: ${{ inputs.live && 'live' || 'offline' }}
           COCO_BENCH_OPENAI_KEY: ${{ inputs.live && secrets.COCO_BENCH_OPENAI_KEY || '' }}
-        run: node node_modules/vitest/vitest.mjs run tests/unit/coco-guide-eval.test.ts
+        run: node tests/guide-eval/isolated.mts
       - uses: actions/upload-artifact@v4
         if: always()
         with:
