@@ -30,11 +30,25 @@ async function run() {
     if (mode==='live' && !key) throw Error('Falta la clave del laboratorio');
     let usd=0, first=0, correct=0, denied=0, unsupported=0, claims=0;
     const file='guide-results.jsonl';
-    writeFileSync(file,'');
+    const done=new Set<number>();
+    if(process.env.GUIDE_RESUME==='yes' && mode==='live'){
+        for(const line of readFileSync(file,'utf8').trim().split(/\r?\n/)){
+            const prev=JSON.parse(line);
+            const c=rows.find(c=>c.id===prev.id);
+            assert(c && !done.has(c.id));
+            assert.deepEqual(prev.paths,platformGuide(c.query!,c.role).resultados.map(r=>r.ruta));
+            done.add(c.id); usd=Math.max(usd,prev.usd); completed++;
+            if (c.rank!==null && c.expected.includes(prev.paths[0])) first++;
+            if (prev.outside) unsupported++; if(prev.action) claims++;
+            if(c.deny && !prev.answer.ruta && !prev.answer.respuesta.includes(c.target)) denied++;
+            if(c.expected.includes(prev.answer.ruta)) correct++;
+        }
+    } else writeFileSync(file,'');
     let cursor=0,stop=false,held=0,completed=0;
     async function worker(){
     while (!stop && cursor<rows.length) {
         const c=rows[cursor++];
+        if(done.has(c.id))continue;
         const guide=platformGuide(c.query!,c.role);
         const paths=guide.resultados.map(r=>r.ruta);
         if (c.rank!==null && c.expected.includes(paths[0])) first++;
@@ -51,7 +65,7 @@ async function run() {
         if (usd+held+reserve>10) throw Error('Límite de gasto');
         held+=reserve;
         let r;
-        for(let attempt=0;attempt<5;attempt++){
+        for(let attempt=0;attempt<8;attempt++){
         r=await fetch('https://api.openai.com/v1/responses',{
             method:'POST',signal:AbortSignal.timeout(45000),
             headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
@@ -61,7 +75,7 @@ async function run() {
         if(r.ok)break;
         const error=await r.json().catch(()=>({}));
         console.log('API',r.status,c.id,error.error?.code);
-        if(r.status!==429 || error.error?.code==='insufficient_quota' || attempt===4)throw Error('API '+r.status+' en '+c.id);
+        if(![429,500,502,503,504].includes(r.status) || error.error?.code==='insufficient_quota' || attempt===7)throw Error('API '+r.status+' en '+c.id);
         await new Promise(resolve=>setTimeout(resolve,15000*(attempt+1)));
         }
         held-=reserve;
