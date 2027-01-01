@@ -14,7 +14,20 @@ import { cancelParkingBookingForUser, cancelReservationForUser, cancelStorageRen
 import { describeParkingCharge } from '@/lib/parking';
 import { processParkingCharge, type ParkingChargesDb } from '@/lib/payments/parkingCharges';
 import { supabaseAdmin } from '@/lib/supabase/supabaseAdmin';
+import { chileNowTime, chileTodayISO } from '@/lib/agent-center/chileDate';
+import { findAmenity } from '../../amenityLookup';
+import { partialListNote } from '../../listNotes';
 import { NOT_HANDLED, UserContext, forbidden, isAdmin, isIsoDate, isTime, isUuid, scopedCommunity, scopedUnit } from '../shared';
+
+/** La causa real de una reserva rechazada por la base: "ocupado" solo si de verdad lo está. */
+function bookingErrorMessage(cause: string): string {
+    if (cause.includes('BOOKING_CONFLICT')) return 'Ese horario acaba de ocuparse. Elige otro bloque.';
+    if (cause.includes('AMENITY_NOT_AVAILABLE')) return 'Ese espacio ya no está disponible para reservar.';
+    if (cause.includes('USER_OUTSIDE_COMMUNITY')) return 'Tu cuenta no figura en esta comunidad; la administración debe revisarlo.';
+    // La base cuenta el día en hora universal: de noche en Chile ya pasó al siguiente.
+    if (cause.includes('INVALID_BOOKING_TIME')) return 'El sistema no aceptó la fecha u hora. Para reservar hoy a última hora, hazlo en [Espacios comunes](/amenities).';
+    return 'No se pudo crear la reserva por una falla del sistema. No quedó reservada; intenta de nuevo.';
+}
 
 export async function executeRentalsTool(name: string, input: Record<string, string>, userCtx: UserContext): Promise<unknown> {
         switch (name) {
@@ -63,16 +76,9 @@ export async function executeRentalsTool(name: string, input: Record<string, str
                 const communityId = scopedCommunity(userCtx);
                 if (!communityId) return forbidden('No pude determinar la comunidad.');
                 if (!isIsoDate(input.date)) return { error: 'La fecha debe usar el formato YYYY-MM-DD.' };
-                const { data: amenity, error: amenityError } = await supabaseAdmin
-                    .from('amenities')
-                    .select('id,name')
-                    .eq('community_id', communityId)
-                    .eq('is_active', true)
-                    .ilike('name', `%${input.space_name}%`)
-                    .limit(1)
-                    .maybeSingle();
-                if (amenityError) return { error: 'No se pudo consultar el espacio comun.' };
-                if (!amenity) return { error: `No se encontro el espacio "${input.space_name}" en tu comunidad.` };
+                const found = await findAmenity(supabaseAdmin, communityId, input.space_name);
+                if ('error' in found) return found;
+                const { amenity } = found;
 
                 const { data, error } = await supabaseAdmin
                     .from('bookings')
@@ -83,11 +89,13 @@ export async function executeRentalsTool(name: string, input: Record<string, str
                     .neq('status', 'cancelled')
                     .order('start_time', { ascending: true });
                 if (error) return { error: 'No se pudo consultar la disponibilidad.' };
+                const occupied = data ?? [];
                 return {
                     space: amenity.name,
                     date: input.date,
-                    occupied_slots: data ?? [],
-                    available: !data || data.length === 0,
+                    occupied_slots: occupied,
+                    free_all_day: occupied.length === 0,
+                    note: occupied.length ? 'Solo esos tramos están ocupados; el resto del día está libre.' : 'No hay reservas ese día.',
                 };
             }
 
@@ -98,7 +106,7 @@ export async function executeRentalsTool(name: string, input: Record<string, str
                 if (!userCtx.user_id) return forbidden('No pude identificar al residente.');
 
                 // Como propietario: los espacios que publica.
-                const { data: spots } = await supabaseAdmin
+                const { data: spots, error: spotsError } = await supabaseAdmin
                     .from('parking_spots')
                     .select('label, unit_label, floor_level, is_covered, has_ev_charger, hourly_rate, daily_rate, monthly_rate, status')
                     .eq('community_id', communityId)
@@ -106,11 +114,13 @@ export async function executeRentalsTool(name: string, input: Record<string, str
                     .order('label', { ascending: true });
 
                 // Como conductor: sus reservas vigentes o futuras.
-                const { data: driver } = await supabaseAdmin
+                const { data: driver, error: driverError } = await supabaseAdmin
                     .from('parking_drivers')
                     .select('id, plate, vehicle_description')
                     .eq('user_id', userCtx.user_id)
                     .maybeSingle();
+
+                if (spotsError || driverError) return { error: 'No pude consultar tus estacionamientos. No significa que no tengas.' };
 
                 // Plazo de cancelación sin costo de ESTA comunidad (2 h si no
                 // lo configuró). CoCo tiene que decir antes de confirmar si
@@ -125,7 +135,7 @@ export async function executeRentalsTool(name: string, input: Record<string, str
 
                 let bookings: unknown[] = [];
                 if (driver?.id) {
-                    const { data } = await supabaseAdmin
+                    const { data, error } = await supabaseAdmin
                         .from('parking_bookings')
                         // reserva_id: lo necesita cancel_parking_booking.
                         .select('reserva_id:id, starts_at, ends_at, status, total_amount, access_code, parking_spots(label, floor_level)')
@@ -135,6 +145,7 @@ export async function executeRentalsTool(name: string, input: Record<string, str
                         .neq('status', 'cancelled')
                         .order('starts_at', { ascending: true })
                         .limit(10);
+                    if (error) return { error: 'No pude consultar tus reservas de estacionamiento. No significa que no tengas.' };
                     bookings = ((data ?? []) as Array<Record<string, unknown>>).map(booking => ({
                         ...booking,
                         ...parkingCancellationWindow(String(booking.starts_at), freeHours),
@@ -188,7 +199,7 @@ export async function executeRentalsTool(name: string, input: Record<string, str
 
                 // Descartar los que ya estan tomados en ese rango: dos reservas se
                 // solapan si cada una empieza antes de que termine la otra.
-                const { data: ocupadas } = await supabaseAdmin
+                const { data: ocupadas, error: ocupadasError } = await supabaseAdmin
                     .from('parking_bookings')
                     .select('spot_id')
                     .eq('community_id', communityId)
@@ -196,6 +207,7 @@ export async function executeRentalsTool(name: string, input: Record<string, str
                     .lt('starts_at', hasta.toISOString())
                     .gt('ends_at', desde.toISOString());
 
+                if (ocupadasError) return { error: 'No pude revisar qué estacionamientos están ocupados en ese horario.' };
                 const tomados = new Set((ocupadas ?? []).map(b => String(b.spot_id)));
                 const libres = spots.filter(s => !tomados.has(String(s.id)));
                 // 22-11-2026: la reserva exige que el horario caiga dentro de la
@@ -380,22 +392,17 @@ export async function executeRentalsTool(name: string, input: Record<string, str
                 const unitId = await scopedUnit(userCtx, input.unit_id);
                 if (!unitId) return forbidden('No pude determinar la unidad asociada a la reserva.');
                 if (!userCtx.user_id) return forbidden('No se pudo identificar al usuario para crear la reserva.');
-                if (!isIsoDate(input.date) || input.date < new Date().toISOString().slice(0, 10)) {
-                    return { error: 'La reserva requiere una fecha valida, igual o posterior a hoy.' };
+                const today = chileTodayISO();
+                if (!isIsoDate(input.date) || input.date < today) {
+                    return { error: 'La reserva requiere una fecha válida, igual o posterior a hoy.' };
                 }
                 if (!isTime(input.start_time) || !isTime(input.end_time) || input.start_time >= input.end_time) {
-                    return { error: 'El horario debe ser valido y la hora de termino posterior al inicio.' };
+                    return { error: 'El horario debe ser válido y la hora de término posterior al inicio.' };
                 }
-                const { data: amenity, error: amenityError } = await supabaseAdmin
-                    .from('amenities')
-                    .select('id, name')
-                    .eq('community_id', communityId)
-                    .eq('is_active', true)
-                    .ilike('name', `%${input.space_name}%`)
-                    .limit(1)
-                    .maybeSingle();
-                if (amenityError) return { error: 'No se pudo consultar el espacio comun.' };
-                if (!amenity) return { error: `No se encontró el espacio "${input.space_name}"` };
+                if (input.date === today && input.end_time <= chileNowTime()) return { error: 'Ese horario de hoy ya pasó. Elige otro.' };
+                const found = await findAmenity(supabaseAdmin, communityId, input.space_name);
+                if ('error' in found) return found;
+                const { amenity } = found;
                 const { data: conflict, error: conflictError } = await supabaseAdmin
                     .from('bookings')
                     .select('id')
@@ -416,7 +423,7 @@ export async function executeRentalsTool(name: string, input: Record<string, str
                     p_start_time: input.start_time,
                     p_end_time: input.end_time,
                 });
-                if (error) return { error: 'No se pudo crear la reserva. Puede que ese horario ya esté ocupado.' };
+                if (error) return { error: bookingErrorMessage(error.message || '') };
                 return { success: true, booking_id: String(data), message: `Reserva de ${amenity.name} confirmada.` };
             }
 
@@ -436,15 +443,17 @@ export async function executeRentalsTool(name: string, input: Record<string, str
                 if (!isAdmin(userCtx)) return forbidden('Solo los administradores pueden ver las reservas por decidir.');
                 const communityId = scopedCommunity(userCtx);
                 if (!communityId) return forbidden('No pude determinar la comunidad.');
-                const { data, error } = await supabaseAdmin
+                const { data, count, error } = await supabaseAdmin
                     .from('bookings')
-                    .select('id, date, start_time, end_time, status, amenities(name)')
+                    .select('id, date, start_time, end_time, status, amenities(name)', { count: 'exact' })
                     .eq('community_id', communityId)
                     .in('status', ['pending', 'confirmed'])
+                    // Sin esto, las reservas ya pasadas llenaban la lista y tapaban las nuevas.
+                    .gte('date', chileTodayISO())
                     .order('date', { ascending: true })
                     .limit(30);
                 if (error) return { error: 'No pude leer las reservas.' };
-                return { bookings: data || [] };
+                return { total: count ?? data?.length ?? 0, bookings: data || [], note: partialListNote(data?.length ?? 0, count) };
             }
 
             case 'decide_booking': {

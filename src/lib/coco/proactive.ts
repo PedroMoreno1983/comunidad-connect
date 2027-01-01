@@ -10,6 +10,7 @@
  * Reutiliza getUnitStatement (lógica de cartola ya probada) en vez de duplicar.
  */
 
+import { chileMonthISO } from '@/lib/agent-center/chileDate';
 import { getSupabaseAdmin } from '@/lib/supabase/supabaseAdmin';
 import { getUnitStatement } from '@/lib/finance/collectionService';
 
@@ -68,7 +69,7 @@ async function residentProactive(communityId: string, userId: string): Promise<s
 
 async function adminProactive(communityId: string): Promise<string> {
     const admin = getSupabaseAdmin();
-    const month = new Date().toISOString().slice(0, 7);
+    const month = chileMonthISO();
 
     const { data: overdue } = await admin
         .from('expenses')

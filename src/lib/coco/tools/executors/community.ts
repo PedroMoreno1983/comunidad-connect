@@ -1,3 +1,4 @@
+import { searchMarketplace } from '../../marketplaceSearch';
 import { pollDeadline } from '@/lib/pollTiming';
 import 'server-only';
 
@@ -17,6 +18,14 @@ import { getOrCreateInvite } from '@/lib/onboarding/neighborInvites';
 import { supabaseAdmin } from '@/lib/supabase/supabaseAdmin';
 import { NOT_HANDLED, UserContext, forbidden, isAdmin, isUuid, scopedCommunity, scopedUnit } from '../shared';
 
+/** Por qué no quedó el voto: "ya votaste" solo cuando la base lo dice. */
+function voteErrorMessage(cause: string): string {
+    if (cause.includes('ALREADY_VOTED')) return 'Ya votaste en esta votación; tu voto anterior se mantiene.';
+    if (cause.includes('POLL_NOT_ACTIVE')) return 'La votación ya cerró. El voto no quedó registrado.';
+    if (cause.includes('RESIDENT_NOT_AUTHORIZED')) return 'Tu cuenta no está habilitada para votar en esta comunidad; la administración debe revisarlo.';
+    return 'El voto no quedó registrado por una falla del sistema. Intenta de nuevo.';
+}
+
 export async function executeCommunityTool(name: string, input: Record<string, string>, userCtx: UserContext): Promise<unknown> {
         switch (name) {
             case 'publish_marketplace_item': {
@@ -28,16 +37,7 @@ export async function executeCommunityTool(name: string, input: Record<string, s
             case 'search_marketplace': {
                 const communityId = scopedCommunity(userCtx);
                 if (!communityId) return forbidden('No pude determinar la comunidad.');
-                const query = supabaseAdmin
-                    .from('marketplace_items')
-                    .select('id, title, description, price, category, status')
-                    .ilike('title', `%${input.query}%`)
-                    .eq('community_id', communityId)
-                    .eq('status', 'available')
-                    .limit(5);
-                const { data, error } = await query;
-                if (error) return { error: 'No se pudo buscar en el Marketplace.' };
-                return data ?? [];
+                return searchMarketplace(supabaseAdmin, communityId, input.query);
             }
 
             case 'list_community_deals': {
@@ -146,7 +146,7 @@ export async function executeCommunityTool(name: string, input: Record<string, s
                 if (!communityId || !userCtx.user_id) return forbidden('No pude determinar al residente y su comunidad.');
                 const unitId = await scopedUnit(userCtx, input.unit_id);
                 if (!unitId) return forbidden('No pude determinar la unidad votante.');
-                const { data: poll } = await supabaseAdmin
+                const { data: poll, error: pollError } = await supabaseAdmin
                     .from('polls')
                     .select('id')
                     .eq('id', input.poll_id)
@@ -154,6 +154,7 @@ export async function executeCommunityTool(name: string, input: Record<string, s
                     .eq('status', 'active')
                     .gte('end_date', new Date().toISOString())
                     .maybeSingle();
+                if (pollError) return { error: 'No pude consultar la votación. El voto no quedó registrado.' };
                 if (!poll) return { error: 'La votacion no existe, ya cerro o no pertenece a tu comunidad.' };
                 const { data: option } = await supabaseAdmin
                     .from('poll_options')
@@ -168,7 +169,7 @@ export async function executeCommunityTool(name: string, input: Record<string, s
                     p_option_id: option.id,
                     p_user_id: userCtx.user_id,
                 });
-                if (error) return { error: 'No se pudo registrar el voto. ¿Ya votaste en esta encuesta?' };
+                if (error) return { error: voteErrorMessage(error.message || '') };
                 return { success: true, message: '¡Voto registrado exitosamente! 🗳️' };
             }
 

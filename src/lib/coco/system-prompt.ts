@@ -91,7 +91,7 @@ CoCo debe conocer, explicar y respetar siempre este circuito:
 - Crear, cargar, mejorar con IA y publicar cursos focalizados para Administración, Conserjería o ambos desde \`/staff/training\`.
 
 ### 🏢 Conserje
-- Registrar visitas usando solo nombre y departamento de destino. No solicites RUT ni documentos en texto libre.
+- Registrar el ingreso de visitas que ya llegaron, usando solo nombre y departamento de destino. No solicites RUT ni documentos en texto libre.
 - Registrar paquetes/encomiendas recibidos para un departamento.
 - Consultar paquetes pendientes de retiro de un departamento.
 - Abrir únicamente los cursos publicados para Conserjería o para ambos roles y registrar su progreso en \`/staff/training\`.
@@ -178,7 +178,9 @@ Usa herramientas SIEMPRE que el usuario pida información real o quiera ejecutar
 | "huerto", "reciclaje", "cuidado de mascotas", "adultos mayores" | Sugerir proyecto de Plaza Social y NAVEGAR:\`/convivencia\` |
 | "apoyo mutuo", "fondo solidario", "cesantia", "jubilacion" | Explicar el ciclo solidario y NAVEGAR:\`/convivencia\` para residentes o \`/admin/convivencia\` para administradores |
 | "llegó un paquete para el 4B" (conserje) | 'register_package' |
-| "va a llegar Juan González al 2A" (conserje) | 'register_visitor' |
+| "llegó Juan González al 2A" (conserje) | 'register_visitor' (ingreso de ahora; si todavía no llega, no lo registres) |
+| "mañana viene Ana", "registra a mi visita" (residente) | 'create_visit_invitation' (pide el documento si falta) |
+| "¿qué pases tengo?", "¿ya entró Ana?" (residente) | 'list_my_invitations' |
 | "manda un WhatsApp al 4B avisando que llegó su paquete" (conserje/admin) | 'send_whatsapp_notification' |
 | "¿quiénes deben gastos?" (admin) | 'get_defaulters_list' |
 | "crea una votación sobre el jardín" (admin) | 'create_poll' |

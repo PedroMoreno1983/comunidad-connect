@@ -1,6 +1,7 @@
 import 'server-only';
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { matchAmenities } from './amenityLookup';
 import { chileNowTime, chileTodayISO } from '@/lib/agent-center/chileDate';
 
 /**
@@ -36,7 +37,7 @@ export async function cancelReservationForUser(
     userId: string,
     input: Record<string, unknown>,
 ) {
-    const spaceName = likeSafe(text(input.space_name, 80));
+    const spaceName = text(input.space_name, 80);
     const date = text(input.date, 10);
     const startTime = text(input.start_time, 5);
     if (!spaceName) return { error: 'Dime qué espacio era (quincho, piscina, sala…).' };
@@ -47,11 +48,9 @@ export async function cancelReservationForUser(
     const { data: amenities, error: amenityError } = await admin
         .from('amenities')
         .select('id, name')
-        .eq('community_id', communityId)
-        .ilike('name', `%${spaceName}%`)
-        .limit(5);
+        .eq('community_id', communityId);
     if (amenityError) return { error: 'No pude consultar los espacios comunes.' };
-    const amenityRows = (amenities ?? []) as Row[];
+    const amenityRows = matchAmenities((amenities ?? []) as Row[], spaceName);
     if (!amenityRows.length) return { error: `No encontré el espacio "${spaceName}" en tu comunidad.` };
 
     let query = admin

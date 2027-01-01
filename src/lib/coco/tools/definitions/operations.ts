@@ -15,12 +15,12 @@ export const OPERATIONS_TOOL_DEFINITIONS = [
     },
     {
         name: 'get_water_consumption',
-        description: 'Consulta el consumo de agua (m3) y el cobro correspondiente del residente para un período.',
+        description: 'Consumo de agua (m³) de una unidad en un período: la diferencia entre la lectura del medidor y la anterior. No trae el cobro: está en los gastos comunes.',
         input_schema: {
             type: 'object' as const,
             properties: {
                 unit_id: { type: 'string' },
-                month: { type: 'string', description: 'Formato YYYY-MM. Si omites, usa el mes actual.' },
+                month: { type: 'string', description: 'Formato YYYY-MM. Si omites, el último período con lectura.' },
             },
             required: ['unit_id'],
         },
@@ -63,7 +63,7 @@ export const OPERATIONS_TOOL_DEFINITIONS = [
     },
     {
         name: 'list_my_claims',
-        description: 'Lista todos los reclamos activos de una unidad, con su estado actual.',
+        description: 'Reclamos y solicitudes de quien pregunta o de su unidad, abiertos y cerrados, con su estado actual y el total.',
         input_schema: {
             type: 'object' as const,
             properties: { unit_id: { type: 'string' } },
@@ -73,14 +73,13 @@ export const OPERATIONS_TOOL_DEFINITIONS = [
     // ── MÓDULO: CONSERJERÍA ──────────────────────────────────────────────────
     {
         name: 'register_visitor',
-        description: 'Registra una visita usando solo el nombre y el departamento de destino. No solicita RUT.',
+        description: 'Registra el INGRESO de una visita que ya está en el edificio, con la hora actual, usando solo nombre y departamento de destino. No sirve para una visita que todavía no llega: esa la autoriza el residente con un pase QR. SOLO conserjería y administración.',
         input_schema: {
             type: 'object' as const,
             properties: {
                 community_id: { type: 'string' },
                 visitor_name: { type: 'string' },
                 host_unit_id: { type: 'string', description: 'Depto o unidad donde va la visita.' },
-                expected_at: { type: 'string', description: 'Hora esperada en formato HH:MM (opcional).' },
             },
             required: ['community_id', 'visitor_name', 'host_unit_id'],
         },
@@ -143,7 +142,7 @@ export const OPERATIONS_TOOL_DEFINITIONS = [
     },
     {
         name: 'create_visit_invitation',
-        description: 'Crea un pase QR para que una visita entre una vez mostrando el código en conserjería. Sin visit_date vale 24 horas desde ahora; con otra fecha, ese día completo. Entrega el código y message_to_share para reenviarlo. Úsalo cuando el residente quiera invitar o dejar autorizada a una visita con código; register_visitor solo anota la visita en la bitácora. Requiere confirmación.',
+        description: 'Crea un pase QR para que una visita entre una vez mostrando el código en conserjería. Sin visit_date vale 24 horas desde ahora; con otra fecha, ese día completo. Entrega el código y message_to_share para reenviarlo. Úsalo siempre que un residente avise, invite o quiera dejar autorizada una visita. Requiere confirmación.',
         input_schema: {
             type: 'object' as const,
             properties: {
@@ -153,6 +152,11 @@ export const OPERATIONS_TOOL_DEFINITIONS = [
             },
             required: ['guest_name', 'guest_document'],
         },
+    },
+    {
+        name: 'list_my_invitations',
+        description: 'Pases de visita que creó el residente: a quién, código, vigencia y si ya se usó. Úsalo para "¿qué pases tengo?", "¿Ana ya entró con su pase?" o "pásame otra vez el código".',
+        input_schema: { type: 'object' as const, properties: {}, required: [] },
     },
     {
         name: 'list_my_boats',

@@ -5,11 +5,11 @@ import 'server-only';
 export const COMMUNITY_TOOL_DEFINITIONS = [
     {
         name: 'search_marketplace',
-        description: 'Busca productos o artículos a la venta en el Marketplace de la comunidad.',
+        description: 'Busca publicaciones disponibles en el Marketplace de la comunidad (título, descripción y categoría) y dice cuántas hay. Con query vacío entrega las más nuevas: úsalo para "¿qué venden mis vecinos?".',
         input_schema: {
             type: 'object' as const,
             properties: {
-                query: { type: 'string', description: 'Término de búsqueda (ej: bicicleta, silla, iphone)' },
+                query: { type: 'string', description: 'Término de búsqueda (ej: bicicleta, silla, iphone); vacío para ver todo.' },
             },
             required: ['query'],
         },

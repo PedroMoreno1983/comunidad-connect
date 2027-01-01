@@ -131,9 +131,9 @@ describe('cancel_reservation', () => {
     });
 
     it('el nombre del espacio no actúa como comodín', async () => {
-        const { db, calls } = fakeDb({ amenities: [] });
-        await cancelReservationForUser(db, COMUNIDAD, VECINA, { space_name: '%', date: '2099-01-10' });
-        expect(calls).toHaveLength(0);
+        const { db, calls } = fakeDb({ amenities: [quincho], bookings: [reserva] });
+        expect(await cancelReservationForUser(db, COMUNIDAD, VECINA, { space_name: '%', date: '2099-01-10' })).toHaveProperty('error');
+        expect(calls.map(call => call.table)).toEqual(['amenities']);
     });
 });
 

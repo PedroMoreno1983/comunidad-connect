@@ -51,11 +51,12 @@ export async function searchStorageForResident(
   const ids = ((units || []) as Row[]).map(unit => String(unit.id));
   if (ids.length === 0) return { bodegas: [], periodo: { desde: startsOn, hasta: endsOn, meses: months } };
 
-  const { data: rentals } = await admin
+  const { data: rentals, error: rentalsError } = await admin
     .from('storage_rentals')
     .select('storage_id,starts_on,ends_on')
     .in('storage_id', ids)
     .eq('status', 'active');
+  if (rentalsError) return { error: 'No pude revisar qué bodegas están arrendadas en esas fechas.' };
   const busy = new Set(((rentals || []) as Row[])
     .filter(rental => storageRangesOverlap(String(rental.starts_on), String(rental.ends_on), startsOn, endsOn))
     .map(rental => String(rental.storage_id)));
@@ -116,7 +117,7 @@ export async function rentStorageForResident(
 }
 
 export async function myStorageForResident(admin: SupabaseClient, communityId: string, userId: string) {
-  const [{ data: rentals }, { data: units }] = await Promise.all([
+  const [{ data: rentals, error: rentalsError }, { data: units, error: unitsError }] = await Promise.all([
     admin
       .from('storage_rentals')
       .select('id,starts_on,ends_on,months,monthly_rate,status,tenant_id,owner_id,storage_units(label)')
@@ -130,6 +131,7 @@ export async function myStorageForResident(admin: SupabaseClient, communityId: s
       .eq('community_id', communityId)
       .eq('owner_id', userId),
   ]);
+  if (rentalsError || unitsError) return { error: 'No pude consultar tus bodegas. No significa que no tengas.' };
   const label = (row: Row) => (row.storage_units as { label?: string } | null)?.label || 'Bodega';
   return {
     arriendos: ((rentals || []) as Row[]).filter(row => row.tenant_id === userId).map(row => ({

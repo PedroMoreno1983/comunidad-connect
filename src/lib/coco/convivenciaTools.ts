@@ -50,19 +50,21 @@ export async function listCommunityInitiatives(admin: SupabaseClient, actor: Con
         let query = admin.from(table).select(`id, ${title}, governance_status, ${owner}, coordinator_id, created_at`)
             .eq('community_id', actor.communityId).order('created_at', { ascending: false }).limit(15);
         if (!isAdmin) query = query.or(`governance_status.eq.approved,${owner}.eq.${actor.id}`);
-        const { data } = await query;
+        const { data, error } = await query;
+        if (error) return null;
         return ((data ?? []) as Row[]).map(row => ({
             tipo: type, initiative_id: row.id, titulo: row[title], estado: row.governance_status,
             es_mia: row[owner] === actor.id, coordino: row.coordinator_id === actor.id,
         }));
     }));
-    const { data: requests } = await admin.from('community_participation_requests')
+    const { data: requests, error: requestsError } = await admin.from('community_participation_requests')
         .select('id, initiative_type, initiative_id, requester_id, message, status')
         .eq('community_id', actor.communityId).eq('status', 'pending')
         .or(isAdmin ? `community_id.eq.${actor.communityId}` : `coordinator_id.eq.${actor.id}`)
         .limit(20);
+    if (requestsError || results.some(rows => rows === null)) return { error: 'No pude cargar todas las iniciativas. No significa que no haya.' };
     return {
-        iniciativas: results.flat(),
+        iniciativas: results.flatMap(rows => rows ?? []),
         solicitudes_por_resolver: ((requests ?? []) as Row[]).map(r => ({ request_id: r.id, tipo: r.initiative_type, initiative_id: r.initiative_id, mensaje: r.message })),
     };
 }

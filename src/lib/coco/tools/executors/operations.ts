@@ -4,7 +4,9 @@ import 'server-only';
  * Ejecutores de herramientas de CoCo: operations. Movidos tal cual desde el switch
  * de executeTool (21-11-2026). Devuelven NOT_HANDLED si la herramienta no es de este dominio.
  */
-import { createVisitInvitation, listActiveVisitors, markPackagePickedUp, registerVisitorExit } from '../../accessTools';
+import { createVisitInvitation, listMyInvitations, listActiveVisitors, markPackagePickedUp, registerVisitorExit } from '../../accessTools';
+import { partialListNote } from '../../listNotes';
+import { waterConsumptionForUnit } from '../../waterConsumption';
 import { listOpenCases, updateCaseStatusForStaff } from '../../adminReviewTools';
 import { maybeCreateCoCoCase } from '../../caseService';
 import { assignResidentUnitForAdmin, decidePendingResidentForAdmin, listPendingResidentsForAdmin } from '../../residentAdminTools';
@@ -13,6 +15,11 @@ import { deleteMyShoppingList, registerMyVehicle, updateMyName } from '../../res
 import { applyResidentImport, previewResidentImport } from '../../residentImportTools';
 import { supabaseAdmin } from '@/lib/supabase/supabaseAdmin';
 import { NOT_HANDLED, UserContext, forbidden, isAdmin, isStaff, isUuid, scopedCommunity, scopedUnit } from '../shared';
+
+/** Casos propios de un residente: los que registró y los de su unidad. */
+function ownCasesFilter(userId: string | undefined, unitId: string | null | undefined): string | null {
+    return [isUuid(userId) ? `user_id.eq.${userId}` : '', isUuid(unitId ?? undefined) ? `unit_id.eq.${unitId}` : ''].filter(Boolean).join(',') || null;
+}
 
 export async function executeOperationsTool(name: string, input: Record<string, string>, userCtx: UserContext): Promise<unknown> {
         switch (name) {
@@ -37,22 +44,7 @@ export async function executeOperationsTool(name: string, input: Record<string, 
             case 'get_water_consumption': {
                 const unitId = await scopedUnit(userCtx, input.unit_id);
                 if (!unitId) return forbidden('No pude determinar tu unidad.');
-                const month = input.month || new Date().toISOString().slice(0, 7);
-                if (!/^\d{4}-\d{2}$/.test(month)) return { error: 'El periodo debe usar el formato YYYY-MM.' };
-                const [year, monthNumber] = month.split('-').map(Number);
-                const monthName = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'][monthNumber - 1];
-                if (!monthName) return { error: 'El periodo indicado no es valido.' };
-                const { data, error } = await supabaseAdmin
-                    .from('water_readings')
-                    .select('reading_value,reading_date,month,year')
-                    .eq('unit_id', unitId)
-                    .eq('community_id', userCtx.community_id)
-                    .eq('year', year)
-                    .eq('month', monthName)
-                    .order('reading_date', { ascending: false })
-                    .limit(3);
-                if (error) return { error: 'No se pudo consultar el consumo de agua.' };
-                return data ?? { error: 'Sin datos de consumo para ese período' };
+                return waterConsumptionForUnit(supabaseAdmin, unitId, userCtx.community_id, input.month);
             }
 
             // ── RECLAMOS ────────────────────────────────────────────────────
@@ -64,6 +56,8 @@ export async function executeOperationsTool(name: string, input: Record<string, 
                 const result = await maybeCreateCoCoCase(
                     input.description,
                     {
+                        // Sin el autor, el caso no aparecía en sus casos ni le llegaban los avisos.
+                        userId: userCtx.user_id,
                         unitId,
                         communityId,
                         role: userCtx.role || 'resident',
@@ -92,9 +86,9 @@ export async function executeOperationsTool(name: string, input: Record<string, 
                     .eq('id', input.claim_id)
                     .eq('community_id', communityId);
                 if (!isStaff(userCtx)) {
-                    const residentUnitId = await scopedUnit(userCtx);
-                    if (!residentUnitId) return forbidden('No pude determinar tu unidad.');
-                    query.eq('unit_id', residentUnitId);
+                    const mine = ownCasesFilter(userCtx.user_id, await scopedUnit(userCtx));
+                    if (!mine) return forbidden('No pude determinar tu unidad.');
+                    query.or(mine);
                 }
                 const { data, error } = await query.maybeSingle();
                 if (error) return { error: 'No se pudo consultar el reclamo.' };
@@ -102,19 +96,27 @@ export async function executeOperationsTool(name: string, input: Record<string, 
             }
 
             case 'list_my_claims': {
+                const communityId = scopedCommunity(userCtx);
+                if (!communityId) return forbidden('No pude determinar la comunidad.');
                 const unitId = await scopedUnit(userCtx, input.unit_id);
-                if (!unitId) return forbidden('No pude determinar la unidad.');
-                const query = supabaseAdmin
+                // El personal pregunta por una unidad; el residente, por lo suyo: lo que
+                // registró él y lo de su unidad, igual que en la pantalla de casos.
+                const scope = isStaff(userCtx) ? (unitId ? `unit_id.eq.${unitId}` : null) : ownCasesFilter(userCtx.user_id, unitId);
+                if (!scope) return forbidden('No pude determinar la unidad. Los casos de toda la comunidad se ven con list_open_cases.');
+                const { data, count, error } = await supabaseAdmin
                     .from('coco_cases')
-                    .select('id, category, description, status, urgency, created_at')
-                    .eq('unit_id', unitId)
-                    .neq('status', 'closed')
+                    .select('id, category, description, status, urgency, created_at', { count: 'exact' })
+                    .eq('community_id', communityId)
+                    .or(scope)
                     .order('created_at', { ascending: false })
-                    .limit(10);
-                if (userCtx.community_id) query.eq('community_id', userCtx.community_id);
-                const { data, error } = await query;
+                    .limit(20);
                 if (error) return { error: 'No se pudieron consultar los reclamos.' };
-                return data ?? [];
+                const claims = data ?? [];
+                return {
+                    total: count ?? claims.length,
+                    claims,
+                    note: partialListNote(claims.length, count) ?? (claims.length ? 'Incluye los resueltos y cerrados; dilo según su status.' : 'No hay reclamos registrados.'),
+                };
             }
 
             case 'update_my_name':
@@ -127,6 +129,8 @@ export async function executeOperationsTool(name: string, input: Record<string, 
 
             // ── CONSERJERÍA ──────────────────────────────────────────────────
             case 'register_visitor': {
+                // La bitácora es de quien entra ahora: un residente que avisa una visita usa el pase QR.
+                if (!isStaff(userCtx)) return forbidden('Conserjería registra el ingreso cuando la visita llega. Para dejarla autorizada, crea un pase con create_visit_invitation.');
                 const communityId = scopedCommunity(userCtx, input.community_id);
                 if (!communityId) return forbidden('No pude determinar la comunidad.');
                 const unitId = await scopedUnit(userCtx, input.host_unit_id);
@@ -138,15 +142,13 @@ export async function executeOperationsTool(name: string, input: Record<string, 
                         community_id: communityId,
                         visitor_name: input.visitor_name,
                         unit_id: unitId,
-                        purpose: input.expected_at
-                            ? `Visita esperada a las ${input.expected_at}`
-                            : 'Visita registrada desde CoCo',
+                        purpose: 'Visita registrada desde CoCo',
                         registered_by: userCtx.user_id,
                     })
                     .select('id')
                     .single();
                 if (error) return { error: 'No se pudo registrar la visita.' };
-                return { success: true, visitor_id: data.id, message: `Visita de ${input.visitor_name} registrada.` };
+                return { success: true, visitor_id: data.id, message: `Ingreso de ${input.visitor_name} registrado con la hora actual.` };
             }
 
             case 'register_package': {
@@ -202,6 +204,12 @@ export async function executeOperationsTool(name: string, input: Record<string, 
                 const unitId = await scopedUnit(userCtx);
                 if (!communityId || !userCtx.user_id || !unitId) return forbidden('No pude determinar tu unidad.');
                 return createVisitInvitation(supabaseAdmin, { id: userCtx.user_id, communityId, unitId }, input as Record<string, unknown>);
+            }
+
+            case 'list_my_invitations': {
+                const communityId = scopedCommunity(userCtx);
+                if (!communityId || !userCtx.user_id) return forbidden('No pude identificarte en una comunidad.');
+                return listMyInvitations(supabaseAdmin, { id: userCtx.user_id, communityId });
             }
 
             case 'list_my_boats':
