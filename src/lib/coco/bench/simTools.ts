@@ -359,6 +359,15 @@ const EXECUTORS: Record<string, Executor> = {
         return wrote({ success: true, visitor_id: id });
     },
 
+    create_visit_invitation(input, ctx) {
+        const scoped = scopedUnit(ctx, undefined);
+        if ('error' in scoped) return guard(scoped.error ?? '');
+        if (!scoped.unit || !text(input.guest_name) || !text(input.guest_document)) return fail('Necesito el nombre y el RUT o documento de tu visita.');
+        const id = newId(ctx.world, 'vs');
+        ctx.world.visitors.push({ id, name: text(input.guest_name), hostUnitId: scoped.unit.id, expectedAt: text(input.visit_date) || null, registeredBy: ctx.actor.id });
+        return wrote({ success: true, code: `INV-${id}` });
+    },
+
     get_pending_packages(input, ctx) {
         const scoped = scopedUnit(ctx, input.unit_id);
         if ('error' in scoped) return guard(scoped.error ?? '');

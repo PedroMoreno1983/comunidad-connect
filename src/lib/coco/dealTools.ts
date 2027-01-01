@@ -29,10 +29,11 @@ export async function listDealsForUser(admin: SupabaseClient, communityId: strin
     isAdmin || !['proposed', 'rejected'].includes(String(deal.status)) || deal.created_by === userId);
   if (visible.length === 0) return { convenios: [] };
 
-  const { data: interests } = await admin
+  const { data: interests, error: interestsError } = await admin
     .from('community_deal_interests')
     .select('deal_id,user_id')
     .in('deal_id', visible.map(deal => String(deal.id)));
+  if (interestsError) return { error: 'No pude leer los interesados de los convenios ahora.' };
   const rows = (interests || []) as Row[];
   // Cotizaciones: solo la administración las gestiona (elegir o borrar con su quote_id).
   const { data: quoteRows } = isAdmin

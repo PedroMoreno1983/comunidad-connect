@@ -18,7 +18,7 @@ import { getProactiveContext } from './proactive';
 import { COCO_LEGAL_KNOWLEDGE } from './legal-knowledge';
 import { buildPlatformContext, guideDestination, type PlatformGuideResult } from './platformMap';
 import type { ConversationMessage, SessionData } from './session-store';
-import { debtReadTool, isLightTurn, LIGHT_COCO_MODEL } from '@/lib/coco/lightTurn';
+import { debtReadTool, ownStatusReadTool, isLightTurn, LIGHT_COCO_MODEL } from '@/lib/coco/lightTurn';
 import { loadTools, withKnownReferences } from '@/lib/coco/toolLoading';
 import { enforceAiBudget, isAiBudgetExceededError, estimateAiCostCents, estimateTokensFromMessages, estimateTokensFromText, recordAiUsage } from '@/lib/ai/budget';
 import { anthropicModelFor } from '@/lib/ai/modelRouter';
@@ -476,7 +476,10 @@ function requiredMutationTool(message: string, role?: string) {
     if (/\b(visita|visitante)\b/.test(text) && /\b(salida|sali[oó]|se fue|pase|c[oó]digo|qr)/.test(text)) return undefined;
     if (/\b(paquete|encomienda)\b/.test(text) && /\b(retir|entreg|se llev)/.test(text)) return undefined;
     if (/\bmuro\b/.test(text) && /\bcoment/.test(text)) return undefined;
-    if (/\b(registra|registrar|anota|anotar)\b.*\b(visita|visitante)\b|\bva a llegar\b/.test(text)) return 'register_visitor';
+    // El personal anota a quien entra ahora; el residente deja autorizada a su visita con un pase.
+    const registersVisit = /\b(registra|registrar|anota|anotar)\b.*\b(visita|visitante)\b/.test(text);
+    if (role === 'resident' && (registersVisit || /\bva a (llegar|venir)\b.*\bvisita\b/.test(text))) return 'create_visit_invitation';
+    if (registersVisit) return 'register_visitor';
     if ((role === 'admin' || role === 'concierge') && /\b(registra|registrar|recib[ií]|lleg[oó])\b.*\b(paquete|encomienda)\b/.test(text)) return 'register_package';
     if ((role === 'admin' || role === 'concierge') && /\b(env[ií]a|mandar|manda)\b.*\bwhatsapp\b/.test(text)) return 'send_whatsapp_notification';
     if (role === 'admin' && /\b(publica|publicar|env[ií]a|mandar|manda)\b.*\b(circular|comunicado oficial)\b/.test(text)) return 'create_circular';
@@ -622,7 +625,7 @@ export async function askCoCo(
         && !(neighborMode && NEIGHBOR_MODE_BLOCKED_TOOLS.has(name))
         && !blockedByModules.has(name);
     const agendaQuery = reservation === 'agenda' && !requiredMutation && offeredTool('list_community_agenda');
-    const debtRead = isResuming || requiredMutation ? undefined : debtReadTool(message, userCtx);
+    const debtRead = isResuming || requiredMutation ? undefined : debtReadTool(message, userCtx) ?? ownStatusReadTool(message, userCtx);
     const requiredTool = agendaQuery ? 'list_community_agenda'
         : requiredMutation && offeredTool(requiredMutation) ? requiredMutation
         : debtRead && offeredTool(debtRead) ? debtRead : undefined;

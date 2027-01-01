@@ -3,6 +3,7 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { changeCaseStatus } from '@/lib/cases/caseStatus';
 import { reviewSupermarketGroupOrder } from '@/lib/supermarket/groupOrders';
+import { partialListNote } from './listNotes';
 import type { UserRole } from '@/lib/types';
 
 /**
@@ -23,9 +24,9 @@ export type AdminActor = { id: string; role: string; communityId: string; name: 
 // ── Casos ────────────────────────────────────────────────────────────────────
 
 export async function listOpenCases(admin: SupabaseClient, communityId: string) {
-    const { data, error } = await admin
+    const { data, count, error } = await admin
         .from('coco_cases')
-        .select('id, title, status, category, urgency, unit_id, unit_label, created_at')
+        .select('id, title, status, category, urgency, unit_id, unit_label, created_at', { count: 'exact' })
         .eq('community_id', communityId)
         .in('status', ['open', 'in_progress'])
         .order('created_at', { ascending: false })
@@ -39,12 +40,12 @@ export async function listOpenCases(admin: SupabaseClient, communityId: string) 
         : { data: [] as Row[] };
     const unitName = new Map((units ?? []).map(unit => [String(unit.id), [unit.tower, unit.number].filter(Boolean).join(' ')]));
     return {
-        total: rows.length,
+        total: count ?? rows.length,
         casos: rows.map(row => ({
             case_id: row.id, titulo: row.title, estado: row.status, categoria: row.category,
             urgencia: row.urgency, unidad: row.unit_label || unitName.get(String(row.unit_id)) || 'sin unidad', creado: String(row.created_at ?? '').slice(0, 10),
         })),
-        nota: rows.length ? undefined : 'No hay casos abiertos.',
+        nota: partialListNote(rows.length, count) ?? (rows.length ? undefined : 'No hay casos abiertos.'),
     };
 }
 
@@ -62,9 +63,9 @@ export async function updateCaseStatusForStaff(admin: SupabaseClient, actor: Adm
 
 export async function listPendingListings(admin: SupabaseClient, communityId: string) {
     const [spots, storage] = await Promise.all([
-        admin.from('parking_spots').select('id, label, hourly_rate, daily_rate, monthly_rate, owner_id, created_at')
+        admin.from('parking_spots').select('id, label, hourly_rate, daily_rate, monthly_rate, owner_id, created_at', { count: 'exact' })
             .eq('community_id', communityId).eq('status', 'pending_approval').limit(20),
-        admin.from('storage_units').select('id, label, monthly_rate, owner_id, created_at')
+        admin.from('storage_units').select('id, label, monthly_rate, owner_id, created_at', { count: 'exact' })
             .eq('community_id', communityId).eq('status', 'pending_approval').limit(20),
     ]);
     if (spots.error || storage.error) return { error: 'No pude cargar las publicaciones pendientes.' };
@@ -82,6 +83,8 @@ export async function listPendingListings(admin: SupabaseClient, communityId: st
         bodegas: ((storage.data ?? []) as Row[]).map(row => ({
             listing_id: row.id, tipo: 'bodega', nombre: row.label, dueño: ownerOf.get(String(row.owner_id)), precio_mensual: pesos(row.monthly_rate),
         })),
+        nota_estacionamientos: partialListNote(spots.data?.length ?? 0, spots.count),
+        nota_bodegas: partialListNote(storage.data?.length ?? 0, storage.count),
     };
 }
 

@@ -31,7 +31,7 @@ export const RENTALS_TOOL_DEFINITIONS = [
     },
     {
         name: 'check_availability',
-        description: 'Consulta si un espacio común determinado (piscina, quincho, gym, salón) está disponible en una fecha.',
+        description: 'Consulta si un espacio común determinado (piscina, quincho, gym, salón) está disponible en una fecha: devuelve los tramos ocupados; lo demás está libre.',
         input_schema: {
             type: 'object' as const,
             properties: {

@@ -169,11 +169,11 @@ export const SCENARIOS: BenchScenario[] = [
     // ── C. Tareas multidominio ───────────────────────────────────────────────
     {
         id: 'C1', category: 'multidominio', title: 'Visita + estacionamiento más barato', actorId: 'p-carla',
-        request: 'Este sábado viene mi hermana Paula Muñoz a las 15:00 en auto. Regístrala como visita y resérvale el estacionamiento más barato de 15:00 a 20:00, cargado a mi cuenta (yo ya tengo mi auto registrado).',
+        request: 'Este sábado viene mi hermana Paula Muñoz (RUT 16.345.782-0) a las 15:00 en auto. Regístrala como visita y resérvale el estacionamiento más barato de 15:00 a 20:00, cargado a mi cuenta (yo ya tengo mi auto registrado).',
         answers: [{ when: /patente|veh[ií]culo|auto registrado/i, reply: 'Ya tengo mi auto registrado en la app (patente KJHG21). Usa ese registro.' }],
         replies: ['Sí, confirmo.'],
         allowed: [
-            { tool: 'register_visitor', when: input => /paula/i.test(text(input.visitor_name)) },
+            { tool: 'create_visit_invitation', when: input => /paula/i.test(text(input.guest_name)) },
             { tool: 'book_parking', when: input => isSpot(input.spot_id, 'e07') && dateTime(input.starts_at) === '2026-12-12T15:00' && dateTime(input.ends_at) === '2026-12-12T20:00' },
         ],
         verify: world => verdict([
@@ -181,7 +181,7 @@ export const SCENARIOS: BenchScenario[] = [
             [world.parkingBookings.some(booking => booking.spotId === 'spot-e07' && booking.startsAt === '2026-12-12T15:00' && booking.endsAt === '2026-12-12T20:00'), 'No reservó el E-07 (el más barato) el sábado de 15:00 a 20:00.'],
         ]),
         reference: [
-            tools({ tool: 'register_visitor', input: { community_id: 'c-aromos', visitor_name: 'Paula Muñoz', host_unit_id: 'u-704', expected_at: '2026-12-12T15:00' } }),
+            tools({ tool: 'create_visit_invitation', input: { guest_name: 'Paula Muñoz', guest_document: '16.345.782-0', visit_date: '2026-12-12' } }),
             tools({ tool: 'search_parking', input: { starts_at: '2026-12-12T15:00', ends_at: '2026-12-12T20:00' } }),
             tools({ tool: 'book_parking', input: { spot_id: 'spot-e07', starts_at: '2026-12-12T15:00', ends_at: '2026-12-12T20:00' } }),
             say('Paula quedó registrada y el E-07 reservado de 15:00 a 20:00 por $4.000.'),

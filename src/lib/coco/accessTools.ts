@@ -3,6 +3,7 @@ import 'server-only';
 import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { addDaysISO, chileTodayISO } from '@/lib/agent-center/chileDate';
+import { partialListNote } from './listNotes';
 
 /**
  * Portería y muro: pase QR para una visita (residente), salida de visitas y
@@ -75,21 +76,47 @@ export async function createVisitInvitation(
     };
 }
 
+/** Los pases del propio residente, para "¿qué pases tengo?" o "¿Ana ya usó el suyo?". */
+export async function listMyInvitations(admin: SupabaseClient, actor: { id: string; communityId: string }, now = new Date()) {
+    const { data, count, error } = await admin.from('qr_invitations')
+        .select('guest_name, qr_code, valid_from, valid_to, status, used_at', { count: 'exact' })
+        .eq('community_id', actor.communityId).eq('resident_id', actor.id)
+        .order('created_at', { ascending: false }).limit(20);
+    if (error) return { error: 'No pude cargar tus pases.' };
+    const rows = (data ?? []) as Row[];
+    const stateOf = (row: Row) => {
+        if (row.status === 'used') return 'usado';
+        if (row.status === 'cancelled') return 'cancelado';
+        if (row.status === 'expired' || new Date(String(row.valid_to)) < now) return 'vencido';
+        return new Date(String(row.valid_from)) > now ? 'vigente desde su fecha' : 'vigente';
+    };
+    return {
+        total: count ?? rows.length,
+        pases: rows.map(row => ({
+            visita: row.guest_name, codigo: row.qr_code, estado: stateOf(row),
+            desde: chileDateTime(row.valid_from), hasta: chileDateTime(row.valid_to),
+            usado: row.used_at ? chileDateTime(row.used_at) : undefined,
+        })),
+        nota: partialListNote(rows.length, count) ?? (rows.length ? undefined : 'No has creado pases de visita.'),
+    };
+}
+
 // ── Visitas y encomiendas ────────────────────────────────────────────────────
 
 export async function listActiveVisitors(admin: SupabaseClient, communityId: string) {
-    const { data, error } = await admin.from('visitor_logs')
-        .select('id, visitor_name, entry_time, units:unit_id(number)')
+    const { data, count, error } = await admin.from('visitor_logs')
+        .select('id, visitor_name, entry_time, units:unit_id(number)', { count: 'exact' })
         .eq('community_id', communityId).is('exit_time', null)
         .order('entry_time', { ascending: false }).limit(30);
     if (error) return { error: 'No pude cargar las visitas.' };
     const rows = (data ?? []) as unknown as Row[];
     return {
+        total: count ?? rows.length,
         visitas: rows.map(row => ({
             visitor_id: row.id, nombre: row.visitor_name, ingreso: chileDateTime(row.entry_time),
             unidad: (row.units as { number?: string } | null)?.number ?? null,
         })),
-        nota: rows.length ? 'Son las visitas sin salida registrada, de la más reciente a la más antigua.' : 'No hay visitas sin salida registrada.',
+        nota: partialListNote(rows.length, count) ?? (rows.length ? 'Son las visitas sin salida registrada, de la más reciente a la más antigua.' : 'No hay visitas sin salida registrada.'),
     };
 }
 

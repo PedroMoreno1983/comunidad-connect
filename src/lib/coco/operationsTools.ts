@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { partialListNote } from './listNotes';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { changeServiceRequestStatus } from '@/lib/services/requestStatus';
 import { registerIncident } from '@/lib/concierge/incidents';
@@ -23,13 +24,13 @@ export async function listServiceRequests(admin: SupabaseClient, actor: OpsActor
     const staff = actor.role === 'admin' || actor.role === 'concierge';
     let query = admin
         .from('service_requests')
-        .select('id, provider_id, user_id, preferred_date, preferred_time, description, status, created_at')
+        .select('id, provider_id, user_id, preferred_date, preferred_time, description, status, created_at', { count: 'exact' })
         .eq('community_id', actor.communityId)
         .in('status', ['pending', 'accepted', 'awaiting_confirmation'])
         .order('created_at', { ascending: false })
         .limit(20);
     if (!staff) query = query.eq('user_id', actor.id);
-    const { data, error } = await query;
+    const { data, count, error } = await query;
     if (error) return { error: 'No pude cargar las solicitudes de servicio.' };
     const rows = (data ?? []) as Row[];
     const providerIds = [...new Set(rows.map(row => row.provider_id).filter(Boolean).map(String))];
@@ -45,7 +46,7 @@ export async function listServiceRequests(admin: SupabaseClient, actor: OpsActor
             estado: row.status,
             fecha: row.preferred_date, hora: row.preferred_time,
         })),
-        nota: rows.length ? undefined : 'No hay solicitudes de servicio abiertas.',
+        nota: partialListNote(rows.length, count) ?? (rows.length ? undefined : 'No hay solicitudes de servicio abiertas.'),
     };
 }
 
