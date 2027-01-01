@@ -49,7 +49,17 @@ expect(
 expect('Marketplace return requires persisted completed status', marketplacePage.includes("item.paymentStatus === 'completed'") && !marketplacePage.includes("searchParams.get('status')"));
 expect('Residents cannot update their own expense status through RLS', migration.includes('DROP POLICY IF EXISTS "expenses_update_own"'));
 expect('CoCo requires a decision for every mutating action', agent.includes('providedResolutionIds.length !== expectedResolutionIds.size') && agent.includes("resolution !== 'approved'"));
-expect('CoCo unit scope is checked against the authenticated community', tools.includes(".eq('community_id', userCtx.community_id)"));
+// La regla vive en scopedUnit(): la comunidad sale del perfil y toda búsqueda de unidad filtra por ella.
+const toolsShared = read('src/lib/coco/tools/shared.ts');
+const scopedUnit = toolsShared.slice(toolsShared.indexOf('export async function scopedUnit('), toolsShared.indexOf('export function scopedCommunity('));
+const unitLookups = scopedUnit.split(".from('units')").slice(1);
+expect(
+  'CoCo unit scope is checked against the authenticated community',
+  scopedUnit.includes('const communityId = scopedCommunity(userCtx);')
+    && unitLookups.length > 0
+    && unitLookups.every(lookup => lookup.includes(".eq('community_id', communityId)"))
+    && /export function scopedCommunity\([^)]*\) \{[^}]*isUuid\(userCtx\.community_id\) \? userCtx\.community_id : undefined/.test(toolsShared)
+);
 // Desde 74ef4b9 las herramientas leen los saldos por collectionService.ts: la regla se revisa donde vive.
 expect(
   'CoCo uses the live expenses table',
