@@ -126,6 +126,19 @@ export interface CoCoApiResponse {
     outcomeId?: string;
 }
 
+/** Una línea de /api/coco cuando el chat pide ver la respuesta mientras se escribe. */
+export type CoCoStreamEvent =
+    | { type: 'text'; delta: string }
+    /** CoCo fue a consultar algo: el texto parcial se descarta, salvo `keep` (lo ya hecho). */
+    | { type: 'status'; label: string; keep?: string }
+    /** La respuesta definitiva, con el código que habría tenido sin transmisión. */
+    | { type: 'done'; status: number; body: CoCoApiResponse };
+
+export interface CoCoLiveReply {
+    text: string;
+    status: string;
+}
+
 export interface CoCoAllowance {
     dailyLeftPct: number;
     weeklyLeftPct: number;

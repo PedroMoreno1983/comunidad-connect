@@ -18,9 +18,11 @@ import { useRouter } from "next/navigation";
 import { COCO_NAV_MAP, getCoCoNavigationForRole } from "@/lib/coco/navigation";
 import { CoCoComposeField } from "@/components/CoCo/CoCoComposeField";
 import { CoCoFeedback } from "@/components/CoCo/CoCoFeedback";
+import { CoCoLiveBubble } from "@/components/CoCo/CoCoLiveBubble";
+import { STREAM_CONTENT_TYPE, readCoCoReply } from "@/lib/coco/liveReply";
 import { CoCoMarkdownLink } from "@/components/CoCo/CoCoMarkdownLink";
 import { CoCoThreadSidebar } from "@/components/CoCo/CoCoThreadSidebar";
-import type { CoCoAllowance, CoCoApiResponse, CoCoChatMessage, CoCoPendingAction, CoCoThread, CocoConsentState, PrivacyConsentsResponse, WhatsAppStartStatus } from "@/lib/types";
+import type { CoCoAllowance, CoCoApiResponse, CoCoChatMessage, CoCoLiveReply, CoCoPendingAction, CoCoThread, CocoConsentState, PrivacyConsentsResponse, WhatsAppStartStatus } from "@/lib/types";
 import { CommunityDocumentsService } from "@/lib/api";
 import { COCO_PRIVACY_NOTICE, PRIVACY_POLICY_VERSION } from "@/lib/privacy";
 import { CHAT_FILE_ACCEPT, MAX_CHAT_ATTACHMENTS, MAX_CHAT_DOCUMENT_BYTES, MAX_CHAT_IMAGE_BYTES, addChatAttachments, attachmentSummary, formatBytes, imageDataUrlBudget, type ChatAttachmentDraft, type CoCoDocumentRead } from "@/lib/coco/chatAttachmentRules";
@@ -97,6 +99,7 @@ export default function CoCoChatPage() {
     useEffect(() => cancelPendingNavigation, []);
     const [input, setInput] = useState("");
     const [loading, setLoading] = useState(false);
+    const [live, setLive] = useState<CoCoLiveReply | null>(null);
     const { motion, noteTyping } = useCoCoMotion(loading);
     const [historyLoading, setHistoryLoading] = useState(true);
     // Adjuntos del próximo mensaje: hasta MAX_CHAT_ATTACHMENTS, imágenes y documentos mezclados.
@@ -267,14 +270,14 @@ export default function CoCoChatPage() {
     };
 
     const postToCoCo = async (body: Record<string, unknown>): Promise<CoCoApiResponse> => {
-        const res = await fetch(getApiUrl("/api/coco"), {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ currentPage: "/chat", threadId: activeThreadId, ...body }),
-        });
-        const data = await res.json().catch(() => ({})) as CoCoApiResponse;
-        if (!res.ok) throw new Error(data.reply || `HTTP ${res.status}`);
-        return data;
+        try {
+            const res = await fetch(getApiUrl("/api/coco"), {
+                method: "POST",
+                headers: { "Content-Type": "application/json", Accept: `${STREAM_CONTENT_TYPE}, application/json` },
+                body: JSON.stringify({ currentPage: "/chat", threadId: activeThreadId, ...body }),
+            });
+            return await readCoCoReply(res, setLive);
+        } finally { setLive(null); }
     };
 
     // La barra lateral se relee tras cada envío, también si falló: el servidor
@@ -752,11 +755,9 @@ export default function CoCoChatPage() {
                                 <div className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 ${surface}`}>
                                     <CoCoMark motion="thinking" className="h-5 w-5 text-[var(--cc-copper-text)]" />
                                 </div>
-                                <div className={`rounded-2xl px-5 py-4 flex gap-1.5 items-center ${surface}`}>
-                                    {[0, 150, 300].map(d => (
-                                        <span key={d} className="w-2 h-2 bg-[var(--cc-copper)] rounded-full animate-bounce" style={{ animationDelay: `${d}ms` }} />
-                                    ))}
-                                </div>
+                                <CoCoLiveBubble live={live} className={`rounded-2xl px-5 py-4 text-sm leading-relaxed ${surface}`}>
+                                    {live?.text ? <CoCoMarkdown text={live.text} /> : null}
+                                </CoCoLiveBubble>
                             </div>
                         )}
                         <div ref={bottomRef} />

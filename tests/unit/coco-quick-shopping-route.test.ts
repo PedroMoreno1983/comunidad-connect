@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { NextRequest } from 'next/server';
+import { NextRequest, after } from 'next/server';
 import type { SessionData } from '@/lib/coco/session-store';
-import type { SupermarketBasketCandidate } from '@/lib/types';
+import type { CoCoStreamEvent, SupermarketBasketCandidate } from '@/lib/types';
 
 const state = vi.hoisted(() => ({
     session: null as SessionData | null,
@@ -14,6 +14,7 @@ const state = vi.hoisted(() => ({
     eq: vi.fn(),
 }));
 
+vi.mock('next/server', async importOriginal => ({ ...await importOriginal<typeof import('next/server')>(), after: vi.fn() }));
 vi.mock('@/lib/coco/session-store', () => ({
     getSession: vi.fn(async () => state.session),
     saveDeliveredTurn: vi.fn(async (_key: string, session: SessionData) => { state.session = session; }),
@@ -74,6 +75,44 @@ beforeEach(() => {
     });
 });
 afterEach(() => { vi.unstubAllEnvs(); });
+
+describe('Respuesta mientras se escribe', () => {
+    const stream = (body: object) => POST(new NextRequest('http://localhost/api/coco', {
+        method: 'POST', headers: { Accept: 'application/x-ndjson, application/json' }, body: JSON.stringify(body),
+    }));
+    const read = async (response: Response) => (await response.text()).trim().split('\n').map(line => JSON.parse(line) as CoCoStreamEvent);
+
+    it('manda el texto parcial y cierra con la misma respuesta que sin transmisión', async () => {
+        state.askCoCo.mockImplementation(async (_message, _session, _user, options) => {
+            options.onLive?.({ type: 'text', delta: 'Respuesta ' });
+            return { reply: 'Respuesta del agente', updatedHistory: [] };
+        });
+        const response = await stream({ message: 'explícame cómo funciona la conserjería', currentPage: '/chat' });
+        expect(response.headers.get('content-type')).toContain('application/x-ndjson');
+        const events = await read(response);
+        const plain = await (await ask('explícame cómo funciona la conserjería')).json();
+        expect(events).toEqual([{ type: 'text', delta: 'Respuesta ' }, { type: 'done', status: 200, body: plain }]);
+        expect(after).toHaveBeenCalledTimes(1);
+    });
+
+    it('un rechazo conserva su código dentro del último evento', async () => {
+        state.profile = null;
+        const events = await read(await stream({ message: 'hola', currentPage: '/chat' }));
+        const plain = await ask('hola');
+        expect(events).toEqual([{ type: 'done', status: plain.status, body: await plain.json() }]);
+        expect(plain.status).toBeGreaterThanOrEqual(400);
+    });
+
+    it('si cierran el chat, el turno termina igual', async () => {
+        let finish: (value: object) => void = () => undefined;
+        state.askCoCo.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+        const response = await stream({ message: 'explícame cómo funciona la conserjería', currentPage: '/chat' });
+        await vi.waitFor(() => expect(state.askCoCo).toHaveBeenCalled());
+        await response.body!.cancel();
+        finish({ reply: 'Respuesta del agente', updatedHistory: [{ role: 'assistant', content: 'Respuesta del agente' }] });
+        await vi.waitFor(() => expect(state.session?.conversation.at(-1)?.content).toBe('Respuesta del agente'));
+    });
+});
 
 describe('Comparación rápida en el chat web', () => {
     it('cotiza el pedido en lenguaje natural con precios unitarios, totales, mínimos y faltantes', async () => {

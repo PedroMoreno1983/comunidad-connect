@@ -23,7 +23,7 @@ import { loadTools, withKnownReferences } from '@/lib/coco/toolLoading';
 import { enforceAiBudget, isAiBudgetExceededError, estimateAiCostCents, estimateTokensFromMessages, estimateTokensFromText, recordAiUsage } from '@/lib/ai/budget';
 import { anthropicModelFor } from '@/lib/ai/modelRouter';
 import { recordOperationEvent, sanitizeMetadata } from '@/lib/operations/audit';
-import type { CoCoPendingAction, CoCoResolutions } from '@/lib/types';
+import type { CoCoPendingAction, CoCoResolutions, CoCoStreamEvent } from '@/lib/types';
 import { getSupabaseAdmin } from '@/lib/supabase/supabaseAdmin';
 import { ATTACHMENT_TOOLS, discardChatAttachment } from './chatAttachments';
 import { NEIGHBOR_MODE_BLOCKED_TOOLS, NEIGHBOR_MODE_PROMPT } from '@/lib/neighborMode';
@@ -31,6 +31,7 @@ import { LAKE_SEASON_NOTICES, disabledModulesOf, extraModulesOf, toolsBlockedByM
 import { estimatePdfTokens } from './pdfTokens';
 import { conversationForModel, isStaleConversation, traceForStorage, trimOldTraces } from './turnMemory';
 import type { CocoTurnSignal } from './turnOutcomes';
+import { cleanReplyText, createReplyCleaner, toolProgressLabel } from './liveReply';
 import { personalPriceQuery, requestsReadOnly, reservationIntent } from './turnIntent';
 
 // Sin condominio solo hay datos propios y consultas públicas. No se heredan
@@ -90,9 +91,11 @@ const MAX_TOOL_ROUNDS = 8;
 export const SYNC_REPLY_MAX_TOOL_ROUNDS = 5;
 /** Con las rondas agotadas se responde con lo que ya se consultó, en vez de perderlo. */
 const WRAP_UP_NOTE = 'Ya usaste todas las consultas de este turno. Responde ahora en texto con lo que obtuviste: qué averiguaste, qué quedó sin hacer y cuál es el paso siguiente. No afirmes que hiciste algo sin un resultado exitoso.';
-/** Error que devuelve executeTool cuando la herramienta se cayó (no cuando rechazó el pedido). */
 /** Afirma que la acción se hizo. Sin tarjeta aprobada, eso es falso. */
 const CLAIMS_DONE = /\b(?:listo|hecho|qued[oó] |quedaron |ya est[aá] (?:registr|reserv|cread|public|guard|anot|envi|agend)|(?:registr|reserv|cre|publiqu|guard|envi|agend|anot)é(?![a-záéíóú]))/i;
+/** Dice que no se puede y por qué. Es una respuesta válida: no se cambia por el mensaje genérico. */
+const DECLINES = /\bno (?:te |se |lo |la )?(?:puedo|puede|pude|est[aá] (?:disponible|permitid|habilitad))/i;
+/** Error que devuelve executeTool cuando la herramienta se cayó (no cuando rechazó el pedido). */
 const TOOL_CRASHED = /^Error ejecutando herramienta /;
 
 export type CoCoImageMediaType = 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp';
@@ -518,6 +521,8 @@ export async function askCoCo(
         storedMessage?: string;
         /** Recibe lo que va pasando en el turno (herramientas, rechazos), para medir en qué quedó. */
         onSignal?: (signal: CocoTurnSignal) => void;
+        /** Si viene, el texto se entrega mientras el modelo lo escribe. Es provisorio: manda la respuesta final. */
+        onLive?: (event: Exclude<CoCoStreamEvent, { type: 'done' }>) => void;
     } = {}
 ): Promise<CoCoResponse> {
     const maxToolRounds = Math.max(1, Math.min(MAX_TOOL_ROUNDS, options.maxToolRounds ?? MAX_TOOL_ROUNDS));
@@ -829,13 +834,20 @@ export async function askCoCo(
     // El modelo respondió sin llamar la herramienta que el mensaje pedía: se insiste una sola vez.
     let toolNudge: 'no' | 'pending' | 'done' = 'no';
 
+    // Con una acción pedida, el texto se revisa antes de mostrarlo: podría decir "listo" sin haberla hecho.
+    const showLive = Boolean(options.onLive) && !(requiredTool && requiredTool === requiredMutation);
+    /** Lo aprobado ya se ejecutó: queda a la vista mientras CoCo sigue. */
+    const done = resumeSummary ? `${resumeSummary}\n\n` : '';
+    const showStatus = (label: string) => options.onLive?.({ type: 'status', label, ...(done ? { keep: done } : {}) });
+    if (done) options.onLive?.({ type: 'text', delta: done });
+
     /** Una llamada al modelo: presupuesto, proveedor y registro de consumo. */
     const askModel = async (): Promise<ModelRound> => {
         const forceText = lengthRetry || wrapUp === 'pending';
         lengthRetry = false;
         const askClaude = () => {
             const known = withKnownReferences(history, loaded.searchable);
-            return anthropic.messages.create({
+            const params = {
                 model: anthropicModel,
                 ...modelOptions,
                 system: systemBlocks,
@@ -843,7 +855,15 @@ export async function askCoCo(
                 messages: lightTurn || forceText ? known : withRoundCache(known),
                 tools: loaded.tools,
                 ...(forceText ? { tool_choice: { type: 'none' as const } } : {}),
-            });
+            };
+            if (!showLive) return anthropic.messages.create(params);
+            const clean = createReplyCleaner();
+            return anthropic.messages.stream(params)
+                .on('text', delta => {
+                    const fresh = clean(delta);
+                    if (fresh) options.onLive?.({ type: 'text', delta: fresh });
+                })
+                .finalMessage();
         };
         let provider = useOpenAi ? 'openai' : 'anthropic';
         let model = useOpenAi ? OPENAI_MODEL : anthropicModel;
@@ -991,6 +1011,7 @@ export async function askCoCo(
             history.push({ role: 'assistant', content: response.content });
 
             // Ninguna herramienta de esta tanda muta datos: se ejecutan de inmediato.
+            showStatus(toolProgressLabel(toolUses.map(toolUse => toolUse.name)));
             const toolResults = await Promise.all(
                 toolUses.map(async (tu) => {
                     if (!allowedInTurn(tu.name)) return {
@@ -1014,9 +1035,11 @@ export async function askCoCo(
             history.push({ role: 'user', content: toolResults });
         } else if (response.stop_reason === 'pause_turn') {
             // La búsqueda de herramientas quedó a medias del lado de Anthropic: se devuelve tal cual y sigue.
+            showStatus(toolProgressLabel([]));
             history.push({ role: 'assistant', content: response.content });
         } else if (requiredTool && !useOpenAi && rounds === 0 && toolNudge === 'no' && response.stop_reason === 'end_turn') {
             toolNudge = 'pending';
+            showStatus(toolProgressLabel([requiredTool]));
             history.push(
                 { role: 'assistant', content: response.content },
                 { role: 'user', content: `[Aviso del sistema, no lo escribió la persona] No llamaste a ${requiredTool}. Si tienes los datos, llámala ahora. Si falta uno obligatorio, haz solo esa pregunta.` },
@@ -1065,11 +1088,7 @@ export async function askCoCo(
         action = undefined;
     }
 
-    let reply = rawText
-        .replace(/NAVEGAR:\/[a-zA-Z0-9/_-]+/g, '')
-        .replace(/CMD:[A-Z_]+/g, '')
-        .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b/gi, 'identificador interno protegido')
-        .trim();
+    let reply = cleanReplyText(rawText).trim();
 
     if (response.stop_reason === 'max_tokens') {
         reply = reply
@@ -1083,8 +1102,8 @@ export async function askCoCo(
     }
 
     // Se pidió una acción y no hubo tarjeta: vale una pregunta por el dato que falta, o una
-    // respuesta apoyada en una consulta ("ese día no hay cupo"). Nunca decir que se hizo.
-    const honestAnswer = !useOpenAi && !CLAIMS_DONE.test(reply) && (reply.includes('?') || ranTools);
+    // respuesta apoyada en una consulta ("ese día no hay cupo") o un "no puedo" con su razón. Nunca decir que se hizo.
+    const honestAnswer = !useOpenAi && !CLAIMS_DONE.test(reply) && (reply.includes('?') || ranTools || DECLINES.test(reply));
     if (requiredTool && requiredTool === requiredMutation && !honestAnswer) {
         options.onSignal?.({ type: 'unfinished' });
         reply = 'No pude preparar la accion solicitada con datos verificables. No se realizaron cambios; intenta nuevamente.';

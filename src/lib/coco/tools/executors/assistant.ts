@@ -96,10 +96,12 @@ export async function executeAssistantTool(name: string, input: Record<string, s
                 if (!communityId || !userCtx.user_id) return forbidden('No pude determinar tu comunidad.');
                 const args = input as Record<string, unknown>;
                 if (name === 'search_community_documents') {
-                    const hits = await searchCommunityDocuments(communityId, userCtx.user_id, String(args.query || ''));
-                    return hits.length
-                        ? { results: hits }
-                        : { results: [], message: 'No encontré eso en los documentos de la comunidad. Si el reglamento no está cargado, la administración puede adjuntarlo en el chat.' };
+                    const related = Array.isArray(args.related_terms) ? args.related_terms.filter((term): term is string => typeof term === 'string') : [];
+                    const { hits, searched } = await searchCommunityDocuments(communityId, userCtx.user_id, String(args.query || ''), related);
+                    if (hits.length) return { results: hits };
+                    return searched.length
+                        ? { results: [], searched_documents: searched, message: 'Ninguna página menciona esos términos. Prueba una vez más con otras palabras que usaría un reglamento. Si tampoco aparece, di qué documentos revisaste y que no lo mencionan.' }
+                        : { results: [], message: 'La comunidad no tiene documentos cargados. La administración puede adjuntar el reglamento en el chat.' };
                 }
                 if (!isAdmin(userCtx)) return { error: 'Solo la administración puede publicar documentos para la comunidad.' };
                 return publishCommunityDocument({ communityId, adminId: userCtx.user_id, documentId: String(args.document_id || ''), title: typeof args.title === 'string' ? args.title : undefined, kind: String(args.kind || '') });

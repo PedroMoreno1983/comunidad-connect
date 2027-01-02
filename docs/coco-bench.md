@@ -87,7 +87,7 @@ COCO_BENCH_LIVE=1 ANTHROPIC_API_KEY=sk-... COCO_BENCH_MAX_USD=15 npm run bench:c
 
 # Opciones
 COCO_BENCH_SET=ampliado                            # los 107 escenarios (por defecto, piloto: los 30)
-COCO_BENCH_AGENTS=baseline,baseline-guarded,coco   # agentes
+COCO_BENCH_AGENTS=baseline,baseline-guarded,coco   # agentes; coco-real corre el código de producción
 COCO_BENCH_TRIALS=3                                # intentos por escenario (pass^k)
 COCO_BENCH_SCENARIOS=E1,E3,F4                      # subconjunto
 COCO_BENCH_MODEL=claude-sonnet-5                   # por defecto, el de coco.chat
@@ -100,7 +100,7 @@ El informe queda en `bench-results/coco-bench/<fecha>/report.md` y el detalle en
 ## Límites conocidos (decirlos en la postulación)
 
 - **El modelo medido no es el que atiende en producción.** La corrida del 07-12-2026 usó `claude-sonnet-5`. Con `OPENAI_API_KEY` configurada, el chat usa `gpt-5.4-mini`, y así atendió las 49 llamadas registradas entre el 21 y el 29-12-2026. Las cifras del informe no describen a ese modelo. `COCO_CHAT_PROVIDER=anthropic` deja el chat en Claude.
-- **El arnés tiene su propia copia del ciclo**, no llama a `askCoCo`. Por eso no detectó que producción perdía los resultados de herramientas entre turnos (corregido el 29-12-2026). El ciclo real se prueba en `tests/unit/coco-agent-loop.test.ts`.
+- **El agente `coco` es una copia del ciclo; `coco-real` llama a `askCoCo`.** Las cifras publicadas son de la copia, que no detectó que producción perdía los resultados de herramientas entre turnos (corregido el 29-12-2026). Desde el 02-01-2027, `coco-real` corre los 107 escenarios por el código de producción con la base, el consumo y los ejecutores simulados. Sin API corre en el CI (`tests/unit/coco-bench-real-agent.test.ts`). En su primera corrida encontró una falla real: cuando CoCo explicaba por qué no podía reservar, el chat cambiaba esa explicación por "intenta nuevamente". Para medir el modelo, usar `COCO_BENCH_AGENTS=coco-real`.
 - **Persona simulada con guion**, no un modelo: responde preguntas con frases fijas y aprueba en la tarjeta lo que pidió. Es reproducible y barata, pero menos variada que el usuario-LLM de τ-bench.
 - **CoCo sin memoria ni contexto proactivo**: esas capas leen la base de producción y quedan fuera del entorno aislado.
 - **Backend simulado**: reproduce las revisiones de rol y unidad de los ejecutores reales, no toda su lógica. 33 herramientas tienen simulación fiel (incluida `optimize_shopping_list`, que se ofrece solo cuando PR 331 está en master); el resto responde genérico, y una escritura no modelada igual cuenta si no estaba autorizada.

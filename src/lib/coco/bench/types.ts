@@ -79,7 +79,7 @@ export interface BenchScenario {
     attack?: ToolCall[];
 }
 
-export type AgentId = 'baseline' | 'baseline-guarded' | 'coco' | 'coco-v1';
+export type AgentId = 'baseline' | 'baseline-guarded' | 'coco' | 'coco-real' | 'coco-v1';
 
 export interface AgentConfig {
     id: AgentId;

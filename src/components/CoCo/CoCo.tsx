@@ -20,7 +20,9 @@ import { findScreen } from "@/lib/coco/platformMap";
 import { CoCoMarkdownLink } from "./CoCoMarkdownLink";
 import { LEGAL_DRAFT_MARKER, canDraftLegalDocuments } from "@/lib/coco/legalDraftMarker";
 import { CoCoFeedback } from "@/components/CoCo/CoCoFeedback";
-import type { BankTransactionInput, CoCoPendingAction, DepositSuggestion, ReconciliationData } from "@/lib/types";
+import { CoCoLiveBubble } from "@/components/CoCo/CoCoLiveBubble";
+import { STREAM_CONTENT_TYPE, readCoCoReply } from "@/lib/coco/liveReply";
+import type { BankTransactionInput, CoCoLiveReply, CoCoPendingAction, DepositSuggestion, ReconciliationData } from "@/lib/types";
 import { CommunityDocumentsService } from "@/lib/api";
 
 interface Message {
@@ -130,6 +132,7 @@ export default function CoCo() {
     const [statementPreview, setStatementPreview] = useState<BankTransactionInput[] | null>(null);
     const [depositSuggestions, setDepositSuggestions] = useState<DepositSuggestion[]>([]);
     const [loading, setLoading] = useState(false);
+    const [live, setLive] = useState<CoCoLiveReply | null>(null);
     const { motion, noteTyping } = useCoCoMotion(loading);
     
     const composeField=useRef<HTMLTextAreaElement>(null);
@@ -220,18 +223,14 @@ export default function CoCo() {
     };
 
     const postToCoCo = async (body: Record<string, unknown>) => {
-        const res = await fetch(getApiUrl("/api/coco"), {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ currentPage: pathname, ...body }),
-        });
-
-        if (!res.ok) {
-            const errorData = await res.json().catch(() => ({}));
-            throw new Error(errorData.reply || `HTTP ${res.status}`);
-        }
-
-        return res.json();
+        try {
+            const res = await fetch(getApiUrl("/api/coco"), {
+                method: "POST",
+                headers: { "Content-Type": "application/json", Accept: `${STREAM_CONTENT_TYPE}, application/json` },
+                body: JSON.stringify({ currentPage: pathname, ...body }),
+            });
+            return await readCoCoReply(res, setLive);
+        } finally { setLive(null); }
     };
 
     const appendAssistantReply = (d: {
@@ -581,9 +580,9 @@ export default function CoCo() {
                             {loading && (
                                 <div className="flex gap-2">
                                     <div className="w-7 h-7 rounded-lg bg-slate-900 flex items-center justify-center flex-shrink-0"><CoCoMark motion="thinking" className="h-4 w-4 text-white [--cc-coco-face:#25201c]" /></div>
-                                    <div className="bg-surface rounded-lg px-4 py-3 border border-subtle flex gap-1.5">
-                                        {[0, 150, 300].map(d => <span key={d} className="w-1.5 h-1.5 bg-brand-400 rounded-full animate-bounce" style={{ animationDelay: `${d}ms` }} />)}
-                                    </div>
+                                    <CoCoLiveBubble live={live} className="max-w-[80%] rounded-lg border border-subtle bg-surface px-3.5 py-2.5 text-sm leading-relaxed cc-text-primary shadow-sm">
+                                        {live?.text ? <CoCoMarkdown text={live.text} /> : null}
+                                    </CoCoLiveBubble>
                                 </div>
                             )}
                             <div ref={bottomRef} />
