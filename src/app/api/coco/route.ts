@@ -3,7 +3,7 @@
  * Reemplaza la implementación Gemini por Claude con tool use + sesiones persistentes.
  */
 
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { randomUUID } from 'node:crypto';
 import { pollProposal, pollHelp } from '@/lib/coco/pollProposal';
 import { askCoCo, CoCoPendingResolutionError, restorePendingActions, type CoCoImageAttachment, type CoCoImageMediaType, type CoCoTurnDocument } from '@/lib/coco/agent';
@@ -11,7 +11,8 @@ import { MAX_CHAT_ATTACHMENTS, MAX_CHAT_IMAGES_TOTAL_CHARS, attachmentSummary, d
 import { parseAttachmentFailures } from '@/lib/coco/attachmentFailures';
 import { MAX_VISUAL_PDF_BYTES, discardVisualPdf, isOwnVisualPdfPath, loadVisualPdf } from '@/lib/coco/communityDocuments';
 import { isConversationClosing, learnFromClosing, linesFromConversation } from '@/lib/coco/learnFromChat';
-import type { CoCoApiResponse, CoCoChatMessage, CoCoResolutions } from '@/lib/types';
+import { STREAM_CONTENT_TYPE } from '@/lib/coco/liveReply';
+import type { CoCoApiResponse, CoCoChatMessage, CoCoResolutions, CoCoStreamEvent } from '@/lib/types';
 import { COCO_SYSTEM_PROMPT } from '@/lib/coco/system-prompt';
 import { getSession, saveDeliveredTurn, type SessionData } from '@/lib/coco/session-store';
 import { checkDistributedRateLimitBySubject, enforceDistributedRateLimit } from '@/lib/security/rateLimit';
@@ -661,10 +662,42 @@ interface TurnRecord {
     who?: Omit<OutcomeInput, 'outcome'>;
     signals: CocoTurnSignal[];
     failed: boolean;
+    /** Presente cuando el chat pidió ver la respuesta mientras se escribe. */
+    onLive?: (event: Exclude<CoCoStreamEvent, { type: 'done' }>) => void;
 }
 
 export async function POST(req: NextRequest) {
-    const turn: TurnRecord = { signals: [], failed: false };
+    // Sin esta cabecera (apps instaladas antiguas) la respuesta sigue llegando completa, en un solo JSON.
+    if (!req.headers.get('accept')?.includes(STREAM_CONTENT_TYPE)) return answerTurn(req);
+
+    const encoder = new TextEncoder();
+    let open = true;
+    const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+            const send = (event: CoCoStreamEvent) => {
+                if (open) controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+            };
+            const work = answerTurn(req, send)
+                .then(async response => send({ type: 'done', status: response.status, body: await response.json() as CoCoApiResponse }))
+                .catch(error => {
+                    console.error('[CoCo] Falló la respuesta en vivo:', error);
+                    send({ type: 'done', status: 500, body: { reply: 'Tuve un problema al procesar tu mensaje.' } });
+                })
+                .finally(() => { if (open) controller.close(); open = false; });
+            // Si la persona cierra el chat, el turno igual termina y queda guardado.
+            after(() => work);
+        },
+        cancel() { open = false; },
+    });
+    return new Response(stream, { headers: {
+        'Content-Type': `${STREAM_CONTENT_TYPE}; charset=utf-8`,
+        'Cache-Control': 'private, no-store, no-transform',
+        'X-Accel-Buffering': 'no',
+    } });
+}
+
+async function answerTurn(req: NextRequest, onLive?: TurnRecord['onLive']): Promise<NextResponse> {
+    const turn: TurnRecord = { signals: [], failed: false, onLive };
     const response = await handleChat(req, turn);
     // Un pedido mal formado o sin permiso no es una consulta; quedarse sin cupo o un error, sí.
     if (!turn.who || (response.status >= 400 && response.status < 500 && response.status !== 429)) return response;
@@ -1067,6 +1100,7 @@ async function handleChat(req: NextRequest, turn: TurnRecord): Promise<NextRespo
                     ...(attachmentFailures.length ? { attachmentFailures } : {}),
                     storedMessage,
                     onSignal: signal => turn.signals.push(signal),
+                    ...(turn.onLive ? { onLive: turn.onLive } : {}),
                 }
             );
         } catch (agentError) {

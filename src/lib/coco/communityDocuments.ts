@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { randomUUID } from 'node:crypto';
+import { anyTermQuery, rankPages } from './documentSearch';
 import { getSupabaseAdmin } from '@/lib/supabase/supabaseAdmin';
 import { recordOperationEvent } from '@/lib/operations/audit';
 import { enforceAiBudget, isAiBudgetExceededError, recordAiUsage } from '@/lib/ai/budget';
@@ -324,44 +325,51 @@ export async function discardVisualPdf(communityId: string, userId: string, path
     await getSupabaseAdmin().storage.from(DOCUMENTS_BUCKET).remove([path]).then(() => undefined, () => undefined);
 }
 
-/** Un extracto alrededor de la primera palabra buscada que aparezca. */
-export function excerptAround(text: string, query: string, size = 700) {
-    const words = query.toLocaleLowerCase('es-CL').normalize('NFD').replace(/[̀-ͯ]/g, '').split(/\W+/).filter(word => word.length > 3);
-    const plain = text.toLocaleLowerCase('es-CL').normalize('NFD').replace(/[̀-ͯ]/g, '');
-    const at = words.map(word => plain.indexOf(word)).filter(index => index >= 0).sort((a, b) => a - b)[0] ?? 0;
-    const start = Math.max(0, at - Math.floor(size / 3));
-    return `${start > 0 ? '…' : ''}${text.slice(start, start + size).trim()}${start + size < text.length ? '…' : ''}`;
-}
+/** Páginas candidatas que se leen para ordenar por relevancia. */
+const SEARCH_CANDIDATES = 400;
 
-/** Busca en los documentos que esta persona puede ver: los publicados y los suyos. */
-export async function searchCommunityDocuments(communityId: string, userId: string, query: string, limit = 6): Promise<CommunityDocumentHit[]> {
+/**
+ * Busca en los documentos que esta persona puede ver: los publicados y los suyos.
+ * `related` son otras formas de decir lo mismo; con cualquiera basta (documentSearch.ts).
+ * `searched` son los documentos revisados, para no decir "no hay reglamento" cuando sí lo hay.
+ */
+export async function searchCommunityDocuments(communityId: string, userId: string, query: string, related: string[] = [], limit = 6): Promise<{ hits: CommunityDocumentHit[]; searched: string[] }> {
     const q = query.trim().slice(0, 200);
-    if (!q) return [];
+    const terms = related.map(term => term.trim().slice(0, 60)).filter(Boolean);
     const admin = getSupabaseAdmin();
-    const { data: documents } = await admin.from('community_documents')
+    const { data: documents, error: documentsError } = await admin.from('community_documents')
         .select('id, title, kind, visibility, uploaded_by, paginated')
         .eq('community_id', communityId)
         .or(`visibility.eq.community,uploaded_by.eq.${userId}`)
+        .order('created_at', { ascending: false })
         .limit(200);
-    if (!documents?.length) return [];
+    if (documentsError) throw documentsError;
+    if (!documents?.length) return { hits: [], searched: [] };
+    const searched = documents.slice(0, 20).map(document => String(document.title));
+    const anyTerm = anyTermQuery(q, terms);
+    if (!anyTerm) return { hits: [], searched };
     const byId = new Map(documents.map(document => [String(document.id), document]));
     const { data: pages, error } = await admin.from('community_document_pages')
         .select('document_id, page_number, text')
         .in('document_id', [...byId.keys()])
-        .textSearch('fts', q, { type: 'websearch', config: 'spanish' })
-        .limit(limit);
+        .textSearch('fts', anyTerm, { type: 'websearch', config: 'spanish' })
+        .limit(SEARCH_CANDIDATES);
     if (error) throw error;
-    return (pages || []).map(page => {
-        const document = byId.get(String(page.document_id))!;
+    const ranked = rankPages((pages || []).map(page => ({
+        documentId: String(page.document_id), page: Number(page.page_number), text: String(page.text || ''),
+    })), q, terms, { limit });
+    const hits = ranked.map(page => {
+        const document = byId.get(page.documentId)!;
         return {
-            documentId: String(page.document_id),
+            documentId: page.documentId,
             title: String(document.title),
             kind: document.kind as CommunityDocumentKind,
-            page: Number(page.page_number),
+            page: page.page,
             paginated: document.paginated !== false,
-            excerpt: excerptAround(String(page.text || ''), q),
+            excerpt: page.excerpt,
         };
     });
+    return { hits, searched };
 }
 
 /** La administración publica un documento para toda la comunidad. */

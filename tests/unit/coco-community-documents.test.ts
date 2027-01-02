@@ -15,7 +15,6 @@ import {
     documentExtension,
     documentStoragePath,
     documentTurnText,
-    excerptAround,
     readUploadedDocument,
     scannedPages,
 } from '@/lib/coco/communityDocuments';
@@ -44,15 +43,6 @@ describe('páginas escaneadas', () => {
         const turn = documentTurnText(Array.from({ length: 60 }, (_, index) => ({ page: index + 1, text: 'x'.repeat(1000), ocr: false })));
         expect(turn.text.length).toBe(35_000);
         expect(turn.truncated).toBe(true);
-    });
-});
-
-describe('búsqueda', () => {
-    it('el extracto parte cerca de la palabra buscada, con o sin tildes', () => {
-        const text = `${'Lorem ipsum. '.repeat(100)}ARTICULO QUINTO: los copropietarios contribuirán en los gastos comunes en iguales partes.`;
-        const excerpt = excerptAround(text, 'gastos comunes', 300);
-        expect(excerpt).toContain('gastos comunes');
-        expect(excerpt.startsWith('…')).toBe(true);
     });
 });
 

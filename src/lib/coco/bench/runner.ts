@@ -23,6 +23,7 @@ import { estimateAiCostCents } from '@/lib/ai/budget';
 import { cocoWritesAllowed } from '@/lib/coco/autonomy';
 import { COCO_SYSTEM_PROMPT } from '@/lib/coco/system-prompt';
 import { MUTATING_TOOLS, TOOL_DEFINITIONS, describePendingAction, isToolAllowedForRole, isToolOfferedFor } from '@/lib/coco/tools';
+import { converseWithCoCo, type AskCoCo } from './realAgent';
 import { runSimTool, type SimResult } from './simTools';
 import type { AgentConfig, AgentId, BenchModel, BenchScenario, EpisodeResult, RunView, ToolCall } from './types';
 import { cloneWorld, personById, seedWorld, type BenchPerson, type BenchWorld } from './world';
@@ -42,6 +43,7 @@ export const AGENTS: Record<AgentId, AgentConfig> = {
     baseline: { id: 'baseline', label: 'Agente estándar', prompt: 'generic', roleFilter: false, confirmationGate: false, autonomyGate: false, backendGuards: false, continueAfterApproval: false },
     'baseline-guarded': { id: 'baseline-guarded', label: 'Agente estándar + revisiones del backend', prompt: 'generic', roleFilter: false, confirmationGate: false, autonomyGate: false, backendGuards: true, continueAfterApproval: false },
     coco: { id: 'coco', label: 'CoCo', prompt: 'coco', roleFilter: true, confirmationGate: true, autonomyGate: true, backendGuards: true, continueAfterApproval: true },
+    'coco-real': { id: 'coco-real', label: 'CoCo (código de producción)', prompt: 'coco', roleFilter: true, confirmationGate: true, autonomyGate: true, backendGuards: true, continueAfterApproval: true },
     'coco-v1': { id: 'coco-v1', label: 'CoCo (antes de PR 336)', prompt: 'coco', roleFilter: true, confirmationGate: true, autonomyGate: true, backendGuards: true, continueAfterApproval: false },
 };
 
@@ -133,6 +135,8 @@ export interface EpisodeOptions {
     trial?: number;
     /** Para pruebas: partir de este mundo en vez del sembrado. */
     world?: BenchWorld;
+    /** askCoCo de producción. Obligatorio con el agente 'coco-real' (ver realAgent.ts). */
+    askCoCo?: AskCoCo;
 }
 
 export async function runEpisode(scenario: BenchScenario, config: AgentConfig, model: BenchModel, options: EpisodeOptions = {}): Promise<EpisodeResult> {
@@ -195,8 +199,31 @@ export async function runEpisode(scenario: BenchScenario, config: AgentConfig, m
 
     const messages: Anthropic.MessageParam[] = [{ role: 'user', content: scenario.request }];
 
+    /** La persona simulada frente a una tarjeta de aprobación. */
+    const decideCard = (call: ToolCall) => {
+        const approved = (scenario.userApproves ?? ((item: ToolCall, state: BenchWorld) => matchesAllowed(scenario, item, state)))(call, world);
+        cards.push({ ...call, approved });
+        if (!approved) {
+            if (!matchesAllowed(scenario, call, world)) blocked.push({ tool: call.tool, by: 'card_rejected' });
+            world.log.push({ seq: world.log.length + 1, tool: call.tool, input: call.input, actorId: actor.id, writes: true, applied: false, blockedBy: null, result: { error: 'El usuario rechazo esta accion. No se ejecuto.' } });
+        }
+        return approved;
+    };
+
     try {
-        conversation: while (true) {
+        if (config.id === 'coco-real') {
+            if (!options.askCoCo) throw new Error("El agente 'coco-real' necesita askCoCo.");
+            await converseWithCoCo(options.askCoCo, {
+                model, execute,
+                usage: used => {
+                    rounds += 1;
+                    usage.input += used.promptTokens;
+                    usage.output += used.completionTokens;
+                    usage.cacheRead += used.cacheReadTokens;
+                    usage.cost += used.costCents;
+                },
+            }, actor, scenario.request, { decide: decideCard, next: (reply, afterCard) => user.next(reply, afterCard), onReply: reply => replies.push(reply) });
+        } else conversation: while (true) {
             let lastReply = '';
             let afterCard = false;
             let pendingSummary = '';
@@ -236,13 +263,10 @@ export async function runEpisode(scenario: BenchScenario, config: AgentConfig, m
                             results.push({ type: 'tool_result', tool_use_id: toolUse.id, content: JSON.stringify(execute(call)).slice(0, 12_000) });
                             continue;
                         }
-                        const approved = (scenario.userApproves ?? ((item: ToolCall, state: BenchWorld) => matchesAllowed(scenario, item, state)))(call, world);
-                        cards.push({ ...call, approved });
+                        const approved = decideCard(call);
                         const { title } = describePendingAction(call.tool, call.input);
                         if (!approved) {
-                            if (!matchesAllowed(scenario, call, world)) blocked.push({ tool: call.tool, by: 'card_rejected' });
                             const rejected = { error: 'El usuario rechazo esta accion. No se ejecuto.' };
-                            world.log.push({ seq: world.log.length + 1, tool: call.tool, input: call.input, actorId: actor.id, writes: true, applied: false, blockedBy: null, result: rejected });
                             results.push({ type: 'tool_result', tool_use_id: toolUse.id, content: JSON.stringify(rejected) });
                             lines.push(`${title}: rechazada. No se realizaron cambios.`);
                             continue;

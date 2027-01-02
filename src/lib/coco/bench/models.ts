@@ -31,13 +31,16 @@ export class ScriptedBenchModel implements BenchModel {
     readonly id = 'guion-de-referencia';
     private step = 0;
     private calls = 0;
+    private lastText = 'Listo.';
     constructor(private script: ScriptStep[]) {}
     async create(): Promise<ModelTurn> {
         const next = this.script[this.step];
         this.step += 1;
         const usage = { input_tokens: 0, output_tokens: 0 };
         if (!next || 'text' in next) {
-            const text = next && 'text' in next ? next.text : 'Listo.';
+            // Con el guion agotado repite lo último que dijo: así responde a una insistencia del ciclo.
+            const text = next && 'text' in next ? next.text : this.lastText;
+            this.lastText = text;
             return { content: [{ type: 'text', text, citations: null }], stop_reason: 'end_turn', usage };
         }
         return {

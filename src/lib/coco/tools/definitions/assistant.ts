@@ -19,7 +19,10 @@ export const ASSISTANT_TOOL_DEFINITIONS = [
     {
         name: 'search_community_documents',
         description: 'Busca en los documentos de la comunidad (reglamento de copropiedad, actas, contratos) y en los que la persona subió al chat. Devuelve extractos con su página para citarla. Úsala ante cualquier pregunta sobre qué dice el reglamento: gastos comunes, multas, uso de espacios, mascotas, construcción.',
-        input_schema: { type: 'object' as const, properties: { query: { type: 'string', description: 'Palabras clave en español, por ejemplo "gastos comunes partes iguales".' } }, required: ['query'] },
+        input_schema: { type: 'object' as const, properties: {
+            query: { type: 'string', description: 'Lo que se pregunta, en palabras clave. Por ejemplo "perro en el ascensor".' },
+            related_terms: { type: 'array', items: { type: 'string' }, maxItems: 12, description: 'Otras formas en que un reglamento o un acta lo diría: sinónimos, términos legales y la categoría general. Para "perro": ["mascotas", "animales domésticos", "tenencia responsable"]. Inclúyelos siempre.' },
+        }, required: ['query', 'related_terms'] },
     },
     {
         name: 'save_community_document',
