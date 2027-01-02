@@ -4,7 +4,11 @@ import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, type Textarea
 
 const MAX_HEIGHT = 160;
 
-/** Campo para escribirle a CoCo: crece con el texto. Enter envía; Shift + Enter baja de línea. */
+/**
+ * Campo para escribirle a CoCo: crece con el texto. Enter envía; Shift + Enter baja de línea.
+ * Sin contorno propio: quien lo usa marca el foco una sola vez. Va con "!" porque el
+ * contorno global (*:focus-visible) le gana a la clase normal.
+ */
 export const CoCoComposeField = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(
     function CoCoComposeField({ className = "", ...props }, ref) {
         const field = useRef<HTMLTextAreaElement>(null);
@@ -25,7 +29,7 @@ export const CoCoComposeField = forwardRef<HTMLTextAreaElement, TextareaHTMLAttr
                     event.preventDefault();
                     event.currentTarget.form?.requestSubmit();
                 }}
-                className={`block w-full resize-none overflow-y-auto outline-none ${className}`}
+                className={`block w-full resize-none overflow-y-auto !outline-hidden ${className}`}
             />
         );
     },

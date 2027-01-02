@@ -652,7 +652,7 @@ export default function CoCo() {
                                 <CoCoComposeField
                                     ref={composeField} aria-label="Pregunta para CoCo" value={input} onChange={e => { noteTyping(e.target.value); setInput(e.target.value); }} onBlur={() => noteTyping("")}
                                      placeholder={hasUnresolvedPending || statementPreview ? "Resuelve la acción pendiente" : selectedImage || selectedStatement || selectedLegalDocument ? "Añade tu pregunta..." : "Pregúntale a CoCo..."}
-                                    className="basis-full rounded-lg bg-elevated px-3.5 py-2.5 text-base font-medium leading-6 focus:ring-2 focus:ring-brand-400/30 sm:text-sm"
+                                    className="basis-full rounded-lg bg-elevated px-3.5 py-2.5 text-base font-medium leading-6 focus:ring-2 focus:ring-[var(--cc-copper)] sm:text-sm"
                                 />
                                 {/* Hidden file input */}
                                 <input 
